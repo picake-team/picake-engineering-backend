@@ -125,7 +125,9 @@ export enum ProductCategoryType {
   DRAWING = "DRAWING", // 드로잉
   PHOTO = "PHOTO", // 사진
   CHARACTER = "CHARACTER", // 캐릭터
-  FLOWER = "FLOWER", // 꽃
+  FLOWER = "FLOWER", // 꽃(크림으로 짠 꽃)
+  NUMBER = "NUMBER", // 숫자(100일·1주년 숫자 케이크, 2026-11-29)
+  FRESH_FLOWER = "FRESH_FLOWER", // 생화(진짜 꽃으로 꾸밈, 2026-11-29)
   RIBBON = "RIBBON", // 리본
   FRUIT = "FRUIT", // 과일
   HEART = "HEART", // 하트
