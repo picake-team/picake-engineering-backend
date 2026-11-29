@@ -22,6 +22,8 @@ export const PRODUCT_CATEGORY_GROUPS: readonly (readonly ProductCategoryType[])[
     C.PHOTO,
     C.CHARACTER,
     C.FLOWER,
+    C.NUMBER,
+    C.FRESH_FLOWER,
     C.RIBBON,
     C.FRUIT,
     C.HEART,
@@ -183,6 +185,9 @@ const KEYWORD_CATEGORY: ReadonlyArray<readonly [ProductCategoryType, readonly st
   [C.PHOTO, ["사진", "포토"]],
   [C.CHARACTER, ["캐릭터"]],
   [C.FLOWER, ["꽃", "플라워"]],
+  // 11-29 숫자·생화를 따로 나눔. "100일"·"1주년"은 그대로 연인·기념일(무슨 날)로 잇는다
+  [C.NUMBER, ["숫자", "넘버"]],
+  [C.FRESH_FLOWER, ["생화"]],
   [C.RIBBON, ["리본"]],
   [C.FRUIT, ["과일", "생과일"]],
   [C.SIMPLE, ["심플"]],

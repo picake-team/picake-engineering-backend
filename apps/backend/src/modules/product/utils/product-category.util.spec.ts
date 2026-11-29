@@ -41,6 +41,18 @@ describe("카테고리 묶음", () => {
     ]);
   });
 
+  it("숫자·생화는 디자인 묶음(11-29 더함) — 꽃과 같이 고르면 셋 중 하나", async () => {
+    expect(groupProductCategoryTypes([C.FRESH_FLOWER, C.BIRTHDAY, C.NUMBER, C.FLOWER])).toEqual([
+      [C.BIRTHDAY],
+      [C.FRESH_FLOWER, C.NUMBER, C.FLOWER],
+    ]);
+    const dto = plainToInstance(GetProductsRequestDto, {
+      productCategoryTypes: ["NUMBER", "FRESH_FLOWER"],
+    });
+    expect(dto.productCategoryTypes).toEqual([C.NUMBER, C.FRESH_FLOWER]);
+    expect((await validate(dto)).filter((e) => e.property === "productCategoryTypes")).toEqual([]);
+  });
+
   it("Prisma 조건: 묶음마다 hasSome, 묶음끼리 AND(목록)", () => {
     expect(productCategoryWhereConditions([C.BIRTHDAY, C.CHARACTER, C.FLOWER])).toEqual([
       { productCategoryTypes: { hasSome: [C.BIRTHDAY] } },
@@ -145,6 +157,14 @@ describe("검색어 → 같은 뜻 카테고리", () => {
     ["프로포즈", C.WEDDING],
     ["크리스마스", C.SEASON],
     ["2단", C.TWO_TIER],
+    ["숫자", C.NUMBER],
+    ["숫자케이크", C.NUMBER],
+    ["넘버", C.NUMBER],
+    ["생화", C.FRESH_FLOWER],
+    ["생화 케이크", C.FRESH_FLOWER],
+    // 생화를 따로 나눠도 꽃·플라워는 그대로 꽃(크림으로 짠 꽃)
+    ["꽃", C.FLOWER],
+    ["플라워", C.FLOWER],
   ])("%s → %s", (keyword, category) => {
     expect(productCategoryFromKeyword(keyword)).toBe(category);
   });

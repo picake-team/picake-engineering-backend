@@ -38,3 +38,17 @@ describe("검색어가 당일픽업 분류로 이어질 때(기획 I-01)", () =>
     expect(seller.sql).not.toContain("order_method");
   });
 });
+
+describe("검색어가 디자인 분류로 이어질 때", () => {
+  it("숫자·생화 검색어는 새 분류 상품도 찾는다(11-29)", () => {
+    expect(buildProductKeywordOrConditions("숫자 케이크", { customerList: true })).toContainEqual({
+      productCategoryTypes: { has: ProductCategoryType.NUMBER },
+    });
+    expect(buildProductKeywordOrConditions("#생화")).toContainEqual({
+      productCategoryTypes: { has: ProductCategoryType.FRESH_FLOWER },
+    });
+    expect(buildProductKeywordSearchSqlCondition("넘버", "p").values).toContain(
+      ProductCategoryType.NUMBER,
+    );
+  });
+});
