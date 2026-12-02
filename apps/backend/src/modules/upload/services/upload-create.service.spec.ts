@@ -2,19 +2,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigService } from "@nestjs/config";
 
 const s3Constructed: unknown[] = [];
+const s3Sent: Array<{ input: Record<string, unknown> }> = [];
 
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
     constructor(config: unknown) {
       s3Constructed.push(config);
     }
-    send = vi.fn();
+    send = vi.fn(async (command: { input: Record<string, unknown> }) => {
+      s3Sent.push(command);
+    });
   },
-  PutObjectCommand: class {},
+  PutObjectCommand: class {
+    constructor(public input: Record<string, unknown>) {}
+  },
   DeleteObjectCommand: class {},
 }));
 
-import { UploadCreateService } from "@apps/backend/modules/upload/services/upload-create.service";
+import sharp from "sharp";
+import {
+  UploadCreateService,
+  replaceExtension,
+} from "@apps/backend/modules/upload/services/upload-create.service";
 
 function config(values: Record<string, string | undefined>): ConfigService {
   return { get: (key: string) => values[key] } as unknown as ConfigService;
@@ -57,5 +66,60 @@ describe("UploadCreateService 자격 증명(서버는 키 없이 EC2 역할)", (
     expect(() => new UploadCreateService(config({ AWS_REGION: "ap-northeast-2" }))).toThrow(
       /S3_BUCKET/,
     );
+  });
+});
+
+describe("UploadCreateService.uploadFile — 사진을 줄여 저장(2026-12-02 Vercel 사진 변환 끔)", () => {
+  beforeEach(() => {
+    s3Sent.length = 0;
+  });
+
+  it("큰 PNG 사진은 JPEG로 줄여 .jpg 이름으로, CDN이 오래 두게 올린다", async () => {
+    const service = new UploadCreateService(
+      config({ ...base, CLOUDFRONT_DOMAIN: "static-staging.picakes.com" }),
+    );
+    const buffer = await sharp({
+      create: { width: 3000, height: 2000, channels: 3, background: "#c08060" },
+    })
+      .png()
+      .toBuffer();
+
+    const url = await service.uploadFile({
+      originalname: "배너.png",
+      mimetype: "image/png",
+      buffer,
+    });
+
+    expect(url).toMatch(/^https:\/\/static-staging\.picakes\.com\/uploads\/\d+_[0-9a-f]{8}\.jpg$/);
+    const input = s3Sent[0].input;
+    expect(input.Key).toMatch(/^uploads\/\d+_[0-9a-f]{8}\.jpg$/);
+    expect(input.ContentType).toBe("image/jpeg");
+    expect(input.CacheControl).toBe("public, max-age=31536000, immutable");
+    const meta = await sharp(input.Body as Buffer).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 1600, 1067]);
+  });
+
+  it("줄이지 못하는 파일(GIF)은 원본 그대로 원래 이름·형식으로 올린다", async () => {
+    const service = new UploadCreateService(config(base));
+    const buffer = await sharp({
+      create: { width: 20, height: 20, channels: 3, background: "#000000" },
+    })
+      .gif()
+      .toBuffer();
+
+    await service.uploadFile({ originalname: "a.gif", mimetype: "image/gif", buffer });
+
+    const input = s3Sent[0].input;
+    expect(input.Key).toMatch(/\.gif$/);
+    expect(input.ContentType).toBe("image/gif");
+    expect(input.Body).toBe(buffer);
+  });
+
+  it("확장자만 바꾼다(폴더 이름의 점은 건드리지 않음)", () => {
+    expect(replaceExtension("uploads/1733_ab12cd34.png", ".jpg")).toBe("uploads/1733_ab12cd34.jpg");
+    expect(replaceExtension("uploads/1733_ab12cd34.JPEG", ".jpg")).toBe(
+      "uploads/1733_ab12cd34.jpg",
+    );
+    expect(replaceExtension("up.loads/1733_ab12cd34", ".jpg")).toBe("up.loads/1733_ab12cd34.jpg");
   });
 });

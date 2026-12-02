@@ -30,7 +30,7 @@ Picake 플랫폼을 위한 NestJS 백엔드 서비스입니다. 3-way 분리된 
 - **데이터베이스**: Prisma ORM + PostgreSQL
 - **API 문서**: Swagger 3-way 분리 문서
 - **보안**: Rate Limiting, CORS, Helmet
-- **파일 업로드**: S3 + CloudFront, 백엔드 경유 업로드 (10MB 제한, MIME/확장자 검증)
+- **파일 업로드**: S3 + CloudFront, 백엔드 경유 업로드 (10MB 제한, MIME/확장자 검증). 저장 전에 사진을 줄인다(2026-12-02, `modules/upload/utils/image-shrink.util.ts`): 긴 변 1600px, JPEG·WebP는 같은 형식(품질 80), 투명한 곳이 없는 PNG는 JPEG(`.jpg`)로, 휴대폰 회전 방향대로 돌리고 사진 속 정보(EXIF·GPS)를 지운다. GIF·움직이는 WebP·6천만 화소 넘는 그림·깨진 파일은 원본 그대로(업로드는 막지 않음). 올린 파일은 `Cache-Control: public, max-age=31536000, immutable`(이름이 매번 새로 생김). 손님 웹이 Vercel 사진 변환 없이 이 원본을 그대로 보여 주기 때문이다(web `apps/web-user/next.config.ts` `images.unoptimized`)
 - **에러 모니터링**: Sentry 통합
 - **헬스 체크**: `/health` 엔드포인트 (DB 연결 상태 포함)
 
