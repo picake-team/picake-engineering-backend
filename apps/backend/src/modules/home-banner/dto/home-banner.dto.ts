@@ -28,6 +28,13 @@ export class HomeBannerItemResponseDto {
   })
   imageAlign: HomeBannerImageAlign;
 
+  @ApiPropertyOptional({
+    example: "#EEEAE6",
+    description:
+      "그림 맨 위 줄의 대표 색(#RRGGBB). 손님 홈 맨 위 줄·탭 바탕이 이 색을 따라간다. 서버가 계산(아직 못 했으면 null)",
+  })
+  topColor: string | null;
+
   @ApiPropertyOptional({ example: "https://picakes.com/event" })
   linkUrl: string | null;
 

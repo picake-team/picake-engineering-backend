@@ -6,13 +6,17 @@ import {
   HomeBannerListResponseDto,
 } from "@apps/backend/modules/home-banner/dto/home-banner.dto";
 import { isHomeBannerVisibleNow } from "@apps/backend/modules/home-banner/utils/home-banner-period.util";
+import { HomeBannerTopColorService } from "@apps/backend/modules/home-banner/services/home-banner-top-color.service";
 
 /**
  * 홈 배너 조회 서비스
  */
 @Injectable()
 export class HomeBannerReadService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly topColor: HomeBannerTopColorService,
+  ) {}
 
   async listForAdmin(): Promise<HomeBannerListResponseDto> {
     const data = await this.prisma.homeBanner.findMany({
@@ -36,6 +40,9 @@ export class HomeBannerReadService {
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: HOME_BANNER_SELECT,
     });
+
+    // 맨 위 색이 빈 배너(이 칸이 생기기 전에 올린 것 등)는 응답을 기다리게 하지 않고 뒤에서 채운다
+    this.topColor.fillMissingInBackground(rows);
 
     return { data: rows.filter((row) => isHomeBannerVisibleNow(row, now)) };
   }
