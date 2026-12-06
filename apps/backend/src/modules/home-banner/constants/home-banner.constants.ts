@@ -5,6 +5,7 @@ export const HOME_BANNER_SELECT = {
   id: true,
   imageUrl: true,
   imageAlign: true,
+  topColor: true,
   linkUrl: true,
   startsAt: true,
   endsAt: true,

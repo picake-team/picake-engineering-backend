@@ -13,13 +13,17 @@ import {
   UpdateHomeBannerDto,
 } from "@apps/backend/modules/home-banner/dto/home-banner.dto";
 import { assertValidHomeBannerPeriod } from "@apps/backend/modules/home-banner/utils/home-banner-period.util";
+import { HomeBannerTopColorService } from "@apps/backend/modules/home-banner/services/home-banner-top-color.service";
 
 /**
  * 홈 배너 생성·수정·삭제·순서 변경 서비스
  */
 @Injectable()
 export class HomeBannerWriteService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly topColor: HomeBannerTopColorService,
+  ) {}
 
   async create(dto: CreateHomeBannerDto): Promise<HomeBannerItemResponseDto> {
     await this.assertWithinMaxCount();
@@ -32,11 +36,14 @@ export class HomeBannerWriteService {
       _max: { sortOrder: true },
     });
     const nextSortOrder = (maxSort._max.sortOrder ?? -1) + 1;
+    // 손님 홈 맨 위 줄·탭 바탕이 따라갈 그림 맨 위 색(실패하면 null, 손님이 목록을 부를 때 다시)
+    const topColor = await this.topColor.forImageUrl(dto.imageUrl);
 
     return this.prisma.homeBanner.create({
       data: {
         imageUrl: dto.imageUrl,
         imageAlign: dto.imageAlign ?? undefined,
+        topColor,
         linkUrl: dto.linkUrl ?? null,
         startsAt,
         endsAt,
@@ -63,7 +70,10 @@ export class HomeBannerWriteService {
     this.validatePeriod(startsAt, endsAt);
 
     const data: Prisma.HomeBannerUpdateInput = {};
-    if (dto.imageUrl !== undefined) data.imageUrl = dto.imageUrl;
+    if (dto.imageUrl !== undefined && dto.imageUrl !== existing.imageUrl) {
+      data.imageUrl = dto.imageUrl;
+      data.topColor = await this.topColor.forImageUrl(dto.imageUrl);
+    }
     if (dto.imageAlign !== undefined) data.imageAlign = dto.imageAlign;
     if (dto.linkUrl !== undefined) data.linkUrl = dto.linkUrl;
     if (dto.startsAt !== undefined) data.startsAt = startsAt;

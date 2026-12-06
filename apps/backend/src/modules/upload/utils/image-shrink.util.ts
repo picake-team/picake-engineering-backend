@@ -37,8 +37,8 @@ type SharpFactory = (input?: Buffer, options?: SharpOptions) => Sharp;
 
 let sharpLoading: Promise<SharpFactory | null> | null = null;
 
-/** sharp는 처음 쓸 때 불러온다. 못 불러와도 서버는 켜지고 사진은 원본으로 올라간다 */
-function loadSharp(): Promise<SharpFactory | null> {
+/** sharp는 처음 쓸 때 불러온다. 못 불러와도 서버는 켜지고 사진은 원본으로 올라간다(배너 맨 위 색도 이것을 쓴다) */
+export function loadSharp(): Promise<SharpFactory | null> {
   sharpLoading ??= import("sharp")
     .then((mod) => {
       const sharp = mod.default;
