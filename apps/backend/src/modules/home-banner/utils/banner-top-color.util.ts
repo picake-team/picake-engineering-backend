@@ -1,4 +1,11 @@
 import { loadSharp } from "@apps/backend/modules/upload/utils/image-shrink.util";
+import {
+  encodeUploadKey,
+  isUploadKey,
+  uploadUrlOptionsFromEnv,
+  uploadUrlToKey,
+  type UploadUrlOptions,
+} from "@apps/backend/modules/upload/utils/upload-url.util";
 
 /**
  * 배너 그림 맨 위 줄의 대표 색(2026-12-06 운영자: 손님 홈 맨 위 줄·탭 바탕이 지금 배너 색을 따라간다).
@@ -15,8 +22,6 @@ export const BANNER_TOP_COLOR = {
   FETCH_TIMEOUT_MS: 5_000,
   /** 이보다 큰 파일은 받지 않는다(올린 배너는 1600px로 줄여 저장돼 보통 수백 KB) */
   MAX_BYTES: 15 * 1024 * 1024,
-  /** 우리 그림 서버만 받는다(관리자가 넣은 주소라도 서버가 아무 주소나 부르지 않게) */
-  HOST_SUFFIX: ".picakes.com",
 } as const;
 
 export const HEX_COLOR_PATTERN = /^#[0-9A-F]{6}$/;
@@ -63,20 +68,28 @@ export async function computeBannerTopColor(buffer: Buffer): Promise<string | nu
     .toUpperCase()}`;
 }
 
-/** 서버가 받아 와도 되는 그림 주소인지(https + 우리 그림 서버) */
-export function isFetchableBannerImageUrl(imageUrl: string): boolean {
-  try {
-    const url = new URL(imageUrl);
-    return url.protocol === "https:" && url.hostname.endsWith(BANNER_TOP_COLOR.HOST_SUFFIX);
-  } catch {
-    return false;
-  }
+/**
+ * 서버가 받아 올 주소. 관리자가 넣은 주소를 그대로 부르지 않고(SSRF), 업로드 API가 올린 파일(`uploads/<한 조각>`)이면
+ * 그 키를 이 서버 설정의 그림 서버(CloudFront) 주소에 붙여 다시 만든다. 우리 업로드 파일이 아니면 null
+ */
+export function bannerImageFetchUrl(
+  imageUrl: string,
+  opts: UploadUrlOptions = uploadUrlOptionsFromEnv(),
+): string | null {
+  if (!opts.cloudfrontDomain) return null;
+  const key = uploadUrlToKey(imageUrl, opts);
+  if (!key || !isUploadKey(key)) return null;
+  return `https://${opts.cloudfrontDomain}/${encodeUploadKey(key)}`;
 }
 
-/** 그림 주소에서 받아 와 맨 위 색을 계산한다. 우리 그림 서버가 아니거나 받기·읽기에 실패하면 예외 */
-export async function fetchBannerTopColor(imageUrl: string): Promise<string | null> {
-  if (!isFetchableBannerImageUrl(imageUrl)) return null;
-  const response = await fetch(imageUrl, {
+/** 그림을 받아 와 맨 위 색을 계산한다. 우리 업로드 파일이 아니면 null, 받기·읽기에 실패하면 예외 */
+export async function fetchBannerTopColor(
+  imageUrl: string,
+  opts?: UploadUrlOptions,
+): Promise<string | null> {
+  const fetchUrl = bannerImageFetchUrl(imageUrl, opts);
+  if (!fetchUrl) return null;
+  const response = await fetch(fetchUrl, {
     signal: AbortSignal.timeout(BANNER_TOP_COLOR.FETCH_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`배너 그림 받기 실패 HTTP ${response.status}`);

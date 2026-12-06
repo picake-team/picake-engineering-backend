@@ -2,11 +2,17 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  bannerImageFetchUrl,
   computeBannerTopColor,
   fetchBannerTopColor,
   HEX_COLOR_PATTERN,
-  isFetchableBannerImageUrl,
 } from "@apps/backend/modules/home-banner/utils/banner-top-color.util";
+
+const CDN = {
+  cloudfrontDomain: "static-production.picakes.com",
+  bucket: "picake-prod",
+  region: "ap-northeast-2",
+};
 
 /** 가로 W·세로 H 그림: 맨 위 `top`줄은 `bg`, 그 아래는 사진처럼 섞인 색. `photoFrom`(0~1)부터 오른쪽은 위까지 사진 */
 async function banner({
@@ -81,17 +87,36 @@ describe(
   },
 );
 
-describe("isFetchableBannerImageUrl — 서버는 우리 그림 서버만 받는다", () => {
+describe("bannerImageFetchUrl — 관리자가 넣은 주소를 그대로 부르지 않고 우리 업로드 파일만 그림 서버 주소로", () => {
   it.each([
-    ["https://static-production.picakes.com/uploads/a.jpg", true],
-    ["https://static-staging.picakes.com/uploads/a.jpg", true],
-    ["http://static-production.picakes.com/uploads/a.jpg", false],
-    ["https://picakes.com.evil.example/a.jpg", false],
-    ["https://evil.example/a.jpg?x=.picakes.com", false],
-    ["http://localhost:3000/a.jpg", false],
-    ["not a url", false],
-  ])("%s → %s", (url, ok) => {
-    expect(isFetchableBannerImageUrl(url)).toBe(ok);
+    [
+      "https://static-production.picakes.com/uploads/1796259244681_b4a520d6.jpg",
+      "https://static-production.picakes.com/uploads/1796259244681_b4a520d6.jpg",
+    ],
+    // 예전에 발급한 S3 꼴도 같은 파일이면 그림 서버로
+    [
+      "https://picake-prod.s3.ap-northeast-2.amazonaws.com/uploads/a.jpg",
+      "https://static-production.picakes.com/uploads/a.jpg",
+    ],
+    [
+      "https://static-production.picakes.com/uploads/a.jpg?x=1#y",
+      "https://static-production.picakes.com/uploads/a.jpg",
+    ],
+    ["https://static-staging.picakes.com/uploads/a.jpg", null],
+    ["http://static-production.picakes.com/uploads/a.jpg", null],
+    ["https://static-production.picakes.com/other/a.jpg", null],
+    ["https://static-production.picakes.com/uploads/../secret", null],
+    ["https://static-production.picakes.com.evil.example/uploads/a.jpg", null],
+    ["https://evil.example/uploads/a.jpg", null],
+    ["not a url", null],
+  ])("%s → %s", (url, expected) => {
+    expect(bannerImageFetchUrl(url, CDN)).toBe(expected);
+  });
+
+  it("그림 서버 설정이 없으면(테스트 등) 받지 않는다", () => {
+    expect(
+      bannerImageFetchUrl("https://static-production.picakes.com/uploads/a.jpg", {}),
+    ).toBeNull();
   });
 });
 
@@ -100,7 +125,9 @@ describe("fetchBannerTopColor", () => {
 
   it("우리 그림 서버가 아니면 받지 않고 null", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    await expect(fetchBannerTopColor("https://evil.example/a.jpg")).resolves.toBeNull();
+    await expect(
+      fetchBannerTopColor("https://evil.example/uploads/a.jpg", CDN),
+    ).resolves.toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -110,7 +137,7 @@ describe("fetchBannerTopColor", () => {
       new Response(new Uint8Array(body), { headers: { "content-type": "image/jpeg" } }),
     );
     near(
-      await fetchBannerTopColor("https://static-production.picakes.com/uploads/a.jpg"),
+      await fetchBannerTopColor("https://static-production.picakes.com/uploads/a.jpg", CDN),
       [0x24, 0x1b, 0x16],
     );
   });
@@ -118,7 +145,7 @@ describe("fetchBannerTopColor", () => {
   it("그림 서버가 실패하면 예외", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 404 }));
     await expect(
-      fetchBannerTopColor("https://static-production.picakes.com/uploads/a.jpg"),
+      fetchBannerTopColor("https://static-production.picakes.com/uploads/a.jpg", CDN),
     ).rejects.toThrow("404");
   });
 });
