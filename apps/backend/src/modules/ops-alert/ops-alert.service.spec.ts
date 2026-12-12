@@ -91,3 +91,63 @@ describe("OpsAlertService — 알림톡 실패(같은 템플릿 10분에 한 번
     expect(() => service.notifyAlimtalkFailure(failure())).not.toThrow();
   });
 });
+
+describe("OpsAlertService — 디스코드 보내기(보냈는지 알려 주고, 잠깐 막히면 한 번 더)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const seller = {
+    id: "s1",
+    method: "KAKAO" as const,
+    createdAt: new Date("2026-12-12T03:00:00.000Z"),
+  };
+  const reply = (status: number, body?: unknown) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    headers: new Headers(),
+  });
+
+  it("보내면 true", async () => {
+    const { service, fetchMock } = setup();
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("잠깐 막히면(429) 디스코드가 알려 준 시간만큼 기다렸다 한 번 더 보낸다", async () => {
+    const { service, fetchMock } = setup();
+    fetchMock.mockResolvedValueOnce(reply(429, { retry_after: 0.01 }));
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("디스코드 쪽 오류(5xx)·연결 실패는 한 번 더 보내 보고, 그래도 안 되면 false(던지지 않음)", async () => {
+    const { service, fetchMock } = setup();
+    service.retryDelayMs = 0;
+    fetchMock.mockResolvedValueOnce(reply(502));
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValue(new Error("network down"));
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("그 밖의 4xx는 다시 보내도 같아 바로 false, 디스코드가 너무 오래 기다리라고 하면(429) 다시 보내지 않는다", async () => {
+    const { service, fetchMock } = setup();
+    fetchMock.mockResolvedValueOnce(reply(400));
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(reply(429, { retry_after: 60 }));
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("웹후크가 없으면 보내지 않고 false", async () => {
+    const { service, fetchMock } = setup(null);
+    await expect(service.notifyNewSeller(seller)).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

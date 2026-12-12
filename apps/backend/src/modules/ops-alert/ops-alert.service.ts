@@ -32,6 +32,30 @@ import {
 /** 같은 템플릿 알림톡 실패는 10분에 한 번만 알린다(나머지는 세었다가 창이 끝날 때 한 번) */
 export const ALIMTALK_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 
+/** 디스코드에 보내는 횟수(처음 + 한 번 더) */
+const SEND_ATTEMPTS = 2;
+/** 다시 보내기 전 기다림 */
+export const OPS_ALERT_RETRY_DELAY_MS = 2_000;
+/** 디스코드가 이보다 오래 기다리라고 하면(429) 다시 보내지 않는다 — 알림 하나를 오래 붙잡지 않게(사장님 미확인은 다음 차례에 다시) */
+const MAX_RETRY_WAIT_MS = 10_000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** 429 응답의 다시 보낼 때까지(ms): 본문 retry_after(초, 소수) → 머리 Retry-After(초). 모르면 null */
+async function discordRetryAfterMs(res: Response): Promise<number | null> {
+  try {
+    const data = (await res.json()) as { retry_after?: unknown };
+    if (typeof data.retry_after === "number" && Number.isFinite(data.retry_after)) {
+      return Math.max(0, Math.ceil(data.retry_after * 1000));
+    }
+  } catch {
+    // 본문이 JSON이 아님 → 머리로
+  }
+  const header = res.headers?.get("retry-after");
+  const seconds = header ? Number(header) : Number.NaN;
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * 1000) : null;
+}
+
 /**
  * 운영자 실시간 알림(기획 I-56, 디스코드 【PICAKE】운영, 웹후크 `DISCORD_WEBHOOK_URL_OPS`, 보내는 이름 "Picake 서버").
  * 알림이 실패해도 사장님·손님의 일(가입·등록·요청·주문)은 막지 않는다 — 이 서비스는 던지지 않는다.
@@ -43,6 +67,8 @@ export class OpsAlertService implements OnModuleDestroy {
   private readonly alimtalkThrottle = new OpsAlertThrottle(ALIMTALK_FAILURE_WINDOW_MS);
   private readonly alimtalkLastFailure = new Map<string, { purpose: string; reason: string }>();
   private readonly alimtalkFlushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** 다시 보내기 전 기다림(시험에서 줄임) */
+  retryDelayMs = OPS_ALERT_RETRY_DELAY_MS;
 
   constructor(private readonly configService: ConfigService) {}
 
@@ -56,13 +82,16 @@ export class OpsAlertService implements OnModuleDestroy {
     return Boolean(this.configService.get<string>("DISCORD_WEBHOOK_URL_OPS"));
   }
 
-  /** 손님이 예약을 신청함(주문 만들기·견적으로 예약) */
-  notifyNewOrder(order: OrderOpsAlert): Promise<void> {
-    return this.send("order-new", (ctx) => buildNewOrderMessage(order, ctx));
+  /**
+   * 손님이 예약을 신청함(주문 만들기·견적으로 예약).
+   * followUpAt: 사장님이 그때까지 확인하지 않으면 다시 알리는 시각(없으면 픽업 1시간 안이라 다시 알리지 못함)
+   */
+  notifyNewOrder(order: OrderOpsAlert, followUpAt: Date | null): Promise<boolean> {
+    return this.send("order-new", (ctx) => buildNewOrderMessage(order, ctx, followUpAt));
   }
 
   /** 사장님이 예약신청을 아직 확인하지 않음(픽업이 다가옴) */
-  notifyOrderUnconfirmed(order: OrderOpsAlert, now: Date): Promise<void> {
+  notifyOrderUnconfirmed(order: OrderOpsAlert, now: Date): Promise<boolean> {
     return this.send("order-unconfirmed", (ctx) => buildOrderUnconfirmedMessage(order, ctx, now));
   }
 
@@ -71,7 +100,7 @@ export class OpsAlertService implements OnModuleDestroy {
     order: OrderOpsAlert,
     reason: OrderAutoCancelReason,
     at: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     return this.send(`order-auto-canceled-${reason}`, (ctx) =>
       buildOrderAutoCanceledMessage(order, reason, ctx, at),
     );
@@ -132,59 +161,83 @@ export class OpsAlertService implements OnModuleDestroy {
     this.alimtalkFlushTimers.set(key, timer);
   }
 
-  notifyNewSeller(seller: NewSellerAlert): Promise<void> {
+  notifyNewSeller(seller: NewSellerAlert): Promise<boolean> {
     return this.send("new-seller", (ctx) => buildNewSellerMessage(seller, ctx));
   }
 
-  notifyNewStore(store: NewStoreAlert): Promise<void> {
+  notifyNewStore(store: NewStoreAlert): Promise<boolean> {
     return this.send("new-store", (ctx) => buildNewStoreMessage(store, ctx));
   }
 
-  notifyNewStoreEntryRequest(req: NewStoreEntryRequestAlert): Promise<void> {
+  notifyNewStoreEntryRequest(req: NewStoreEntryRequestAlert): Promise<boolean> {
     return this.send("new-store-entry-request", (ctx) =>
       buildNewStoreEntryRequestMessage(req, ctx),
     );
   }
 
-  notifyChatReport(report: ChatReportAlert): Promise<void> {
+  notifyChatReport(report: ChatReportAlert): Promise<boolean> {
     return this.send("chat-report", (ctx) => buildChatReportMessage(report, ctx));
   }
 
   /** 운영자가 가게 대신 입력을 시작함(기획 I-41) */
-  notifyActAsOtpLocked(alert: ActAsOtpLockedAlert): Promise<void> {
+  notifyActAsOtpLocked(alert: ActAsOtpLockedAlert): Promise<boolean> {
     return this.send("act-as-otp-locked", (ctx) => buildActAsOtpLockedMessage(alert, ctx));
   }
 
-  notifyActAsStarted(alert: ActAsStartedAlert): Promise<void> {
+  notifyActAsStarted(alert: ActAsStartedAlert): Promise<boolean> {
     return this.send("act-as-started", (ctx) => buildActAsStartedMessage(alert, ctx));
   }
 
-  notifyQuote(alert: QuoteOpsAlert): Promise<void> {
+  notifyQuote(alert: QuoteOpsAlert): Promise<boolean> {
     return this.send(`quote-${alert.kind}`, (ctx) => buildQuoteOpsMessage(alert, ctx));
   }
 
-  private async send(kind: string, build: (ctx: OpsAlertContext) => object): Promise<void> {
+  /**
+   * 보냈으면 true, 웹후크가 없거나 끝내 못 보냈으면 false(던지지 않는다).
+   * 디스코드가 잠깐 막거나(429, 알려 준 시간만큼 기다림)·디스코드 쪽 오류(5xx)·연결 실패면 한 번 더 보낸다.
+   * 그 밖의 4xx는 다시 보내도 같아 바로 실패로 둔다. 다시 볼 일(사장님 미확인)은 부르는 쪽이 false를 보고 다음 차례에 다시 보낸다
+   */
+  private async send(kind: string, build: (ctx: OpsAlertContext) => object): Promise<boolean> {
     const webhookUrl = this.configService.get<string>("DISCORD_WEBHOOK_URL_OPS");
     if (!webhookUrl) {
       LoggerUtil.log(`[OpsAlert] DISCORD_WEBHOOK_URL_OPS 미설정 — ${kind} 알림 생략`);
-      return;
+      return false;
     }
     const nodeEnv = this.configService.get<string>("NODE_ENV");
+    let lastError: unknown;
     try {
-      const message = build({
-        adminDomain: this.configService.get<string>("PUBLIC_ADMIN_DOMAIN"),
-        environmentLabel: isProduction(nodeEnv) ? null : (nodeEnv ?? "dev"),
-      });
-      const res = await fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(message),
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!res.ok) throw new Error(`Discord webhook HTTP ${res.status}`);
+      const body = JSON.stringify(
+        build({
+          adminDomain: this.configService.get<string>("PUBLIC_ADMIN_DOMAIN"),
+          environmentLabel: isProduction(nodeEnv) ? null : (nodeEnv ?? "dev"),
+        }),
+      );
+      for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt += 1) {
+        let waitMs = this.retryDelayMs;
+        try {
+          const res = await fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+            signal: AbortSignal.timeout(5000),
+          });
+          if (res.ok) return true;
+          lastError = new Error(`Discord webhook HTTP ${res.status}`);
+          if (res.status !== 429 && res.status < 500) break;
+          if (res.status === 429) waitMs = (await discordRetryAfterMs(res)) ?? waitMs;
+        } catch (e) {
+          lastError = e; // 연결 실패·5초 시간 초과
+        }
+        if (attempt === SEND_ATTEMPTS || waitMs > MAX_RETRY_WAIT_MS) break;
+        await sleep(waitMs);
+      }
     } catch (e) {
-      LoggerUtil.log(`[OpsAlert] ${kind} 알림 실패: ${e instanceof Error ? e.message : String(e)}`);
-      SentryUtil.captureException(e, "warning", { module: "ops-alert", operation: kind });
+      lastError = e; // 메시지 만들기 실패
     }
+    LoggerUtil.log(
+      `[OpsAlert] ${kind} 알림 실패: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+    );
+    SentryUtil.captureException(lastError, "warning", { module: "ops-alert", operation: kind });
+    return false;
   }
 }

@@ -144,8 +144,11 @@ describe("주문 알림(예약 신청·사장님 미확인·자동 취소)", () 
     createdAt: new Date("2026-12-20T01:00:00.000Z"),
   };
 
+  // 사장님 미확인으로 다시 알리는 시각 = 픽업 24시간 전, 한국 시각 12월 23일(수) 14:00
+  const followUpAt = new Date("2026-12-23T05:00:00.000Z");
+
   it("예약 신청: 가게·상품·픽업(한국 시각)·금액, 손님 정보 없이 관리자 스토어 목록 링크", () => {
-    const m = buildNewOrderMessage(order, ctx);
+    const m = buildNewOrderMessage(order, ctx, followUpAt);
     const e = m.embeds[0];
     expect(m.username).toBe("Picake 서버");
     expect(e.title).toBe("🛎️ 예약 신청이 들어왔어요");
@@ -157,11 +160,23 @@ describe("주문 알림(예약 신청·사장님 미확인·자동 취소)", () 
       ["금액", "45,000원"],
     ]);
     expect(e.footer.text).toBe("주문 ORD-20261224-001");
+    expect(e.description).toContain("12월 23일(수) 14:00까지 확인하지 않으면 다시 알려 드려요.");
+    expect(e.color).toBe(0xff653e);
     expect(JSON.stringify(m)).not.toMatch(/010|phone|consumer/i);
   });
 
+  it("예약 신청: 픽업이 1시간 안이라 다시 알릴 수 없으면 그렇게 적고 빨간색(12-12 검토: 늘 다시 알린다고 적혀 있었다)", () => {
+    const e = buildNewOrderMessage(order, ctx, null).embeds[0];
+    expect(e.description).toContain("픽업이 1시간 안이라 다시 알려 드리지 못해요");
+    expect(e.description).not.toContain("다시 알려 드려요.");
+    expect(e.color).toBe(0xed4245);
+    const noPickup = buildNewOrderMessage({ ...order, pickupDate: null }, ctx, null).embeds[0];
+    expect(noPickup.description).not.toContain("다시 알려");
+  });
+
   it("견적으로 만든 예약은 제목·칸 이름이 다르고, 2개 이상이면 개수를 붙인다", () => {
-    const e = buildNewOrderMessage({ ...order, fromQuote: true, totalQuantity: 2 }, ctx).embeds[0];
+    const e = buildNewOrderMessage({ ...order, fromQuote: true, totalQuantity: 2 }, ctx, followUpAt)
+      .embeds[0];
     expect(e.title).toBe("🛎️ 견적으로 예약 신청이 들어왔어요");
     expect(e.fields[1]).toEqual({
       name: "견적 예약",
@@ -188,6 +203,14 @@ describe("주문 알림(예약 신청·사장님 미확인·자동 취소)", () 
     );
     expect(title("PAYMENT_EXPIRED").title).toBe("↩️ 입금 마감이 지나 예약이 자동 취소됐어요");
     expect(title("PAYMENT_EXPIRED").color).toBe(0x95a5a6);
+    expect(title("PAYMENT_EXPIRED").description).toContain(
+      "마감까지 손님이 입금 완료를 누르지 않았어요",
+    );
+    expect(title("PAYMENT_EXPIRED").description).toContain("손님이 뒤늦게 누르면 따로 알려 드려요");
+    // 먼저 취소된 주문에 뒤늦게 누른 때도 맞게(눌러서 취소됐다고 하지 않는다)
+    expect(title("PAYMENT_CLAIMED_LATE").title).toBe(
+      "↩️ 손님이 입금 마감 뒤에 입금 완료를 눌렀어요(예약은 취소됨)",
+    );
     expect(title("PAYMENT_CLAIMED_LATE").description).toContain("실제로 입금했을 수 있어요");
     expect(title("PAYMENT_CLAIMED_LATE").color).toBe(0xed4245);
   });

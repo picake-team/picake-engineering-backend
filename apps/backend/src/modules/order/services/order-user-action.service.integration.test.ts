@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
+import {
+  ORDER_ERROR_MESSAGES,
+  OrderStatus,
+} from "@apps/backend/modules/order/constants/order.constants";
 import { OrderAutomationService } from "@apps/backend/modules/order/services/order-automation.service";
 import type { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
 import { OrderUserActionService } from "@apps/backend/modules/order/services/order-user-action.service";
@@ -26,6 +29,7 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     return {
       afterOrderStatusTransition: vi.fn(),
       afterRefundAccountSubmitted: vi.fn(),
+      afterLatePaymentClaim: vi.fn(),
     } as unknown as OrderLifecycleHookService;
   }
 
@@ -122,6 +126,32 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
     expect(saved.canceledAt).not.toBeNull();
     expect(lifecycleHook.afterOrderStatusTransition).toHaveBeenCalledTimes(1);
+  });
+
+  it("입금 마감이 지난 주문에 손님이 입금 완료를 누르면 취소되고 입금자명이 남으며, 운영자 알림 훅(마감 뒤 입금 완료)은 한 번만 불린다(12-12 검토)", async () => {
+    const { prisma, order } = await setupOrder({
+      orderStatus: OrderStatus.PAYMENT_PENDING,
+      paymentPendingAt: new Date(Date.now() - 60 * 60 * 1000),
+      paymentPendingDeadlineAt: new Date(Date.now() - 1000), // 이미 만료됨
+    });
+    const { service, lifecycleHook } = buildUserActionService();
+
+    await expect(
+      service.markPaymentCompleted(order.id, order.consumerId, { depositorName: "홍길동" }),
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+    // 다시 눌러도(입금자명이 이미 있음) 두 번 알리지 않는다
+    await expect(
+      service.markPaymentCompleted(order.id, order.consumerId, { depositorName: "홍길동" }),
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
+    expect(saved.paymentPendingExpiredAt).not.toBeNull();
+    expect(saved.depositorName).toBe("홍길동");
+    // 누르는 순간 자동 취소(입금 마감 알림)가 먼저 일어나고, 입금자명을 남기며 마감 뒤 입금 완료 알림으로 넘긴다
+    expect(lifecycleHook.afterOrderStatusTransition).toHaveBeenCalledTimes(1);
+    expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
+    expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledWith(order.id);
   });
 
   it("사장님이 바꾼 환불 대기에 손님이 계좌를 넣으면 저장되고 사장님 알림 훅이 불린다(고치면 '고쳤어요')", async () => {

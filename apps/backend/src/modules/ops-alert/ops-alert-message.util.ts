@@ -366,15 +366,28 @@ function orderFields(order: OrderOpsAlert) {
   ];
 }
 
-/** 손님이 예약을 신청함 — 지금 단계에서는 실제 가게의 첫 예약을 운영자가 바로 알고 돕는다 */
-export function buildNewOrderMessage(order: OrderOpsAlert, ctx: OpsAlertContext) {
+/**
+ * 손님이 예약을 신청함 — 지금 단계에서는 실제 가게의 첫 예약을 운영자가 바로 알고 돕는다.
+ * followUpAt: 사장님이 그때까지 확인하지 않으면 "사장님 미확인"으로 다시 알리는 시각. 없으면(픽업이 신청 1시간 안) 다시 알리지 못해 빨간색으로
+ */
+export function buildNewOrderMessage(
+  order: OrderOpsAlert,
+  ctx: OpsAlertContext,
+  followUpAt: Date | null,
+) {
+  const followUp = followUpAt
+    ? ` ${kstDateTime(followUpAt)}까지 확인하지 않으면 다시 알려 드려요.`
+    : order.pickupDate
+      ? " 픽업이 1시간 안이라 다시 알려 드리지 못해요 — 사장님께 바로 연락해 주세요."
+      : "";
   return embed(ctx, {
     title: order.fromQuote ? "🛎️ 견적으로 예약 신청이 들어왔어요" : "🛎️ 예약 신청이 들어왔어요",
-    hint: "사장님이 확인해야 손님에게 입금 안내가 가요. 확인이 늦어지면 픽업 전에 다시 알려 드려요.",
+    hint: `사장님이 확인해야 손님에게 입금 안내가 가요.${followUp}`,
     path: "/seller/stores",
     fields: orderFields(order),
     footer: `주문 ${order.orderNumber}`,
     at: order.createdAt,
+    color: !followUpAt && order.pickupDate ? "urgent" : "default",
   });
 }
 
@@ -412,7 +425,8 @@ export function buildOrderUnconfirmedMessage(
  * 자동 취소 이유.
  * - SELLER_UNCONFIRMED: 사장님이 예약신청을 확인하지 않음(픽업 다음 날 9시, 기획 P-07)
  * - PAYMENT_EXPIRED: 입금 마감까지 손님이 입금 완료를 누르지 않음
- * - PAYMENT_CLAIMED_LATE: 손님이 입금 마감 뒤에 입금 완료를 누름 — 실제로 입금했을 수 있어 더 급하다
+ * - PAYMENT_CLAIMED_LATE: 손님이 입금 마감 뒤에 입금 완료를 누름(그 순간 취소됐거나, 먼저 취소된 주문에 뒤늦게) —
+ *   실제로 입금했을 수 있어 더 급하다. 먼저 취소됐으면 PAYMENT_EXPIRED 알림도 그때 갔다
  */
 export type OrderAutoCancelReason =
   | "SELLER_UNCONFIRMED"
@@ -430,11 +444,11 @@ const AUTO_CANCEL_TEXT: Record<
   },
   PAYMENT_EXPIRED: {
     title: "↩️ 입금 마감이 지나 예약이 자동 취소됐어요",
-    hint: "손님이 입금 완료를 누르지 않았어요. 입금하고 누르지 않았을 수도 있으니 사장님께 통장을 확인해 달라고 해 주세요.",
+    hint: "마감까지 손님이 입금 완료를 누르지 않았어요. 입금하고 누르지 않았을 수도 있으니 사장님께 통장을 확인해 달라고 해 주세요. 손님이 뒤늦게 누르면 따로 알려 드려요.",
     color: "done",
   },
   PAYMENT_CLAIMED_LATE: {
-    title: "↩️ 입금 마감 뒤에 손님이 입금 완료를 눌러 예약이 취소됐어요",
+    title: "↩️ 손님이 입금 마감 뒤에 입금 완료를 눌렀어요(예약은 취소됨)",
     hint: "손님이 실제로 입금했을 수 있어요. 사장님께 통장을 확인해 달라고 하고, 들어왔으면 환불하거나 다시 예약하도록 도와 주세요.",
     color: "urgent",
   },

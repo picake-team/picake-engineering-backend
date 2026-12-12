@@ -40,22 +40,42 @@ export function deferPastQuietHours(ms: number): number {
   return hour >= QUIET_START_HOUR_KST ? eightAmKstThatDay + 24 * HOUR_MS : eightAmKstThatDay;
 }
 
+/** 기준 시각을 밤이면 아침 8시로 미룬 알림 시각(ms). 픽업 전에 알릴 수 없으면 null */
+function alertTimeFrom(base: number, pickup: number): number | null {
+  if (base >= pickup) return null;
+  const deferred = deferPastQuietHours(base);
+  return deferred < pickup ? deferred : base;
+}
+
 /**
  * 이 예약신청의 "사장님 미확인" 알림 시각.
  * - 기본은 픽업 24시간 전, 신청이 그보다 늦으면 신청 1시간 뒤
+ * - 그 시각이 지난 뒤에 손님이 예약을 바꿨으면(픽업을 앞당김 등) 바꾼 1시간 뒤에 다시 — 앞당긴 픽업의 알림 시각이
+ *   이미 지나 빠지지 않게(12-12 검토). 예약신청 주문을 바꾸는 것은 손님의 예약 수정(픽업 날짜·상품)뿐이라
+ *   마지막으로 바뀐 시각(updatedAt)으로 안다
  * - 한국 시각 밤(22~8시)에 걸리면 아침 8시로 미룬다. 미루면 픽업이 지나 버리는 때(새벽 픽업)는 미루지 않는다
- * - 픽업 전에 알릴 수 없으면(픽업 1시간 안에 들어온 신청) null — 사장님은 지난 픽업을 확인할 수 없다(기획 P-07)
+ * - 픽업 전에 알릴 수 없으면(픽업 1시간 안에 들어오거나 바뀐 신청) null — 사장님은 지난 픽업을 확인할 수 없다(기획 P-07)
  */
-export function unconfirmedAlertAt(createdAt: Date, pickupDate: Date | null): Date | null {
-  if (!pickupDate) return null;
-  const pickup = pickupDate.getTime();
-  const base = Math.max(
-    pickup - UNCONFIRMED_ALERT_PICKUP_LEAD_MS,
-    createdAt.getTime() + UNCONFIRMED_ALERT_MIN_AGE_MS,
+export function unconfirmedAlertAt(order: {
+  createdAt: Date;
+  updatedAt: Date;
+  pickupDate: Date | null;
+}): Date | null {
+  if (!order.pickupDate) return null;
+  const pickup = order.pickupDate.getTime();
+  const first = alertTimeFrom(
+    Math.max(
+      pickup - UNCONFIRMED_ALERT_PICKUP_LEAD_MS,
+      order.createdAt.getTime() + UNCONFIRMED_ALERT_MIN_AGE_MS,
+    ),
+    pickup,
   );
-  if (base >= pickup) return null;
-  const deferred = deferPastQuietHours(base);
-  return new Date(deferred < pickup ? deferred : base);
+  const updated = order.updatedAt.getTime();
+  const at =
+    first !== null && updated >= first
+      ? alertTimeFrom(updated + UNCONFIRMED_ALERT_MIN_AGE_MS, pickup)
+      : first;
+  return at === null ? null : new Date(at);
 }
 
 /** 그 시각 이하에서 가장 가까운 5분 경계(ms) */
@@ -93,7 +113,8 @@ export function classifyOrderOpsTransition(
       return { type: "AUTO_CANCELED", reason: "SELLER_UNCONFIRMED" };
     }
     if (payload.fromStatus === OrderStatus.PAYMENT_PENDING) {
-      // 손님이 마감 뒤에 "입금 완료"를 눌러 취소된 것은 실제로 입금했을 수 있어 따로 알린다
+      // 손님이 마감 뒤에 "입금 완료"를 눌러 취소된 것은 실제로 입금했을 수 있어 따로 알린다.
+      // 먼저 자동 취소된 주문에 뒤늦게 누른 것은 입금자명을 남길 때 따로 알린다(OrderOpsAlertService.handleLatePaymentClaim)
       return {
         type: "AUTO_CANCELED",
         reason:
@@ -118,6 +139,7 @@ export const ORDER_OPS_ALERT_SELECT = {
   pickupDate: true,
   quoteId: true,
   createdAt: true,
+  updatedAt: true,
   store: { select: { name: true, businessNo: true } },
 } as const;
 
@@ -132,6 +154,7 @@ export interface OrderOpsAlertRow {
   pickupDate: Date | null;
   quoteId: string | null;
   createdAt: Date;
+  updatedAt: Date;
   store: { name: string; businessNo: string };
 }
 

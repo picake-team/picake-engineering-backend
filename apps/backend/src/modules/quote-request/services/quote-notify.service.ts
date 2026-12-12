@@ -108,8 +108,8 @@ export class QuoteNotifyService {
     }
   }
 
-  ops(kind: QuoteOpsAlertKind, requestId: string, storeName: string): Promise<void> {
-    return this.opsAlert.notifyQuote({ kind, requestId, storeName, at: new Date() });
+  async ops(kind: QuoteOpsAlertKind, requestId: string, storeName: string): Promise<void> {
+    await this.opsAlert.notifyQuote({ kind, requestId, storeName, at: new Date() });
   }
 
   private loadRequest(requestId: string) {
