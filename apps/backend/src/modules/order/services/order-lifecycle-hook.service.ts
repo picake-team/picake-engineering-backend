@@ -28,6 +28,14 @@ export class OrderLifecycleHookService {
     void this.notificationOrderDispatchService.handleRefundAccountSubmitted(orderId, changed);
   }
 
+  /**
+   * 취소된 주문에 손님이 "입금 완료"를 눌러 입금자명을 처음 남긴 뒤(상태는 그대로).
+   * 입금 마감으로 자동 취소된 주문이면 실제로 입금했을 수 있어 운영자에게 알린다 — 던지지 않고 기다리지 않는다
+   */
+  afterLatePaymentClaim(orderId: string): void {
+    this.orderOpsAlertService.handleLatePaymentClaim(orderId);
+  }
+
   private async dispatchAsync(payload: OrderStatusTransitionPayload): Promise<void> {
     LoggerUtil.log(
       `[OrderLifecycle] ${payload.source} order=${payload.orderId} ${payload.fromStatus} → ${payload.toStatus}`,

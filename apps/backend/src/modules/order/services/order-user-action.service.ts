@@ -334,6 +334,8 @@ export class OrderUserActionService {
       LoggerUtil.log(
         `[OrderUserAction] 만료 취소된 주문에 입금자명 기록 - orderId: ${orderId}, depositorName: ${depositorName}`,
       );
+      // 처음 남길 때만(여러 번 눌러도 한 번). 입금 마감 자동 취소였는지는 받는 쪽이 본다
+      this.orderLifecycleHookService.afterLatePaymentClaim(orderId);
     }
   }
 }

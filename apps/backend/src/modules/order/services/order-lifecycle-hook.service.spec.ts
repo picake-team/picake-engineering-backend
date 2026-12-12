@@ -12,7 +12,7 @@ describe("OrderLifecycleHookService.afterOrderStatusTransition", () => {
   const notificationOrderDispatchServiceMock = {
     handleOrderStatusTransition: vi.fn().mockResolvedValue(undefined),
   };
-  const orderOpsAlertServiceMock = { handleTransition: vi.fn() };
+  const orderOpsAlertServiceMock = { handleTransition: vi.fn(), handleLatePaymentClaim: vi.fn() };
 
   let service: OrderLifecycleHookService;
 
@@ -74,5 +74,11 @@ describe("OrderLifecycleHookService.afterOrderStatusTransition", () => {
     service.afterOrderStatusTransition(payload);
 
     expect(orderOpsAlertServiceMock.handleTransition).toHaveBeenCalledWith(payload);
+  });
+
+  it("취소된 주문에 손님이 입금자명을 처음 남기면 운영자 알림(마감 뒤 입금 완료)으로 넘긴다", () => {
+    service.afterLatePaymentClaim("order-4");
+
+    expect(orderOpsAlertServiceMock.handleLatePaymentClaim).toHaveBeenCalledWith("order-4");
   });
 });

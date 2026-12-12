@@ -761,7 +761,8 @@ export class ChatService {
       },
       select: { id: true, reason: true, createdAt: true },
     });
-    await this.opsAlert.notifyChatReport({
+    // 운영자 알림은 기다리지 않는다 — 디스코드가 느리거나 다시 보내도 신고 응답은 바로(알림은 던지지 않음)
+    void this.opsAlert.notifyChatReport({
       id: row.id,
       reason: row.reason,
       reporter: side,
