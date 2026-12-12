@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { SolapiMessageService } from "solapi";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 import {
   SendAlimtalkParams,
   SendAlimtalkResult,
@@ -25,7 +26,10 @@ export class SolapiService implements OnModuleInit {
   private senderPhone: string | null = null;
   private pfId: string | null = null;
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly opsAlertService: OpsAlertService,
+  ) {}
 
   onModuleInit(): void {
     const apiKey = this.configService.get<string>("SOLAPI_API_KEY");
@@ -102,6 +106,8 @@ export class SolapiService implements OnModuleInit {
    * 카카오 알림톡을 발송합니다.
    *
    * - `disableSms`가 false이고 `fallbackText`가 있으면, 알림톡 실패 시 SMS로 대체 발송됩니다.
+   * - 보내기(접수)에 실패하면 운영자 디스코드 【PICAKE】운영에 알린다(같은 템플릿은 10분에 한 번, 던지지 않음).
+   *   템플릿 변수·발신 프로필·잔액 문제는 모든 손님·사장님 알림톡을 같이 멈추게 해서다. 예외는 그대로 다시 던진다.
    *
    * @throws Error SOLAPI 환경변수 미설정으로 발송할 수 없는 경우
    */
@@ -113,19 +119,27 @@ export class SolapiService implements OnModuleInit {
       throw new Error("[SolapiService] SOLAPI_PFID가 설정되지 않아 알림톡을 발송할 수 없습니다.");
     }
 
-    const messageId = await this.sendMessage(client, {
-      to: SolapiService.normalizePhone(params.to),
-      from: senderPhone,
-      ...(params.fallbackText ? { text: params.fallbackText } : {}),
-      kakaoOptions: {
-        pfId,
+    try {
+      const messageId = await this.sendMessage(client, {
+        to: SolapiService.normalizePhone(params.to),
+        from: senderPhone,
+        ...(params.fallbackText ? { text: params.fallbackText } : {}),
+        kakaoOptions: {
+          pfId,
+          templateId: params.templateId,
+          variables: params.variables,
+          disableSms: params.disableSms ?? true,
+        },
+      });
+      return { messageId };
+    } catch (e) {
+      this.opsAlertService.notifyAlimtalkFailure({
+        purpose: params.purpose,
         templateId: params.templateId,
-        variables: params.variables,
-        disableSms: params.disableSms ?? true,
-      },
-    });
-
-    return { messageId };
+        error: e,
+      });
+      throw e;
+    }
   }
 
   /**

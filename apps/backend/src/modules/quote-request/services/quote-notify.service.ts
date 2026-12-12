@@ -196,6 +196,7 @@ export class QuoteNotifyService {
           ...extra,
         },
         disableSms: true,
+        purpose: "견적 알림(손님)",
       });
     } catch (e) {
       this.logFail("quote-alimtalk", req.id, e);
