@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "@apps/backend/infra/database/database.module";
 import { NotificationModule } from "@apps/backend/modules/notification/notification.module";
+import { OpsAlertModule } from "@apps/backend/modules/ops-alert/ops-alert.module";
 import { OrderService } from "@apps/backend/modules/order/order.service";
 import { OrderCreateService } from "@apps/backend/modules/order/services/order-create.service";
 import { OrderDetailService } from "@apps/backend/modules/order/services/order-detail.service";
@@ -12,14 +13,16 @@ import { OrderUserActionService } from "@apps/backend/modules/order/services/ord
 import { OrderAdminActionService } from "@apps/backend/modules/order/services/order-admin-action.service";
 import { OrderUserReservationEditService } from "@apps/backend/modules/order/services/order-user-reservation-edit.service";
 import { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
+import { OrderOpsAlertService } from "@apps/backend/modules/order/services/order-ops-alert.service";
 
 /**
  * 주문 모듈
  * 주문 관련 기능을 제공합니다.
  */
 @Module({
-  imports: [DatabaseModule, NotificationModule],
+  imports: [DatabaseModule, NotificationModule, OpsAlertModule],
   providers: [
+    OrderOpsAlertService,
     OrderLifecycleHookService,
     OrderAutomationService,
     OrderCreateService,
