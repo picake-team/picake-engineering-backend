@@ -20,7 +20,7 @@ export class AdminRegisterRequestDto {
 
   @ApiProperty({
     description: SWAGGER_DESCRIPTIONS.ADMIN_PASSWORD,
-    example: "SeedAdmin@1234",
+    example: "YourPassword@1",
   })
   @IsString()
   @MinLength(8)
@@ -40,7 +40,7 @@ export class AdminLoginRequestDto {
   @IsNotEmpty()
   username: string;
 
-  @ApiProperty({ description: SWAGGER_DESCRIPTIONS.ADMIN_PASSWORD, example: "SeedAdmin@1234" })
+  @ApiProperty({ description: SWAGGER_DESCRIPTIONS.ADMIN_PASSWORD, example: "YourPassword@1" })
   @IsString()
   @IsNotEmpty()
   password: string;
