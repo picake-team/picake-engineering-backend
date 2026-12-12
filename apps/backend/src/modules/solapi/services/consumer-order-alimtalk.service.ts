@@ -52,6 +52,7 @@ export class ConsumerOrderAlimtalkService {
         variables: params.variables,
         // 주문 알림톡 실패 시에도 Socket.IO·FCM·DB로 이미 전달되므로 SMS 대체 발송은 하지 않음
         disableSms: true,
+        purpose: "주문 알림(손님)",
       });
     } catch (e) {
       if (ConsumerOrderAlimtalkService.isConfigurationError(e)) {
