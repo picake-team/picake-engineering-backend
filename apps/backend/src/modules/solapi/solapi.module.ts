@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { SolapiService } from "@apps/backend/modules/solapi/solapi.service";
 import { ConsumerOrderAlimtalkService } from "@apps/backend/modules/solapi/services/consumer-order-alimtalk.service";
+import { OpsAlertModule } from "@apps/backend/modules/ops-alert/ops-alert.module";
 
 /**
  * SOLAPI 메시징 모듈 (SMS·카카오 알림톡)
@@ -10,7 +11,8 @@ import { ConsumerOrderAlimtalkService } from "@apps/backend/modules/solapi/servi
  * - 환경변수 미설정 시 발송 시 에러를 던집니다 (호출 측에서 발송 생략·실패 허용을 결정).
  */
 @Module({
-  imports: [ConfigModule],
+  // 알림톡 보내기 실패를 운영자에게 알린다(OpsAlertService)
+  imports: [ConfigModule, OpsAlertModule],
   providers: [SolapiService, ConsumerOrderAlimtalkService],
   exports: [SolapiService, ConsumerOrderAlimtalkService],
 })

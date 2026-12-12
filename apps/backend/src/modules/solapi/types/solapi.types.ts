@@ -38,6 +38,8 @@ export interface SendAlimtalkParams {
    * 기본 true (대체 발송하지 않음).
    */
   disableSms?: boolean;
+  /** 무슨 알림톡인지(예: "주문 알림(손님)") — 보내기에 실패하면 운영자 알림에 이 이름으로 보인다 */
+  purpose?: string;
 }
 
 /**

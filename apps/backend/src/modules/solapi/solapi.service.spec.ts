@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ConfigService } from "@nestjs/config";
+import type { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
+import { SolapiService } from "@apps/backend/modules/solapi/solapi.service";
+
+/** SDK 클라이언트 대신 send만 흉내 낸다(실제 솔라피로 보내지 않음) */
+function setup(send: ReturnType<typeof vi.fn>, configured = true) {
+  const config = { get: () => undefined } as unknown as ConfigService;
+  const ops = { notifyAlimtalkFailure: vi.fn() };
+  const service = new SolapiService(config, ops as unknown as OpsAlertService);
+  if (configured) {
+    Object.assign(service as unknown as Record<string, unknown>, {
+      client: { send },
+      senderPhone: "0212345678",
+      pfId: "PF_TEST",
+    });
+  }
+  return { service, ops };
+}
+
+const params = {
+  to: "010-1234-5678",
+  templateId: "KA01TP_ORDER",
+  variables: { "#{고객명}": "고객" },
+  purpose: "주문 알림(손님)",
+};
+
+describe("SolapiService.sendAlimtalk — 보내기 실패를 운영자에게 알림", () => {
+  it("솔라피가 거절하면 템플릿·무슨 알림톡·오류를 넘기고, 오류는 그대로 다시 던진다", async () => {
+    const error = Object.assign(new Error("rejected"), { errorCode: "3104" });
+    const { service, ops } = setup(vi.fn().mockRejectedValue(error));
+    await expect(service.sendAlimtalk(params)).rejects.toBe(error);
+    expect(ops.notifyAlimtalkFailure).toHaveBeenCalledWith({
+      purpose: "주문 알림(손님)",
+      templateId: "KA01TP_ORDER",
+      error,
+    });
+  });
+
+  it("응답에 메시지 ID가 없어도 실패로 알린다", async () => {
+    const { service, ops } = setup(vi.fn().mockResolvedValue({ messageList: [] }));
+    await expect(service.sendAlimtalk(params)).rejects.toThrow(/messageId/);
+    expect(ops.notifyAlimtalkFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("보내지면 알리지 않고, 번호는 숫자만 보낸다", async () => {
+    const send = vi.fn().mockResolvedValue({ messageList: [{ messageId: "M1" }] });
+    const { service, ops } = setup(send);
+    await expect(service.sendAlimtalk(params)).resolves.toEqual({ messageId: "M1" });
+    expect(send.mock.calls[0][0]).toMatchObject({ to: "01012345678" });
+    expect(send.mock.calls[0][0]).not.toHaveProperty("purpose");
+    expect(ops.notifyAlimtalkFailure).not.toHaveBeenCalled();
+  });
+
+  it("설정이 없어 보내지 못하는 것(로컬·테스트)은 알리지 않는다", async () => {
+    const { service, ops } = setup(vi.fn(), false);
+    await expect(service.sendAlimtalk(params)).rejects.toThrow(/SOLAPI_PFID/);
+    expect(ops.notifyAlimtalkFailure).not.toHaveBeenCalled();
+  });
+});

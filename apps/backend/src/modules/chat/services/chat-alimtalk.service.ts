@@ -283,7 +283,11 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
     params: { to: string; templateId: string; variables: Record<string, string> },
   ): Promise<number> {
     try {
-      await this.solapi.sendAlimtalk({ ...params, disableSms: true });
+      await this.solapi.sendAlimtalk({
+        ...params,
+        disableSms: true,
+        purpose: side === "SHOP" ? "채팅 알림(사장님에게)" : "채팅 알림(손님에게)",
+      });
       return 1;
     } catch (e) {
       // 다시 보내지 않는다(같은 글로 거듭 실패하지 않게). 다음 새 글이 오면 다시 대상이 된다

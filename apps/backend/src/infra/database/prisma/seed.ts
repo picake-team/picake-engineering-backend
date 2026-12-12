@@ -41,9 +41,12 @@ const SEED_ACCOUNTS = {
     PUSH_NOTIFICATIONS_ENABLED: true,
     CREATED_AT: new Date("2024-01-16T09:15:00Z"),
   },
+  /**
+   * 관리자 시드 계정 — 비밀번호는 코드에 두지 않고 실행할 때 환경값으로만 받는다(공개 레포).
+   * `SEED_ADMIN_PASSWORD`가 없으면 관리자 계정은 만들지 않는다. 아이디는 `SEED_ADMIN_USERNAME`(기본 seed_admin).
+   */
   ADMIN: {
-    USERNAME: "seed_admin",
-    PASSWORD_PLAIN: "SeedAdmin@1234",
+    DEFAULT_USERNAME: "seed_admin",
     CREATED_AT: new Date("2024-01-01T00:00:00.000Z"),
     LAST_LOGIN_AT: new Date("2024-01-01T12:00:00.000Z"),
   },
@@ -380,12 +383,28 @@ async function upsertSeedUsers() {
 /**
  * 관리자(web-admin) 시드 계정을 생성합니다.
  *
- * - `username` 기준 존재하면 생성하지 않음 (idempotent)
+ * - 비밀번호는 환경값 `SEED_ADMIN_PASSWORD`로만 받는다. 없으면(또는 8자 미만이면) 관리자 계정을 만들지 않고 건너뜀
+ *   (예전에는 코드에 비밀번호가 그대로 있어, 이 시드를 돌린 서버의 관리자 계정을 누구나 알 수 있었음 — 2026-12-12)
+ * - 아이디는 `SEED_ADMIN_USERNAME`(기본 seed_admin)
+ * - `username` 기준 존재하면 생성하지 않고 비밀번호도 바꾸지 않음 (idempotent)
  * - 비밀번호는 `ADMIN_BCRYPT_SALT_ROUNDS` 로 해시
  * - `isTotpEnabled: false`·`totpSecret: null` 유지 — 첫 로그인 후 web-admin에서 Google OTP 등록(필수) 플로우로 진입
  */
 async function upsertSeedAdmin() {
-  const { USERNAME, PASSWORD_PLAIN, CREATED_AT, LAST_LOGIN_AT } = SEED_ACCOUNTS.ADMIN;
+  const { DEFAULT_USERNAME, CREATED_AT, LAST_LOGIN_AT } = SEED_ACCOUNTS.ADMIN;
+  const USERNAME = process.env.SEED_ADMIN_USERNAME?.trim() || DEFAULT_USERNAME;
+  const PASSWORD_PLAIN = process.env.SEED_ADMIN_PASSWORD ?? "";
+
+  if (!/^[a-zA-Z0-9_]{4,20}$/.test(USERNAME)) {
+    console.log("⏭️  Seed admin skipped: SEED_ADMIN_USERNAME은 영문·숫자·_ 4~20자여야 합니다");
+    return null;
+  }
+  if (PASSWORD_PLAIN.length < 8) {
+    console.log(
+      "⏭️  Seed admin skipped: SEED_ADMIN_PASSWORD가 없거나 8자 미만이라 관리자 계정을 만들지 않습니다",
+    );
+    return null;
+  }
 
   let admin = await prisma.admin.findUnique({
     where: { username: USERNAME },
@@ -1041,7 +1060,7 @@ async function seedTermsAgreements(consumerId: string, sellerId: string) {
  */
 async function main() {
   const { seller, consumers } = await upsertSeedUsers();
-  await upsertSeedAdmin();
+  const admin = await upsertSeedAdmin();
   await upsertAdminConfig();
   const stores = await upsertStores(seller);
   const products = await upsertProducts(stores);
@@ -1054,7 +1073,7 @@ async function main() {
   const termsAgreementUpsertCount = await seedTermsAgreements(consumers[0].id, seller.id);
 
   console.log(
-    `✅ Seed seller + consumer + admin created/retrieved: ${2 + consumers.length} (seller 1 + consumer 1 + admin 1)`,
+    `✅ Seed seller + consumer${admin ? " + admin" : ""} created/retrieved: ${1 + consumers.length + (admin ? 1 : 0)} (seller 1 + consumer ${consumers.length}${admin ? " + admin 1" : ""})`,
   );
   console.log(`✅ Stores created/retrieved: ${stores.length}`);
   console.log(`✅ Products created/retrieved: ${products.length}`);

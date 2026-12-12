@@ -15,7 +15,7 @@ import { OrderUserActionService } from "./order-user-action.service";
  * 읽은 뒤 쓰기 전에 자동 작업(입금 마감 취소)·다른 쪽이 먼저 바꾸면 덮어쓰지 않는다(취소된 주문이 되살아나지 않게).
  */
 describe("주문 상태 바꾸기: 그사이 상태가 바뀌면 덮어쓰지 않는다", () => {
-  const hook = { afterOrderStatusTransition: vi.fn() };
+  const hook = { afterOrderStatusTransition: vi.fn(), afterLatePaymentClaim: vi.fn() };
   const automation = { syncOrderLifecycleById: vi.fn().mockResolvedValue(undefined) };
   let prisma: {
     order: {
@@ -74,6 +74,8 @@ describe("주문 상태 바꾸기: 그사이 상태가 바뀌면 덮어쓰지 �
       data: { depositorName: "홍길동" },
     });
     expect(hook.afterOrderStatusTransition).not.toHaveBeenCalled();
+    // 입금자명을 처음 남겼으니 운영자 알림(마감 뒤 입금 완료) 쪽으로 넘긴다 — 자동 취소였는지는 받는 쪽이 본다
+    expect(hook.afterLatePaymentClaim).toHaveBeenCalledWith("o1");
     expect(prisma.order.update).not.toHaveBeenCalled();
   });
 
@@ -85,6 +87,7 @@ describe("주문 상태 바꾸기: 그사이 상태가 바뀌면 덮어쓰지 �
       user().markPaymentCompleted("o1", "u1", { depositorName: "홍길동" } as never),
     ).resolves.toEqual({ id: "o1" });
     expect(hook.afterOrderStatusTransition).toHaveBeenCalledTimes(1);
+    expect(hook.afterLatePaymentClaim).not.toHaveBeenCalled();
   });
 
   it("손님 입금 전 취소: 그사이 사장님이 바꿨으면 취소하지 않는다", async () => {

@@ -108,8 +108,8 @@ export class QuoteNotifyService {
     }
   }
 
-  ops(kind: QuoteOpsAlertKind, requestId: string, storeName: string): Promise<void> {
-    return this.opsAlert.notifyQuote({ kind, requestId, storeName, at: new Date() });
+  async ops(kind: QuoteOpsAlertKind, requestId: string, storeName: string): Promise<void> {
+    await this.opsAlert.notifyQuote({ kind, requestId, storeName, at: new Date() });
   }
 
   private loadRequest(requestId: string) {
@@ -196,6 +196,7 @@ export class QuoteNotifyService {
           ...extra,
         },
         disableSms: true,
+        purpose: "견적 알림(손님)",
       });
     } catch (e) {
       this.logFail("quote-alimtalk", req.id, e);

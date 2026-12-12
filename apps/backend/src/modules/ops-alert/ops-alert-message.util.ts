@@ -6,6 +6,12 @@
 /** 디스코드 embed 한 칸 최대 1,024자 */
 const FIELD_MAX = 1024;
 
+/**
+ * 보내는 이름. 웹후크 기본 이름("Captain Hook")으로 보이던 것(12-11 디스코드 검토) — 서버가 보내는 운영 알림은 모두 이 이름.
+ * 견적 요청 알림(quote-request-ops-message.util)도 같은 이름을 쓴다.
+ */
+export const OPS_ALERT_USERNAME = "Picake 서버";
+
 /** 사용자가 적은 이름(가게·장소)은 디스코드 서식(링크·굵게·멘션)이 되지 않게 기호를 뺀다 */
 export function plainText(text: string | null | undefined): string {
   return (text ?? "").replace(/[`*_~|[\]()<>#@\\]/g, "").trim();
@@ -27,30 +33,36 @@ export interface OpsAlertContext {
   environmentLabel?: string | null;
 }
 
-function adminUrl(ctx: OpsAlertContext, path: string): string | undefined {
-  return ctx.adminDomain ? `${ctx.adminDomain.replace(/\/$/, "")}${path}` : undefined;
+function adminUrl(ctx: OpsAlertContext, path: string | undefined): string | undefined {
+  return ctx.adminDomain && path ? `${ctx.adminDomain.replace(/\/$/, "")}${path}` : undefined;
 }
+
+/** 알림 색: 기본(주황), 손써야 함(빨강), 지나간 일 알림(회색) */
+const COLOR = { default: 0xff653e, urgent: 0xed4245, done: 0x95a5a6 } as const;
 
 function embed(
   ctx: OpsAlertContext,
   input: {
     title: string;
     hint: string;
-    path: string;
+    /** 관리자 화면 경로. 없으면 링크 없이 */
+    path?: string;
     fields: { name: string; value: string; inline?: boolean }[];
     footer: string;
     at: Date;
+    color?: keyof typeof COLOR;
   },
 ) {
   const env = ctx.environmentLabel ? `[${ctx.environmentLabel}] ` : "";
   const url = adminUrl(ctx, input.path);
   return {
+    username: OPS_ALERT_USERNAME,
     embeds: [
       {
         title: `${env}${input.title}`,
         description: url ? `[관리자에서 열기](${url}) · ${input.hint}` : input.hint,
         url,
-        color: 0xff653e,
+        color: COLOR[input.color ?? "default"],
         fields: input.fields.map((f) => ({ inline: true, ...f, value: clip(f.value || "-") })),
         footer: { text: input.footer },
         timestamp: input.at.toISOString(),
@@ -293,4 +305,268 @@ export function buildActAsStartedMessage(alert: ActAsStartedAlert, ctx: OpsAlert
     footer: `스토어 ${alert.storeId}`,
     at: alert.startedAt,
   });
+}
+
+/** 한국 시각 "12월 24일(목) 14:00" */
+function kstDateTime(at: Date): string {
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("month")}월 ${get("day")}일(${get("weekday")}) ${get("hour")}:${get("minute")}`;
+}
+
+/** 걸린·남은 시간 "40분" / "3시간 20분" / "24시간"(이틀 안은 시간으로) / "3일 5시간" — 분 단위 반올림 */
+export function formatDuration(ms: number): string {
+  const totalMinutes = Math.max(0, Math.round(ms / 60_000));
+  const totalHours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (totalHours >= 48) {
+    const days = Math.floor(totalHours / 24);
+    const hours = totalHours % 24;
+    return hours > 0 ? `${days}일 ${hours}시간` : `${days}일`;
+  }
+  if (totalHours > 0) return minutes > 0 ? `${totalHours}시간 ${minutes}분` : `${totalHours}시간`;
+  return `${minutes}분`;
+}
+
+/**
+ * 주문(예약) 알림 재료. 손님 이름·연락처·주소는 넣지 않는다(잠금 화면·디스코드에 남으므로).
+ * 심사용 가게(REVIEW-STORE)는 부르는 쪽(OrderOpsAlertService)이 뺀다.
+ */
+export interface OrderOpsAlert {
+  orderId: string;
+  orderNumber: string;
+  storeId: string;
+  storeName: string;
+  productName: string | null;
+  totalQuantity: number;
+  totalPrice: number;
+  pickupDate: Date | null;
+  /** 견적으로 만든 예약(기획 I-46) */
+  fromQuote: boolean;
+  createdAt: Date;
+}
+
+function orderFields(order: OrderOpsAlert) {
+  const name = plainText(order.productName) || "상품";
+  const product = order.totalQuantity > 1 ? `${name} ${order.totalQuantity}개` : name;
+  return [
+    { name: "가게", value: plainText(order.storeName) || "-" },
+    { name: order.fromQuote ? "견적 예약" : "상품", value: product },
+    { name: "픽업", value: order.pickupDate ? kstDateTime(order.pickupDate) : "-" },
+    { name: "금액", value: `${order.totalPrice.toLocaleString("ko-KR")}원` },
+  ];
+}
+
+/**
+ * 손님이 예약을 신청함 — 지금 단계에서는 실제 가게의 첫 예약을 운영자가 바로 알고 돕는다.
+ * followUpAt: 사장님이 그때까지 확인하지 않으면 "사장님 미확인"으로 다시 알리는 시각. 없으면(픽업이 신청 1시간 안) 다시 알리지 못해 빨간색으로
+ */
+export function buildNewOrderMessage(
+  order: OrderOpsAlert,
+  ctx: OpsAlertContext,
+  followUpAt: Date | null,
+) {
+  const followUp = followUpAt
+    ? ` ${kstDateTime(followUpAt)}까지 확인하지 않으면 다시 알려 드려요.`
+    : order.pickupDate
+      ? " 픽업이 1시간 안이라 다시 알려 드리지 못해요 — 사장님께 바로 연락해 주세요."
+      : "";
+  return embed(ctx, {
+    title: order.fromQuote ? "🛎️ 견적으로 예약 신청이 들어왔어요" : "🛎️ 예약 신청이 들어왔어요",
+    hint: `사장님이 확인해야 손님에게 입금 안내가 가요.${followUp}`,
+    path: "/seller/stores",
+    fields: orderFields(order),
+    footer: `주문 ${order.orderNumber}`,
+    at: order.createdAt,
+    color: !followUpAt && order.pickupDate ? "urgent" : "default",
+  });
+}
+
+/**
+ * 사장님이 예약신청을 아직 확인하지 않음 — 픽업이 다가와(또는 신청 뒤 한참 지나) 운영자가 사장님께 연락해야 하는 때.
+ * 확인해야 입금 시간이 흐르고, 픽업 시각이 지나면 확인할 수 없다(기획 P-07).
+ */
+export function buildOrderUnconfirmedMessage(
+  order: OrderOpsAlert,
+  ctx: OpsAlertContext,
+  now: Date,
+) {
+  const leftMs = order.pickupDate ? order.pickupDate.getTime() - now.getTime() : null;
+  const left =
+    leftMs === null
+      ? ""
+      : leftMs >= 60_000
+        ? `픽업까지 ${formatDuration(leftMs)} 남았어요. `
+        : "곧 픽업 시각이에요. ";
+  return embed(ctx, {
+    title: "⏰ 사장님이 아직 예약을 확인하지 않았어요",
+    hint: `${left}사장님이 확인해야 손님이 입금할 수 있고, 픽업 시각이 지나면 확인할 수 없어요 — 사장님께 연락해 주세요.`,
+    path: "/seller/stores",
+    fields: [
+      ...orderFields(order),
+      { name: "신청", value: `${formatDuration(now.getTime() - order.createdAt.getTime())} 전` },
+    ],
+    footer: `주문 ${order.orderNumber}`,
+    at: now,
+    color: "urgent",
+  });
+}
+
+/**
+ * 자동 취소 이유.
+ * - SELLER_UNCONFIRMED: 사장님이 예약신청을 확인하지 않음(픽업 다음 날 9시, 기획 P-07)
+ * - PAYMENT_EXPIRED: 입금 마감까지 손님이 입금 완료를 누르지 않음
+ * - PAYMENT_CLAIMED_LATE: 손님이 입금 마감 뒤에 입금 완료를 누름(그 순간 취소됐거나, 먼저 취소된 주문에 뒤늦게) —
+ *   실제로 입금했을 수 있어 더 급하다. 먼저 취소됐으면 PAYMENT_EXPIRED 알림도 그때 갔다
+ */
+export type OrderAutoCancelReason =
+  | "SELLER_UNCONFIRMED"
+  | "PAYMENT_EXPIRED"
+  | "PAYMENT_CLAIMED_LATE";
+
+const AUTO_CANCEL_TEXT: Record<
+  OrderAutoCancelReason,
+  { title: string; hint: string; color: keyof typeof COLOR }
+> = {
+  SELLER_UNCONFIRMED: {
+    title: "↩️ 사장님이 확인하지 않아 예약이 자동 취소됐어요",
+    hint: "입금 전이라 돈은 오가지 않았어요. 사장님께 왜 확인하지 못했는지 물어봐 주세요.",
+    color: "done",
+  },
+  PAYMENT_EXPIRED: {
+    title: "↩️ 입금 마감이 지나 예약이 자동 취소됐어요",
+    hint: "마감까지 손님이 입금 완료를 누르지 않았어요. 입금하고 누르지 않았을 수도 있으니 사장님께 통장을 확인해 달라고 해 주세요. 손님이 뒤늦게 누르면 따로 알려 드려요.",
+    color: "done",
+  },
+  PAYMENT_CLAIMED_LATE: {
+    title: "↩️ 손님이 입금 마감 뒤에 입금 완료를 눌렀어요(예약은 취소됨)",
+    hint: "손님이 실제로 입금했을 수 있어요. 사장님께 통장을 확인해 달라고 하고, 들어왔으면 환불하거나 다시 예약하도록 도와 주세요.",
+    color: "urgent",
+  },
+};
+
+/** 자동 취소(기획 F-60·P-07) — 사장님 미확인이든 입금 마감이든 첫 실제 주문을 잃는 일이라 알린다 */
+export function buildOrderAutoCanceledMessage(
+  order: OrderOpsAlert,
+  reason: OrderAutoCancelReason,
+  ctx: OpsAlertContext,
+  at: Date,
+) {
+  const text = AUTO_CANCEL_TEXT[reason];
+  return embed(ctx, {
+    title: text.title,
+    hint: text.hint,
+    path: "/seller/stores",
+    fields: orderFields(order),
+    footer: `주문 ${order.orderNumber}`,
+    at,
+    color: text.color,
+  });
+}
+
+/** 알림톡 실패 이유에서 전화번호 같은 긴 숫자를 가리고 짧게 */
+export function describeAlimtalkError(e: unknown): string {
+  const err = (e ?? {}) as {
+    _tag?: string;
+    name?: string;
+    message?: string;
+    errorCode?: string;
+    errorMessage?: string;
+    failedMessageList?: ReadonlyArray<{ statusCode?: string; statusMessage?: string }>;
+  };
+  const failed = err.failedMessageList?.[0];
+  let text: string;
+  if (failed && (failed.statusCode || failed.statusMessage)) {
+    text = `${failed.statusCode ?? ""} ${failed.statusMessage ?? ""}`;
+  } else if (err.errorCode || err.errorMessage) {
+    text = `${err.errorCode ?? ""} ${err.errorMessage ?? ""}`;
+  } else {
+    let message = "";
+    try {
+      message = err.message ?? String(e);
+    } catch {
+      message = "";
+    }
+    text = `${err._tag ?? err.name ?? "Error"}: ${message}`;
+  }
+  // 서식 기호를 먼저 빼고(plainText) 가린다 — 가림 표시가 지워지지 않게
+  const masked = plainText(text)
+    .replace(/\d[\d\s-]{6,}\d/g, "(번호 가림)")
+    .replace(/\s+/g, " ");
+  return clip(masked || "알 수 없음", 300);
+}
+
+export interface AlimtalkFailureAlert {
+  /** 무슨 알림톡이었나(예: "주문 알림(손님)") */
+  purpose: string;
+  templateId: string;
+  reason: string;
+  /** 이 알림 앞 10분 동안 같은 템플릿에서 더 실패해 따로 알리지 않은 수 */
+  suppressed: number;
+  at: Date;
+}
+
+/** 알림톡을 보내지 못함 — 템플릿·발신 프로필이 깨지면 모든 손님·사장님 알림톡이 같이 멈춘다 */
+export function buildAlimtalkFailureMessage(alert: AlimtalkFailureAlert, ctx: OpsAlertContext) {
+  return embed(ctx, {
+    title: "⚠️ 알림톡을 보내지 못했어요",
+    hint: "앱 알림·푸시는 따로 가요. 계속 실패하면 솔라피 콘솔에서 템플릿·발신 프로필을 확인해 주세요. 같은 템플릿은 10분에 한 번만 알려요.",
+    fields: [
+      // 무슨 알림톡인지는 코드가 정한 글이라 그대로(괄호 유지)
+      { name: "무슨 알림톡", value: alert.purpose || "-" },
+      { name: "템플릿", value: `\`${alert.templateId.replace(/[^A-Za-z0-9_-]/g, "")}\`` },
+      { name: "이유", value: alert.reason, inline: false },
+      ...(alert.suppressed > 0
+        ? [{ name: "같은 실패 더", value: `${alert.suppressed}번(10분 안)`, inline: false }]
+        : []),
+    ],
+    footer: "알림톡 실패",
+    at: alert.at,
+    color: "urgent",
+  });
+}
+
+/**
+ * 같은 일의 알림을 일정 시간에 한 번만 보낸다(메모리, 서버를 다시 켜면 처음부터).
+ * take()가 숫자를 돌려주면 지금 보낸다(그 숫자는 그동안 참은 개수), null이면 참는다.
+ */
+export class OpsAlertThrottle {
+  private readonly state = new Map<string, { lastSentAt: number; suppressed: number }>();
+
+  constructor(private readonly windowMs: number) {}
+
+  take(key: string, now: number): number | null {
+    const s = this.state.get(key);
+    if (s && now - s.lastSentAt < this.windowMs) {
+      s.suppressed += 1;
+      return null;
+    }
+    const suppressed = s?.suppressed ?? 0;
+    this.state.set(key, { lastSentAt: now, suppressed: 0 });
+    return suppressed;
+  }
+
+  /** 창이 끝났을 때 참은 것이 있으면 그 수를 돌려주고 비운다(그 시각을 새 창의 시작으로) */
+  flush(key: string, now: number): number {
+    const s = this.state.get(key);
+    if (!s || s.suppressed === 0) return 0;
+    const suppressed = s.suppressed;
+    this.state.set(key, { lastSentAt: now, suppressed: 0 });
+    return suppressed;
+  }
+
+  /** 다음 창이 끝나는 시각(ms). 기록이 없으면 null */
+  windowEndsAt(key: string): number | null {
+    const s = this.state.get(key);
+    return s ? s.lastSentAt + this.windowMs : null;
+  }
 }
