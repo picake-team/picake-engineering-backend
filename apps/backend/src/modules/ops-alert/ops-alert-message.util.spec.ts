@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   buildActAsStartedMessage,
+  buildAlimtalkFailureMessage,
   buildChatReportMessage,
+  buildNewOrderMessage,
   buildNewSellerMessage,
   buildNewStoreEntryRequestMessage,
   buildNewStoreMessage,
+  buildOrderAutoCanceledMessage,
+  buildOrderUnconfirmedMessage,
+  describeAlimtalkError,
+  formatDuration,
+  OPS_ALERT_USERNAME,
+  OpsAlertThrottle,
+  type OrderOpsAlert,
   regionOf,
 } from "@apps/backend/modules/ops-alert/ops-alert-message.util";
 
@@ -108,5 +117,143 @@ describe("운영자 실시간 알림 문구 (I-56)", () => {
       "카톡 요청 — 첫 상품 3개",
     ]);
     expect(e.footer.text).toBe("스토어 st1");
+  });
+});
+
+describe("보내는 이름(12-11 디스코드 검토: 웹후크 기본 이름 Captain Hook)", () => {
+  it("모든 운영 알림은 Picake 서버 이름으로 보낸다", () => {
+    expect(OPS_ALERT_USERNAME).toBe("Picake 서버");
+    expect(buildNewSellerMessage({ id: "s1", method: "KAKAO", createdAt: at }, ctx).username).toBe(
+      OPS_ALERT_USERNAME,
+    );
+  });
+});
+
+describe("주문 알림(예약 신청·사장님 미확인·자동 취소)", () => {
+  const order: OrderOpsAlert = {
+    orderId: "o1",
+    orderNumber: "ORD-20261224-001",
+    storeId: "st1",
+    storeName: "**구름**케이크",
+    productName: "딸기 생크림 케이크",
+    totalQuantity: 1,
+    totalPrice: 45000,
+    // 한국 시각 12월 24일(목) 14:00
+    pickupDate: new Date("2026-12-24T05:00:00.000Z"),
+    fromQuote: false,
+    createdAt: new Date("2026-12-20T01:00:00.000Z"),
+  };
+
+  it("예약 신청: 가게·상품·픽업(한국 시각)·금액, 손님 정보 없이 관리자 스토어 목록 링크", () => {
+    const m = buildNewOrderMessage(order, ctx);
+    const e = m.embeds[0];
+    expect(m.username).toBe("Picake 서버");
+    expect(e.title).toBe("🛎️ 예약 신청이 들어왔어요");
+    expect(e.url).toBe("https://admin.picakes.com/seller/stores");
+    expect(e.fields.map((f) => [f.name, f.value])).toEqual([
+      ["가게", "구름케이크"],
+      ["상품", "딸기 생크림 케이크"],
+      ["픽업", "12월 24일(목) 14:00"],
+      ["금액", "45,000원"],
+    ]);
+    expect(e.footer.text).toBe("주문 ORD-20261224-001");
+    expect(JSON.stringify(m)).not.toMatch(/010|phone|consumer/i);
+  });
+
+  it("견적으로 만든 예약은 제목·칸 이름이 다르고, 2개 이상이면 개수를 붙인다", () => {
+    const e = buildNewOrderMessage({ ...order, fromQuote: true, totalQuantity: 2 }, ctx).embeds[0];
+    expect(e.title).toBe("🛎️ 견적으로 예약 신청이 들어왔어요");
+    expect(e.fields[1]).toEqual({
+      name: "견적 예약",
+      value: "딸기 생크림 케이크 2개",
+      inline: true,
+    });
+  });
+
+  it("사장님 미확인: 남은 시간·신청한 때와 운영자가 할 일, 빨간색", () => {
+    const now = new Date("2026-12-23T05:00:00.000Z"); // 픽업 24시간 전
+    const e = buildOrderUnconfirmedMessage(order, ctx, now).embeds[0];
+    expect(e.title).toBe("⏰ 사장님이 아직 예약을 확인하지 않았어요");
+    expect(e.description).toContain("픽업까지 24시간 남았어요.");
+    expect(e.description).toContain("사장님께 연락해 주세요");
+    expect(e.fields.at(-1)).toEqual({ name: "신청", value: "3일 4시간 전", inline: true });
+    expect(e.color).toBe(0xed4245);
+  });
+
+  it("자동 취소: 이유마다 제목·할 일이 다르고, 마감 뒤 입금 완료는 빨간색", () => {
+    const title = (reason: "SELLER_UNCONFIRMED" | "PAYMENT_EXPIRED" | "PAYMENT_CLAIMED_LATE") =>
+      buildOrderAutoCanceledMessage(order, reason, ctx, at).embeds[0];
+    expect(title("SELLER_UNCONFIRMED").title).toBe(
+      "↩️ 사장님이 확인하지 않아 예약이 자동 취소됐어요",
+    );
+    expect(title("PAYMENT_EXPIRED").title).toBe("↩️ 입금 마감이 지나 예약이 자동 취소됐어요");
+    expect(title("PAYMENT_EXPIRED").color).toBe(0x95a5a6);
+    expect(title("PAYMENT_CLAIMED_LATE").description).toContain("실제로 입금했을 수 있어요");
+    expect(title("PAYMENT_CLAIMED_LATE").color).toBe(0xed4245);
+  });
+
+  it("시간 글: 이틀 안은 시간으로, 분은 반올림", () => {
+    expect(formatDuration(40 * 60_000)).toBe("40분");
+    expect(formatDuration((3 * 60 + 20) * 60_000)).toBe("3시간 20분");
+    expect(formatDuration(24 * 3_600_000 - 100)).toBe("24시간");
+    expect(formatDuration(47 * 3_600_000)).toBe("47시간");
+    expect(formatDuration(53 * 3_600_000)).toBe("2일 5시간");
+    expect(formatDuration(72 * 3_600_000)).toBe("3일");
+  });
+});
+
+describe("알림톡 실패", () => {
+  it("이유: 솔라피 실패 목록 → 오류 코드 → 오류 이름 순, 전화번호 같은 긴 숫자는 가린다", () => {
+    expect(
+      describeAlimtalkError({
+        _tag: "MessageNotReceivedError",
+        failedMessageList: [
+          {
+            to: "01012345678",
+            statusCode: "3104",
+            statusMessage: "카카오톡 미사용자 010-1234-5678",
+          },
+        ],
+      }),
+    ).toBe("3104 카카오톡 미사용자 (번호 가림)");
+    expect(
+      describeAlimtalkError({ errorCode: "ValidationError", errorMessage: "변수 #{고객명} 없음" }),
+    ).toBe("ValidationError 변수 {고객명} 없음");
+    expect(describeAlimtalkError(new Error("fetch failed"))).toBe("Error: fetch failed");
+  });
+
+  it("템플릿은 코드 칸, 참은 실패 수는 있을 때만, 관리자 링크 없음", () => {
+    const alert = {
+      purpose: "주문 알림(손님)",
+      templateId: "KA01TP_abc`*",
+      reason: "3104 카카오톡 미사용자",
+      at,
+    };
+    const first = buildAlimtalkFailureMessage({ ...alert, suppressed: 0 }, ctx).embeds[0];
+    expect(first.title).toBe("⚠️ 알림톡을 보내지 못했어요");
+    expect(first.url).toBeUndefined();
+    expect(first.fields.map((f) => f.value)).toEqual([
+      "주문 알림(손님)",
+      "`KA01TP_abc`",
+      "3104 카카오톡 미사용자",
+    ]);
+    const later = buildAlimtalkFailureMessage({ ...alert, suppressed: 4 }, ctx).embeds[0];
+    expect(later.fields.at(-1)?.value).toBe("4번(10분 안)");
+  });
+
+  it("같은 일은 창(10분)에 한 번: 창 안은 세기만 하고, 창이 끝나면 센 수를 돌려준다", () => {
+    const t = new OpsAlertThrottle(10 * 60_000);
+    const t0 = 1_000_000;
+    expect(t.take("A", t0)).toBe(0);
+    expect(t.take("A", t0 + 60_000)).toBeNull();
+    expect(t.take("A", t0 + 120_000)).toBeNull();
+    expect(t.take("B", t0 + 120_000)).toBe(0); // 다른 템플릿은 따로
+    expect(t.windowEndsAt("A")).toBe(t0 + 10 * 60_000);
+    expect(t.flush("A", t0 + 10 * 60_000)).toBe(2);
+    expect(t.flush("A", t0 + 10 * 60_000)).toBe(0);
+    // flush한 때부터 새 창
+    expect(t.take("A", t0 + 15 * 60_000)).toBeNull();
+    expect(t.take("A", t0 + 21 * 60_000)).toBe(1);
+    expect(t.windowEndsAt("없음")).toBeNull();
   });
 });

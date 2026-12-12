@@ -3,6 +3,7 @@ import { QUOTE_REQUEST_ENTRY_LABELS } from "@apps/backend/modules/quote-request/
 import type { QuoteRequestRow } from "@apps/backend/modules/quote-request/utils/quote-request-mapper.util";
 import { buildSummary } from "@apps/backend/modules/quote-request/utils/quote-request-mapper.util";
 import { readPhotoDetails } from "@apps/backend/modules/quote-request/utils/quote-photo-detail.util";
+import { OPS_ALERT_USERNAME } from "@apps/backend/modules/ops-alert/ops-alert-message.util";
 
 /** 디스코드 embed 한 칸 최대 1,024자 */
 const FIELD_MAX = 1024;
@@ -76,6 +77,7 @@ export function buildNewQuoteRequestDiscordMessage(
   ].map((f) => ({ ...f, value: clip(f.value, FIELD_MAX) }));
 
   return {
+    username: OPS_ALERT_USERNAME,
     embeds: [
       {
         title: `${env}새 견적 요청`,
