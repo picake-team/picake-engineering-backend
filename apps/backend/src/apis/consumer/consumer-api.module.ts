@@ -25,6 +25,8 @@ import { ConsumerNotificationController } from "@apps/backend/apis/consumer/cont
 import { ConsumerFcmTokenController } from "@apps/backend/apis/consumer/controllers/fcm-token.controller";
 import { HomeBannerModule } from "@apps/backend/modules/home-banner/home-banner.module";
 import { ConsumerHomeBannerController } from "@apps/backend/apis/consumer/controllers/home-banner.controller";
+import { SearchTrendModule } from "@apps/backend/modules/search-trend/search-trend.module";
+import { ConsumerSearchTrendController } from "@apps/backend/apis/consumer/controllers/search-trend.controller";
 import { TermsModule } from "@apps/backend/modules/terms/terms.module";
 import { ConsumerTermsController } from "@apps/backend/apis/consumer/controllers/terms.controller";
 import { NoticeModule } from "@apps/backend/modules/notice/notice.module";
@@ -46,6 +48,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     UploadModule,
     AuthModule,
     HomeBannerModule,
+    SearchTrendModule,
     FcmModule,
     StoreModule,
     ProductModule,
@@ -76,6 +79,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     ConsumerMypageController,
     ConsumerNotificationController,
     ConsumerHomeBannerController,
+    ConsumerSearchTrendController,
     ConsumerTermsController,
     ConsumerNoticeController,
     ConsumerQnaController,

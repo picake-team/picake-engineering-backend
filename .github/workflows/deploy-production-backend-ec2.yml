@@ -68,6 +68,7 @@ jobs:
       # 긴 설명은 script 안이 아니라 여기(YAML 주석)에 둔다.
       # - 네이버 로그인 키(NAVER_CLIENT_ID·_SECRET)는 손님·사장님·환경 공용. 탈퇴 때 네이버 연결 끊기는 서버가 NODE_ENV=production일 때만.
       # - 가게 대신 입력(기획 I-41)에 들어갈 수 있는 관리자 아이디(쉼표 목록, 비밀값 ADMIN_ACT_AS_USERNAMES). 비우면 아무도 못 들어간다.
+      # - 요즘 뜨는 검색어(네이버 API HUB 검색어 트렌드) 키 NAVER_API_HUB_KEY_ID·NAVER_API_HUB_KEY는 환경 공용. 비우면 빈 목록.
       - name: Deploy to EC2
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5 (커밋으로 고정)
         with:
@@ -347,6 +348,8 @@ jobs:
 
             # Claude API (상품 상세설명 AI 초안) - staging & production (공용). 없으면 AI 초안만 꺼진다
             ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}
+            NAVER_API_HUB_KEY_ID=${{ secrets.NAVER_API_HUB_KEY_ID }}
+            NAVER_API_HUB_KEY=${{ secrets.NAVER_API_HUB_KEY }}
 
             # 디스코드 【PICAKE】운영 웹후크(견적 요청 새 요청 알림, I-46). 없으면 알림만 꺼진다. staging은 개발 채널로 보낸다
             DISCORD_WEBHOOK_URL_OPS=${{ secrets.DISCORD_WEBHOOK_URL_OPS }}
