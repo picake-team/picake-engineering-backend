@@ -123,17 +123,39 @@ export function formatBudget(input: {
   return quantity > 1 ? `1개 ${text}` : text;
 }
 
-/** "연남동 3km 안" / "연남동 · 서울 전체" / "구름베이커리에만"(가게 이름을 모르면 "이 가게에만") */
-export function formatArea(input: {
-  onlyDesignatedStores: boolean;
+/**
+ * 운영자가 보는 동네 이름: "서울 양천구 신월동". 신월동·중앙동처럼 같은 이름의 동이 여러 지역에 있어
+ * 동 이름만으로는 어디인지 모른다(2026-12-15). 전체 이름이 없는 예전 요청은 "서울 신월동"
+ */
+export function formatAreaPlace(input: {
   areaName: string | null;
   areaSido: string | null;
-  distanceKm: number | null;
-  onlyStoreName?: string | null;
-}): string {
+  areaFullName?: string | null;
+}): string | null {
+  if (!input.areaName) return null;
+  if (input.areaFullName) return input.areaFullName;
+  return input.areaSido ? `${input.areaSido} ${input.areaName}` : input.areaName;
+}
+
+/**
+ * "연남동 3km 안" / "연남동 · 서울 전체" / "구름베이커리에만"(가게 이름을 모르면 "이 가게에만").
+ * fullPlace면 운영자용으로 "서울 마포구 연남동 3km 안"처럼 시·군·구까지 쓴다(formatAreaPlace)
+ */
+export function formatArea(
+  input: {
+    onlyDesignatedStores: boolean;
+    areaName: string | null;
+    areaSido: string | null;
+    areaFullName?: string | null;
+    distanceKm: number | null;
+    onlyStoreName?: string | null;
+  },
+  options: { fullPlace?: boolean } = {},
+): string {
   if (input.onlyDesignatedStores || !input.areaName) {
     return input.onlyStoreName ? `${input.onlyStoreName}에만` : "이 가게에만";
   }
-  if (input.distanceKm !== null) return `${input.areaName} ${input.distanceKm}km 안`;
-  return `${input.areaName} · ${input.areaSido ?? "시·도"} 전체`;
+  const place = options.fullPlace ? formatAreaPlace(input) : input.areaName;
+  if (input.distanceKm !== null) return `${place} ${input.distanceKm}km 안`;
+  return `${place} · ${input.areaSido ?? "시·도"} 전체`;
 }

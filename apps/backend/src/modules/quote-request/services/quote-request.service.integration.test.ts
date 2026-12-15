@@ -330,7 +330,7 @@ describe("견적 요청 (integration)", () => {
     );
     const c = await write.createForConsumer(
       consumer.id,
-      baseDto({ pickupDate: "2026-12-22" }),
+      baseDto({ pickupDate: "2026-12-22", areaFullName: " 서울 마포구 연남동 " }),
       NOW,
     );
 
@@ -345,6 +345,13 @@ describe("견적 요청 (integration)", () => {
     expect(detail.consumer.nickname).toBe("케이크러버");
     expect(detail.entry).toBe("HOME");
     expect(detail.areaLatitude).toBeCloseTo(37.5662);
+    // 같은 이름의 동이 여러 곳이라 운영자에게는 시·군·구까지(전체 이름이 없는 예전 요청은 시·도 + 동)
+    expect(detail.areaFullName).toBeNull();
+    expect(detail.summary.area).toBe("서울 연남동 3km 안");
+    const withFull = await read.getForAdmin(c.id, NOW);
+    expect(withFull.areaFullName).toBe("서울 마포구 연남동");
+    expect(withFull.summary.area).toBe("서울 마포구 연남동 3km 안");
+    expect(open.data.find((d) => d.id === c.id)?.summary.area).toBe("서울 마포구 연남동 3km 안");
   });
   it("디자인 모음 사진 정보(I-112): 따를 것을 정리해 저장하고, 고른 디자인 ID를 남긴다", async () => {
     const prefix = getAllowedUploadUrlPrefixes()[0] ?? "https://cdn.example.com/";
