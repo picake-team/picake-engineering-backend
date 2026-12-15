@@ -17,6 +17,11 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/** 동네 중심 좌표에 핀을 꽂은 카카오맵 주소. 이름 칸에는 손님 글을 넣지 않는다(서식·링크가 되지 않게) */
+export function kakaoMapPinUrl(latitude: number, longitude: number): string {
+  return `https://map.kakao.com/link/map/${encodeURIComponent("받을 동네")},${latitude},${longitude}`;
+}
+
 /**
  * 새 견적 요청 디스코드 알림(【PICAKE】운영). 운영자가 몇 시간 안에 가게에 물어봐야 해서 바로 보낸다.
  * 손님 이름·연락처·사진과 손님이 쓴 글(설명·요청 사항)은 넣지 않는다(기획 I-46 SC-45). 자세한 내용은 관리자 화면 링크로 연다.
@@ -25,12 +30,25 @@ export function buildNewQuoteRequestDiscordMessage(
   row: QuoteRequestRow,
   options: { adminDomain?: string | null; environmentLabel?: string | null },
 ) {
-  const summary = buildSummary({
-    ...row,
-    areaName: row.areaName ? plain(row.areaName) : null,
-    areaSido: row.areaSido ? plain(row.areaSido) : null,
-    stores: row.stores.map((s) => ({ ...s, name: plain(s.name) })),
-  });
+  // 같은 이름의 동이 여러 지역에 있어(신월동 등) 시·군·구까지 쓰고 지도 링크를 붙인다(2026-12-15)
+  const summary = buildSummary(
+    {
+      ...row,
+      areaName: row.areaName ? plain(row.areaName) : null,
+      areaSido: row.areaSido ? plain(row.areaSido) : null,
+      areaFullName: row.areaFullName ? plain(row.areaFullName) : null,
+      stores: row.stores.map((s) => ({ ...s, name: plain(s.name) })),
+    },
+    { fullPlace: true },
+  );
+  const hasPin =
+    !row.onlyDesignatedStores &&
+    !!row.areaName &&
+    Number.isFinite(row.areaLatitude) &&
+    Number.isFinite(row.areaLongitude);
+  const area = hasPin
+    ? `${summary.area} · [지도](${kakaoMapPinUrl(row.areaLatitude!, row.areaLongitude!)})`
+    : summary.area;
   const stores =
     row.stores.length === 0
       ? "없음(근처 가게를 찾아 물어보기)"
@@ -63,7 +81,7 @@ export function buildNewQuoteRequestDiscordMessage(
 
   const fields = [
     { name: "픽업", value: summary.pickup, inline: true },
-    { name: "받을 동네", value: summary.area, inline: true },
+    { name: "받을 동네", value: area, inline: true },
     { name: "케이크", value: summary.cake, inline: true },
     { name: "예산", value: summary.budget, inline: true },
     { name: "견적 마감", value: summary.deadline, inline: true },

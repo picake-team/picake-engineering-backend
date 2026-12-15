@@ -46,6 +46,7 @@ export const QUOTE_REQUEST_SELECT = {
   deadlineAt: true,
   areaName: true,
   areaSido: true,
+  areaFullName: true,
   areaLatitude: true,
   areaLongitude: true,
   distanceKm: true,
@@ -127,10 +128,14 @@ export function adminStatusWhere(
   return {};
 }
 
-export function buildSummary(row: QuoteRequestRow): QuoteRequestSummaryDto {
+/** fullPlace: 운영자 화면·알림은 동네를 "서울 양천구 신월동"처럼 시·군·구까지(손님 화면은 고른 동 이름 그대로) */
+export function buildSummary(
+  row: QuoteRequestRow,
+  options: { fullPlace?: boolean } = {},
+): QuoteRequestSummaryDto {
   return {
     pickup: formatPickup(row),
-    area: formatArea({ ...row, onlyStoreName: row.stores[0]?.name ?? null }),
+    area: formatArea({ ...row, onlyStoreName: row.stores[0]?.name ?? null }, options),
     cake: formatCake(row),
     budget: formatBudget(row),
     deadline: formatKstDateTime(row.deadlineAt),
@@ -193,6 +198,7 @@ export function toAdminListItem(
 ): AdminQuoteRequestListItemDto {
   return {
     ...toListItem(row, now),
+    summary: buildSummary(row, { fullPlace: true }),
     // 손님이 넣은 가게만(운영자가 더한 가게는 빼서 ①과 같은 뜻, 주간 회의 weekAvgStores)
     storeCount: row.stores.filter((s) => s.addedBy === "CONSUMER").length,
     photoCount: row.photoUrls.length,
@@ -208,6 +214,7 @@ export function toAdminListItem(
 export function toAdminDetail(row: AdminQuoteRequestRow, now: Date): AdminQuoteRequestDetailDto {
   return {
     ...toDetail(row, now),
+    summary: buildSummary(row, { fullPlace: true }),
     stores: row.stores.map((s) => ({
       id: s.id,
       storeId: s.storeId,
@@ -222,6 +229,7 @@ export function toAdminDetail(row: AdminQuoteRequestRow, now: Date): AdminQuoteR
       longitude: s.longitude,
     })),
     consumer: row.consumer,
+    areaFullName: row.areaFullName,
     areaLatitude: row.areaLatitude,
     areaLongitude: row.areaLongitude,
     entry: row.entry,

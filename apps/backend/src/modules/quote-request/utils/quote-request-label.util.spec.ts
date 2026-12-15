@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatArea,
+  formatAreaPlace,
   formatBudget,
   formatCake,
   formatHour,
@@ -91,5 +92,25 @@ describe("견적 요청 문구", () => {
         onlyStoreName: "구름베이커리",
       }),
     ).toBe("구름베이커리에만");
+  });
+
+  it("운영자용 동네는 시·군·구까지(같은 이름의 동이 여러 곳)", () => {
+    const base = {
+      onlyDesignatedStores: false,
+      areaName: "신월동",
+      areaSido: "서울",
+      areaFullName: "서울 양천구 신월동",
+      distanceKm: 3,
+    };
+    expect(formatAreaPlace(base)).toBe("서울 양천구 신월동");
+    expect(formatAreaPlace({ ...base, areaFullName: null })).toBe("서울 신월동");
+    expect(formatAreaPlace({ ...base, areaFullName: null, areaSido: null })).toBe("신월동");
+    expect(formatAreaPlace({ ...base, areaName: null })).toBeNull();
+    expect(formatArea(base, { fullPlace: true })).toBe("서울 양천구 신월동 3km 안");
+    expect(formatArea({ ...base, distanceKm: null }, { fullPlace: true })).toBe(
+      "서울 양천구 신월동 · 서울 전체",
+    );
+    // 손님 화면은 고른 동 이름 그대로
+    expect(formatArea(base)).toBe("신월동 3km 안");
   });
 });

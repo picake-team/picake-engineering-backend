@@ -95,6 +95,12 @@ export class AdminQuoteRequestDetailDto extends QuoteRequestDetailDto {
   @ApiProperty({ type: AdminQuoteRequestConsumerDto })
   consumer: AdminQuoteRequestConsumerDto;
 
+  @ApiProperty({
+    nullable: true,
+    description: "손님이 고른 동네의 전체 이름(예: 서울 양천구 신월동). 2026-12-15 전 요청은 없음",
+  })
+  areaFullName: string | null;
+
   @ApiProperty({ nullable: true, description: "동네 중심 위도" })
   areaLatitude: number | null;
 
