@@ -62,6 +62,7 @@ import {
   type QuoteContact,
 } from "@apps/backend/modules/quote-request/utils/quote-policy.util";
 import {
+  formatAreaPlace,
   formatBudget,
   formatCake,
   formatKstDateTime,
@@ -137,6 +138,8 @@ const REQUEST_SELECT = {
   pickupStartAt: true,
   onlyDesignatedStores: true,
   areaName: true,
+  areaSido: true,
+  areaFullName: true,
   description: true,
   photoUrls: true,
   photoDetails: true,
@@ -250,7 +253,8 @@ export class QuoteService {
   }
 
   /**
-   * 가게 쪽(견적 링크·판매자 앱)에서 보는 요청서. 지역은 동네까지.
+   * 가게 쪽(견적 링크·판매자 앱)에서 보는 요청서. 지역은 동네까지 — 같은 동 이름이 여러 곳이라 시·구를 붙여 보낸다("서울 강서구 화곡동", 2026-12-15).
+   * 12-15 전 요청은 전체 이름이 없어 "서울 화곡동".
    * 손님 이름·휴대폰은 보낼 때 안내를 보고 보낸 요청(shareContact)에만, 손님 글과 같은 기간 동안 넣는다(운영자 결정 11-13).
    */
   private forShop(t: TargetWithRequest, now: Date): QuoteRequestForShopDto {
@@ -265,7 +269,7 @@ export class QuoteService {
       pickup: formatPickup(r),
       cake: formatCake(r),
       budget: formatBudget(r),
-      area: r.areaName,
+      area: formatAreaPlace(r),
       deadline: formatKstDateTime(r.deadlineAt),
       deadlineAt: r.deadlineAt,
       quantity: r.quantity,
