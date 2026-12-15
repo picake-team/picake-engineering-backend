@@ -232,6 +232,7 @@ export class QuoteRequestWriteService {
         onlyDesignatedStores: true,
         areaName: null,
         areaSido: null,
+        areaFullName: null,
         areaLatitude: null,
         areaLongitude: null,
         distanceKm: null,
@@ -255,6 +256,8 @@ export class QuoteRequestWriteService {
       onlyDesignatedStores: false,
       areaName,
       areaSido,
+      // 예전 화면은 보내지 않는다(그때는 시·도 + 동 이름으로 보인다)
+      areaFullName: dto.areaFullName?.trim() || null,
       areaLatitude: dto.areaLatitude!,
       areaLongitude: dto.areaLongitude!,
       distanceKm: hasKm ? dto.distanceKm! : null,

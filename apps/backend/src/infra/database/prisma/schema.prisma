@@ -310,6 +310,9 @@ model QuoteRequest {
   areaName             String? @map("area_name")
   /// 그 동네의 시·도(예: 서울, 전북) — "시·도 전체"로 물을 때 씀
   areaSido             String? @map("area_sido")
+  /// 손님이 고른 동네의 전체 이름(예: 서울 양천구 신월동). 같은 이름의 동이 여러 지역에 있어 운영자 화면·알림에 쓴다.
+  /// 2026-12-15 전에 보낸 요청은 비어 있다(그때는 시·도 + 동 이름과 좌표로 본다)
+  areaFullName         String? @map("area_full_name")
   areaLatitude         Float?  @map("area_latitude")
   areaLongitude        Float?  @map("area_longitude")
   /// 거리(km: 1·2·3·4·5·10·20). 동네가 있는데 비어 있으면 시·도 전체

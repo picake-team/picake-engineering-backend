@@ -193,6 +193,16 @@ export class CreateQuoteRequestDto {
   @MaxLength(20)
   areaSido?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "그 동네의 전체 이름(카카오 지역 이름). 같은 이름의 동이 여러 곳이라 운영자 화면·알림에 쓴다",
+    example: "서울 양천구 신월동",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  areaFullName?: string;
+
   @ApiPropertyOptional({ description: "동네 중심 위도(기기 좌표가 아니라 동네 좌표)" })
   @IsOptional()
   @IsLatitude()

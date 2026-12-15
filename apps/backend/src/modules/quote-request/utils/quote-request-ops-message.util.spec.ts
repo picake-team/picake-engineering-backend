@@ -16,6 +16,7 @@ const row: QuoteRequestRow = {
   deadlineAt: kst("2026-12-24T13:00:00"),
   areaName: "연남동",
   areaSido: "서울",
+  areaFullName: "서울 마포구 연남동",
   areaLatitude: 37.5,
   areaLongitude: 126.9,
   distanceKm: 3,
@@ -64,7 +65,8 @@ describe("새 견적 요청 디스코드 알림", () => {
     const fields = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
     expect(fields).toMatchObject({
       픽업: "12월 24일(목) 오후 2시~5시",
-      "받을 동네": "연남동 3km 안",
+      "받을 동네":
+        "서울 마포구 연남동 3km 안 · [지도](https://map.kakao.com/link/map/%EB%B0%9B%EC%9D%84%20%EB%8F%99%EB%84%A4,37.5,126.9)",
       케이크: "1호 케이크 · 생크림",
       예산: "3만~5만원",
       "견적 마감": "12월 24일(목) 오후 1시",
@@ -132,11 +134,37 @@ describe("새 견적 요청 디스코드 알림", () => {
       "없음(근처 가게를 찾아 물어보기)",
     );
   });
+  it("전체 동네 이름이 없는 예전 요청은 시·도 + 동, 이 가게에만이면 지도 링크를 뺀다", () => {
+    const old = buildNewQuoteRequestDiscordMessage(
+      { ...row, areaFullName: null },
+      { adminDomain: null },
+    );
+    expect(old.embeds[0].fields.find((f) => f.name === "받을 동네")?.value).toMatch(
+      /^서울 연남동 3km 안 · \[지도\]\(https:\/\/map\.kakao\.com\/link\/map\//,
+    );
+    const only = buildNewQuoteRequestDiscordMessage(
+      {
+        ...row,
+        onlyDesignatedStores: true,
+        areaName: null,
+        areaSido: null,
+        areaFullName: null,
+        areaLatitude: null,
+        areaLongitude: null,
+      },
+      { adminDomain: null },
+    );
+    expect(only.embeds[0].fields.find((f) => f.name === "받을 동네")?.value).toBe(
+      "구름베이커리에만",
+    );
+  });
+
   it("손님 화면에서 온 가게·동네 이름의 서식 기호는 뺀다", () => {
     const msg = buildNewQuoteRequestDiscordMessage(
       {
         ...row,
         areaName: "[연남동](https://evil.example)",
+        areaFullName: "[서울 마포구 연남동](https://evil.example)",
         stores: [{ ...row.stores[0], name: "**구름**@everyone" }],
       },
       { adminDomain: null, environmentLabel: null },
