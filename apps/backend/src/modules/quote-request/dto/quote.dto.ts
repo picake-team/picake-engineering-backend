@@ -241,7 +241,13 @@ export class QuoteRequestForShopDto {
   @ApiProperty() pickup!: string;
   @ApiProperty() cake!: string;
   @ApiProperty() budget!: string;
-  @ApiProperty({ nullable: true, type: String }) area!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "받을 동네(시·구까지, 12-15 전 요청은 시·도와 동). 이 가게에만 보낸 요청은 null",
+    example: "서울 강서구 화곡동",
+  })
+  area!: string | null;
   @ApiProperty() deadline!: string;
   @ApiProperty() deadlineAt!: Date;
   @ApiProperty() quantity!: number;
