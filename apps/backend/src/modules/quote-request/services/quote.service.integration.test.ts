@@ -73,6 +73,8 @@ describe("견적 ② (integration)", () => {
           pickupStartAt: new Date(deadlineAt.getTime() + H),
           deadlineAt,
           areaName: "연남동",
+          areaSido: "서울",
+          areaFullName: "서울 마포구 연남동",
           distanceKm: 3,
           description: "하늘색 바탕에 곰돌이",
           size: QuoteCakeSize.NO1,
@@ -254,7 +256,7 @@ describe("견적 ② (integration)", () => {
       state: "OPEN",
       showEntryGuide: true,
       chatOpen: false,
-      area: "연남동",
+      area: "서울 마포구 연남동",
     });
     // 잘못된 연락할 곳(남의 주소)은 받지 않는다
     await expect(
