@@ -9,6 +9,9 @@ import { BUSINESS_ERROR_MESSAGES } from "@apps/backend/modules/business/constant
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { sanitizeRefundCancellationPolicyForDb } from "@apps/backend/modules/store/utils/store-refund-cancellation-policy.util";
+import { removeDemoStores } from "@apps/backend/modules/store/utils/store-demo.util";
+import { UploadService } from "@apps/backend/modules/upload/upload.service";
+import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 
 /**
  * 스토어 생성 서비스
@@ -22,6 +25,7 @@ export class StoreCreateService {
     private readonly businessService: BusinessService,
     private readonly prisma: PrismaService,
     private readonly opsAlert: OpsAlertService,
+    private readonly uploadService: UploadService,
   ) {}
 
   /**
@@ -128,8 +132,13 @@ export class StoreCreateService {
             },
           });
 
+          // 먼저 둘러보던 예시 스토어는 지운다. 사장님이 거기 올린 상품·직접 적은 주문·피드는 새 스토어로 옮긴다
+          const removedDemo = await removeDemoStores(tx, sellerId, store.id);
+
           return {
             id: store.id,
+            fromDemo: removedDemo.ids.length > 0,
+            demoChatPhotoUrls: removedDemo.chatPhotoUrls,
           };
         },
         {
@@ -146,8 +155,18 @@ export class StoreCreateService {
         address: createStoreDto.address,
         businessCheck,
         createdAt: new Date(),
+        fromDemo: created.fromDemo,
       });
-      return created;
+      // 예시 대화에 사장님이 보낸 사진 파일(커밋 뒤라 실패해도 등록은 그대로)
+      if (created.demoChatPhotoUrls.length > 0) {
+        void this.uploadService.deleteFilesByUrl(created.demoChatPhotoUrls).catch((error) => {
+          SentryUtil.captureException(error, "warning", {
+            module: "store",
+            operation: "demo-chat-photo-delete",
+          });
+        });
+      }
+      return { id: created.id };
     } catch (error: unknown) {
       // 동시 요청 경합으로 DB unique 제약(P2002)에 걸리는 경우를 도메인 에러로 변환
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

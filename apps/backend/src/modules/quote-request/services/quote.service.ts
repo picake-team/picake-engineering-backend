@@ -70,6 +70,7 @@ import {
 } from "@apps/backend/modules/quote-request/utils/quote-request-label.util";
 import { readPhotoDetails } from "@apps/backend/modules/quote-request/utils/quote-photo-detail.util";
 import { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
+import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 
 const QUOTE_SELECT = {
   id: true,
@@ -908,9 +909,9 @@ export class QuoteService {
     let data: Prisma.QuoteRequestStoreUncheckedCreateInput;
     const sortOrder = Math.max(-1, ...r.stores.map((s) => s.sortOrder)) + 1;
     if (dto.storeId) {
-      // 정지·탈퇴한 사장님 가게는 넣지 않는다(답할 수 없음)
+      // 정지·탈퇴한 사장님 가게와 예시 스토어는 넣지 않는다(답할 수 없음)
       const s = await this.prisma.store.findFirst({
-        where: { id: dto.storeId, seller: { isActive: true } },
+        where: { id: dto.storeId, ...CUSTOMER_ORDERABLE_STORE_WHERE },
         select: {
           id: true,
           name: true,

@@ -13,11 +13,49 @@ export { StoreBankName };
 export const REVIEW_STORE_BUSINESS_NO = "REVIEW-STORE";
 
 /**
- * 손님 목록(검색·지도·지역별 수·사이트맵)에 보이는 가게 조건. 심사용 가게와 정지·탈퇴한 사장님(`isActive: false`)
- * 가게를 뺀다. 정지한 사장님은 로그인할 수 없어 예약이 묵히므로 목록과 예약에서 뺀다(11-15 운영자).
+ * 예시 스토어 표시 (`Store.businessNo`, 2026-12-17). 가입한 사장님이 스토어를 만들기 전에 기능을 먼저 둘러보는
+ * 사장님마다 하나인 스토어다(예시 상품·상태별 예시 주문·예시 채팅). 실제 스토어를 만들면 지운다(사장님이 올린 상품·
+ * 직접 적은 주문·피드는 새 스토어로 옮김). 손님 목록에서 빼고, 링크로 열어도 예약·견적·채팅 문의를 받지 않으며,
+ * 운영 숫자(관리자 통계·브리핑)와 사장님 휴대폰 알림에서도 뺀다.
+ */
+export const DEMO_STORE_BUSINESS_NO = "DEMO-STORE";
+
+/** 예시 데이터만 있는 가게(심사용 가게·예시 스토어). 손님 목록·운영 알림·사장님 휴대폰 알림에서 뺀다 */
+export const SAMPLE_STORE_BUSINESS_NOS: string[] = [
+  REVIEW_STORE_BUSINESS_NO,
+  DEMO_STORE_BUSINESS_NO,
+];
+
+export const isSampleStoreBusinessNo = (businessNo: string | null | undefined): boolean =>
+  !!businessNo && SAMPLE_STORE_BUSINESS_NOS.includes(businessNo);
+
+export const isDemoStoreBusinessNo = (businessNo: string | null | undefined): boolean =>
+  businessNo === DEMO_STORE_BUSINESS_NO;
+
+/** 예시 가게(심사용 가게·예시 스토어)가 아닌 스토어 — 주문 순번을 셀 때 */
+export const NOT_SAMPLE_STORE_WHERE: Prisma.StoreWhereInput = {
+  businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS },
+};
+/** 예시 스토어가 아닌 가게(관리자 통계에서 뺄 때) */
+export const NOT_DEMO_STORE_WHERE: Prisma.StoreWhereInput = {
+  businessNo: { not: DEMO_STORE_BUSINESS_NO },
+};
+
+/**
+ * 손님 목록(검색·지도·지역별 수·사이트맵)에 보이는 가게 조건. 심사용 가게·예시 스토어와 정지·탈퇴한 사장님
+ * (`isActive: false`) 가게를 뺀다. 정지한 사장님은 로그인할 수 없어 예약이 묵히므로 목록과 예약에서 뺀다(11-15 운영자).
  */
 export const CUSTOMER_LISTED_STORE_WHERE: Prisma.StoreWhereInput = {
-  businessNo: { not: REVIEW_STORE_BUSINESS_NO },
+  businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS },
+  seller: { isActive: true },
+};
+
+/**
+ * 손님이 예약·견적·채팅 문의를 할 수 있는 가게 조건. 정지·탈퇴한 사장님 가게와 예시 스토어는 받지 않는다.
+ * 심사용 가게는 링크로 연 상품의 예약 확인(애플 심사)을 위해 그대로 둔다.
+ */
+export const CUSTOMER_ORDERABLE_STORE_WHERE: Prisma.StoreWhereInput = {
+  businessNo: { not: DEMO_STORE_BUSINESS_NO },
   seller: { isActive: true },
 };
 
@@ -31,6 +69,7 @@ export const STORE_ERROR_MESSAGES = {
     "같은 사업자등록번호와 인허가관리번호(통신판매사업자 신고번호) 조합으로 이미 스토어가 존재합니다.",
   NOT_FOUND: "스토어를 찾을 수 없어요.",
   FORBIDDEN: "스토어를 수정할 권한이 없어요.",
+  DEMO_STORE_NOT_NEEDED: "이미 스토어가 있어 예시 스토어를 열 수 없어요.",
   LIKE_ALREADY_EXISTS: "이미 좋아요한 스토어예요.",
   LIKE_NOT_FOUND: "좋아요한 스토어가 아닙니다.",
   BUSINESS_CALENDAR_STANDARD_TIME_ORDER: "표준 영업 시작 시각은 종료 시각보다 이전이어야 합니다.",

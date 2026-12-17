@@ -51,7 +51,7 @@ Picake 플랫폼을 위한 NestJS 백엔드 서비스입니다. 3-way 분리된 
 - **인증**: `/v1/consumer/auth/*` - 로그인, 회원가입, 휴대폰 인증, Google/Kakao/Apple OAuth, 앱스토어 심사용 로그인(`review-login`). 소셜 첫 로그인은 가입표(`registerToken`, 30분, 사장님 같음)를 주고 가입 API는 가입표로만 받는다. 카카오는 동의하면 이름·휴대폰 번호·간편가입 약관(이번 로그인에서 동의한 것만)을 가입표에 담아 `useTicketPhone: true`면 문자 인증 없이 그 번호로 가입한다(기획 I-59). 네이버(`naver/login`·`naver/register`, 손님·사장님이 앱 하나를 같이 씀, `NAVER_CLIENT_ID`·`_SECRET`)도 동의한 이름·휴대전화번호를 가입표에 담아 같은 방식으로 가입하고, 로그인 요청에는 화면이 만든 `state`를 같이 보낸다. 네이버는 이메일을 받지 않고 약관은 늘 가입 화면에서 받는다. 탈퇴하면 애플은 revoke, 카카오는 연결 끊기(앱 어드민 키 `KAKAO_ADMIN_KEY`, 없으면 건너뜀), 네이버는 저장해 둔 갱신 토큰(암호화)으로 토큰 폐기(상용에서만 — staging도 같은 네이버 앱이라)
 - **상품**: `/v1/consumer/products/*` - 상품 조회, 필터링, 검색
 - **스토어**: `/v1/consumer/store/*` - 스토어 조회
-  - 손님 목록(상품·스토어 목록, 검색, 지도, 지역별 수, 사이트맵)에는 판매자 앱 심사용 가게와 정지·탈퇴한 사장님(`isActive: false`) 가게를 넣지 않는다(`CUSTOMER_LISTED_STORE_WHERE`). 링크로 연 상세는 열리고, 정지·탈퇴한 사장님 가게 상품은 판매중지로 보이며 예약 만들기(상품·견적)와 견적 요청에 넣기가 막힌다(11-15 운영자)
+  - 손님 목록(상품·스토어 목록, 검색, 지도, 지역별 수, 사이트맵)에는 판매자 앱 심사용 가게·예시 스토어와 정지·탈퇴한 사장님(`isActive: false`) 가게를 넣지 않는다(`CUSTOMER_LISTED_STORE_WHERE`). 예시 스토어 상품은 링크로 열어도 판매중지로 보이고 예약·견적·문의가 막힌다. 링크로 연 상세는 열리고, 정지·탈퇴한 사장님 가게 상품은 판매중지로 보이며 예약 만들기(상품·견적)와 견적 요청에 넣기가 막힌다(11-15 운영자)
   - `/v1/consumer/store/:id/link-visits` - 사장님이 보낸 링크(`?from=link`)로 들어온 기기 남기기 (POST, 로그인 없이, 기기 임의 값만, 기획 I-45)
 - **입점 요청**: `/v1/consumer/store-entry-requests/*` - 비입점 카카오 장소 등록 요청
 - **견적 요청**: `/v1/consumer/quote-requests/*` - 손님 견적 요청서 보내기·내 견적 요청 목록·상세·닫기, 받은 견적(`:id/quotes`, 열면 본 것으로)·고르기(`:id/choose`, 고른 뒤 24시간 또는 고른 가게가 24시간 답이 없으면 다시 고르기)·고른 견적으로 예약하기(`:id/reservation`, 입점 가게만 — 상품 없는 예약신청을 만들고 이후는 상품 예약과 같은 주문 흐름, 기획 I-01. 예약이 살아 있으면 다시 고르기·사장님 견적 고치기가 막히고, 고른 뒤 예약 전까지는 사장님이 견적을 고칠 수 있음)·안 본 견적 수(`quotes/unseen-count`)(기획 I-46, 새 요청은 디스코드 【PICAKE】운영으로 알림). 손님이 탈퇴하면 견적 요청과 참고 사진(S3)을 지운다(계정은 주문 보관 때문에 익명화만 해서 자동으로 지워지지 않음, `QuoteRequestCleanupService`). 장소 링크(`placeUrl`)는 http·https만 받는다(입점 요청도 같음). 요청서 참고 사진마다 `photoDetails`(`{ designId | null, parts: ALL·SHAPE·COLOR·DECORATION·LETTERING }`, `photoUrls`와 같은 순서·개수, 기획 I-112)를 받아 저장하고 고른 디자인 ID(`designIds`)를 남긴다. 손님·관리자 상세와 가게 쪽 요청서(손님 사진과 같이 가림)에 `photoDetails`가 오고, 이 칸이 생기기 전 요청은 사진마다 "손님 사진·전체"로 보인다. 들어온 곳에 디자인 모음(`DESIGN`)
@@ -77,7 +77,8 @@ Picake 플랫폼을 위한 NestJS 백엔드 서비스입니다. 3-way 분리된 
   - `/v1/seller/business/validate` - 사업자등록번호 진위확인 (POST)
   - `/v1/seller/business/online-trading-company/detail` - 통신판매사업자 등록상세 조회 (GET) — 스토어 만들기에서는 선택(동네 음식료 판매는 전자상거래법 제3조 ④로 통신판매업 신고 의무가 없어 받지 않을 수 있음, 2026-11 법 검토)
 - **스토어**:
-  - `/v1/seller/store/create` - 스토어 생성 (POST)
+  - `/v1/seller/store/create` - 스토어 생성 (POST). 예시 스토어가 있으면 같은 트랜잭션에서 지운다(사장님이 거기서 만든 상품·직접 적은 주문·피드는 새 스토어로 옮기고, 예시 상품·주문·채팅·알림은 지움). 새 스토어 디스코드 알림에 "예시 스토어를 둘러본 뒤 만들었어요"
+  - `/v1/seller/store/demo` - 예시 스토어 열기 (POST, 2026-12-17). 스토어가 없는 사장님이 가입 뒤 먼저 둘러보는 가게(`Store.businessNo` = `DEMO-STORE`, 사장님마다 하나): 없으면 만들고(예시 상품 2개 · 상태별 예시 주문 8건 · 예시 채팅), 있으면 그 id를 준다. 진짜 스토어가 있으면 400. 사장님당 잠금(`pg_advisory_xact_lock`)으로 두 번 눌러도 하나. 손님 목록·상품 상세(판매중지로)·예약·견적·문의에서 빠지고, 휴대폰 알림·알림톡·운영 알림·아침 요약·관리자 통계(주문·스토어 수)에 들어가지 않는다(`SAMPLE_STORE_BUSINESS_NOS`·`CUSTOMER_ORDERABLE_STORE_WHERE`·`NOT_DEMO_STORE_WHERE`). 신고는 받되 처리할 것 없음으로 닫는다. 운영자 대신 입력은 막고, 탈퇴는 예시 주문이 있어도 되며 예시 스토어를 지운다. 판매자 스토어 응답에 `isDemo`
   - `/v1/seller/store/list` - 내 스토어 목록 조회 (GET)
   - `/v1/seller/store/:storeId` - 스토어 상세 조회/수정
   - `/v1/seller/store/:storeId/naver-place` - 네이버 매장 연결 (PUT) / 연결 해제 (DELETE)

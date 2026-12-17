@@ -31,7 +31,7 @@ import {
 } from "@apps/backend/modules/product/utils/product-search.util";
 import {
   CUSTOMER_LISTED_STORE_WHERE,
-  REVIEW_STORE_BUSINESS_NO,
+  SAMPLE_STORE_BUSINESS_NOS,
 } from "@apps/backend/modules/store/constants/store.constants";
 import { actAsStoreWhere } from "@apps/backend/modules/act-as/utils/act-as-scope.util";
 
@@ -92,7 +92,7 @@ export class ProductListService {
 
     if (params.onlyListedStores) {
       conditions.push(
-        Prisma.sql`p.store_id NOT IN (SELECT st.id FROM stores st JOIN sellers se ON se.id = st.seller_id WHERE st.business_no = ${REVIEW_STORE_BUSINESS_NO} OR se.is_active = FALSE)`,
+        Prisma.sql`p.store_id NOT IN (SELECT st.id FROM stores st JOIN sellers se ON se.id = st.seller_id WHERE st.business_no IN (${Prisma.join(SAMPLE_STORE_BUSINESS_NOS)}) OR se.is_active = FALSE)`,
       );
     }
 

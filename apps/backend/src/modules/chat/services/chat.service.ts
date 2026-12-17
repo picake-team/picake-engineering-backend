@@ -53,6 +53,7 @@ import {
   SELLER_QUOTE_PUSH_TITLES,
 } from "@apps/backend/modules/quote-request/constants/quote.constants";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
+import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
 
 type Side = "CONSUMER" | "SHOP";
 
@@ -191,7 +192,7 @@ export class ChatService {
   private async ensureShopForStore(storeId: string) {
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
-      select: { id: true, name: true, sellerId: true, chatInquiryVisible: true },
+      select: { id: true, name: true, sellerId: true, chatInquiryVisible: true, businessNo: true },
     });
     if (!store) throw new NotFoundException(CHAT_ERROR_MESSAGES.STORE_NOT_FOUND);
     const shop = await this.prisma.shop.upsert({
@@ -206,11 +207,12 @@ export class ChatService {
   private async assertStoreOwner(sellerId: string, storeId: string) {
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
-      select: { id: true, sellerId: true },
+      select: { id: true, sellerId: true, businessNo: true },
     });
     if (!store) throw new NotFoundException(CHAT_ERROR_MESSAGES.STORE_NOT_FOUND);
     if (store.sellerId !== sellerId)
       throw new ForbiddenException(CHAT_ERROR_MESSAGES.STORE_NOT_OWNED);
+    return store;
   }
 
   private async hasActiveOrder(consumerId: string, storeId: string | null): Promise<boolean> {
@@ -735,7 +737,17 @@ export class ChatService {
     };
   }
 
-  private async report(side: Side, reporterId: string, thread: ThreadRow, dto: ChatReportDto) {
+  /**
+   * @param sampleOnly 예시 스토어의 예시 손님 신고. 처리할 것이 없어 처리한 것으로 두고 운영자에게 알리지 않는다
+   *   (사장님이 신고 기능을 눌러 볼 때 매일 브리핑에 "처리할 신고"로 뜨지 않게)
+   */
+  private async report(
+    side: Side,
+    reporterId: string,
+    thread: ThreadRow,
+    dto: ChatReportDto,
+    sampleOnly = false,
+  ) {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const count = await this.prisma.chatReport.count({
       where: { reporter: side, reporterId, createdAt: { gte: since } },
@@ -758,9 +770,18 @@ export class ChatService {
         reporterId,
         reason: dto.reason,
         detail: dto.detail?.trim() || null,
+        ...(sampleOnly
+          ? {
+              status: "RESOLVED" as const,
+              resolution: "예시 스토어(처리할 것 없음)",
+              resolvedAt: new Date(),
+            }
+          : {}),
       },
       select: { id: true, reason: true, createdAt: true },
     });
+    if (sampleOnly)
+      return { reportId: row.id, message: "신고를 받았어요. 24시간 안에 확인할게요." };
     // 운영자 알림은 기다리지 않는다 — 디스코드가 느리거나 다시 보내도 신고 응답은 바로(알림은 던지지 않음)
     void this.opsAlert.notifyChatReport({
       id: row.id,
@@ -860,6 +881,10 @@ export class ChatService {
     }
     this.validateContent(dto);
     const { shopId, store } = await this.ensureShopForStore(dto.storeId);
+    // 예시 스토어(가입한 사장님이 먼저 둘러보는 가게)는 손님 문의를 받지 않는다. 링크로 열어도 새 대화는 막는다
+    if (isDemoStoreBusinessNo(store.businessNo)) {
+      throw new ForbiddenException(CHAT_ERROR_MESSAGES.INQUIRY_OFF);
+    }
 
     let card: { kind: "ORDER" | "PRODUCT"; refId: string; snapshot: CardSnapshot } | undefined;
     if (dto.orderId) {
@@ -1198,9 +1223,9 @@ export class ChatService {
   }
 
   async reportForStore(sellerId: string, storeId: string, threadId: string, dto: ChatReportDto) {
-    await this.assertStoreOwner(sellerId, storeId);
+    const store = await this.assertStoreOwner(sellerId, storeId);
     const t = await this.getStoreThread(storeId, threadId);
-    return this.report("SHOP", sellerId, t, dto);
+    return this.report("SHOP", sellerId, t, dto, isDemoStoreBusinessNo(store.businessNo));
   }
 
   // ───────────────────────── 견적(I-46 ②) ─────────────────────────

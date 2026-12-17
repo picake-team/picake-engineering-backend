@@ -37,6 +37,7 @@ export const ACT_AS_ERROR_MESSAGES = {
   STORE_NOT_FOUND: "스토어를 찾을 수 없어요.",
   SELLER_INACTIVE: "꺼진 판매자 계정이라 들어갈 수 없어요.",
   REVIEW_STORE: "심사용 가게에는 들어갈 수 없어요.",
+  DEMO_STORE: "예시 스토어에는 들어갈 수 없어요.",
   REASON_TOO_LONG: "사유는 200자 안으로 적어 주세요.",
   CODE_INVALID: "들어가기 코드가 맞지 않거나 시간이 지났어요. 관리자 화면에서 다시 들어가 주세요.",
   SESSION_NOT_FOUND: "대리 입력 기록을 찾을 수 없어요.",

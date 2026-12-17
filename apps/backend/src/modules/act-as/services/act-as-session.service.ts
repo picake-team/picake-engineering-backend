@@ -13,7 +13,10 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { AUTH_ERROR_MESSAGES } from "@apps/backend/modules/auth/constants/auth.constants";
 import type { ActAsActor, AuthenticatedUser } from "@apps/backend/modules/auth/types/auth.types";
 import { JwtUtil } from "@apps/backend/modules/auth/utils/jwt.util";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  DEMO_STORE_BUSINESS_NO,
+  REVIEW_STORE_BUSINESS_NO,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 import {
   ACT_AS_ALLOWED_ADMINS_ENV,
@@ -131,6 +134,10 @@ export class ActAsSessionService {
     if (!store) throw new NotFoundException(ACT_AS_ERROR_MESSAGES.STORE_NOT_FOUND);
     if (store.businessNo === REVIEW_STORE_BUSINESS_NO) {
       throw new ForbiddenException(ACT_AS_ERROR_MESSAGES.REVIEW_STORE);
+    }
+    // 예시 스토어(가입 뒤 먼저 둘러보는 가게)는 대신 입력할 일이 없다
+    if (store.businessNo === DEMO_STORE_BUSINESS_NO) {
+      throw new ForbiddenException(ACT_AS_ERROR_MESSAGES.DEMO_STORE);
     }
     if (!store.seller.isActive) {
       throw new ForbiddenException(ACT_AS_ERROR_MESSAGES.SELLER_INACTIVE);

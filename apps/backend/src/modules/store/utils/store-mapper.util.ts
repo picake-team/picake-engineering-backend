@@ -10,6 +10,7 @@ import {
   toStoreBusinessCalendarApiShape,
 } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { refundCancellationPolicyFromDb } from "@apps/backend/modules/store/utils/store-refund-cancellation-policy.util";
+import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 스토어 매핑 유틸리티
@@ -164,6 +165,7 @@ export class StoreMapperUtil {
         id: store.id,
         userId: store.sellerId,
         businessNo: store.businessNo,
+        isDemo: isDemoStoreBusinessNo(store.businessNo),
         representativeName: store.representativeName,
         openingDate: store.openingDate,
         businessName: store.businessName,
