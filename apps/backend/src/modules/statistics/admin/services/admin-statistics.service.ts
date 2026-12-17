@@ -27,6 +27,7 @@ import {
   kstYmdRangeToUtcBounds,
 } from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
 import { koreaCalendarDayStartUtc } from "@apps/backend/modules/order/utils/order-list-query.util";
+import { NOT_DEMO_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 관리자(전사) 통계.
@@ -54,14 +55,17 @@ export class AdminStatisticsService {
 
   /** 주문·GMV 통계 (GET /admin/statistics/orders). */
   async getOrders(): Promise<AdminStatisticsOrdersResponseDto> {
+    // 예시 스토어의 예시 주문은 세지 않는다(사장님이 가입 뒤 둘러보는 가게, store.constants)
+    const notDemo = { store: NOT_DEMO_STORE_WHERE };
     const [total, ordersByStatus, gmvAggregate] = await Promise.all([
-      this.prisma.order.count(),
+      this.prisma.order.count({ where: notDemo }),
       this.prisma.order.groupBy({
         by: ["orderStatus"],
+        where: notDemo,
         _count: { _all: true },
       }),
       this.prisma.order.aggregate({
-        where: { orderStatus: { in: ADMIN_STATISTICS_GMV_ORDER_STATUSES } },
+        where: { ...notDemo, orderStatus: { in: ADMIN_STATISTICS_GMV_ORDER_STATUSES } },
         _sum: { totalPrice: true },
       }),
     ]);
@@ -82,7 +86,9 @@ export class AdminStatisticsService {
    */
   async getStores(): Promise<AdminStatisticsStoresResponseDto> {
     const { todayStart, last7DaysStart, last30DaysStart } = this.getRecentDateBounds();
+    // 예시 스토어는 세지 않는다(실제 스토어를 만들면 지워지는 가게)
     const businessVerifiedSeller = {
+      ...NOT_DEMO_STORE_WHERE,
       seller: { sellerVerificationStatus: SellerVerificationStatus.BUSINESS_VERIFIED },
     };
 
@@ -96,10 +102,16 @@ export class AdminStatisticsService {
       businessVerifiedLast7Days,
       businessVerifiedLast30Days,
     ] = await Promise.all([
-      this.prisma.store.count(),
-      this.prisma.store.count({ where: { createdAt: { gte: todayStart } } }),
-      this.prisma.store.count({ where: { createdAt: { gte: last7DaysStart } } }),
-      this.prisma.store.count({ where: { createdAt: { gte: last30DaysStart } } }),
+      this.prisma.store.count({ where: NOT_DEMO_STORE_WHERE }),
+      this.prisma.store.count({
+        where: { ...NOT_DEMO_STORE_WHERE, createdAt: { gte: todayStart } },
+      }),
+      this.prisma.store.count({
+        where: { ...NOT_DEMO_STORE_WHERE, createdAt: { gte: last7DaysStart } },
+      }),
+      this.prisma.store.count({
+        where: { ...NOT_DEMO_STORE_WHERE, createdAt: { gte: last30DaysStart } },
+      }),
       this.prisma.store.count({ where: businessVerifiedSeller }),
       this.prisma.store.count({
         where: { ...businessVerifiedSeller, createdAt: { gte: todayStart } },

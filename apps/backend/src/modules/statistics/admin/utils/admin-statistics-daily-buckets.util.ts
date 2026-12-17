@@ -2,8 +2,10 @@ import { Prisma, type OrderStatus } from "@apps/backend/infra/database/prisma/ge
 import type { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import type { AdminStatisticsDailyTrendDto } from "@apps/backend/modules/statistics/admin/dto/admin-statistics-daily-trends.dto";
 import type { AdminStatisticsDailyTrendMetric } from "@apps/backend/modules/statistics/admin/constants/admin-statistics.constants";
+import { DEMO_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
 
 const SEOUL_TZ = "Asia/Seoul";
+// 예시 스토어(가입한 사장님이 먼저 둘러보는 가게)와 그 예시 주문은 운영 숫자에서 뺀다(store.constants)
 // 시각 칸은 시간대 없는 timestamp에 UTC 시각을 담는다 — 한국 날짜는 (칸 AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Seoul',
 // 기간 비교는 (값 AT TIME ZONE 'UTC')로(판매자 통계 시간대 버킷과 같은 이유, 11-16 검토)
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -93,6 +95,7 @@ export async function loadAdminStatisticsDailyBuckets(
             COALESCE(SUM(o.total_price) FILTER (WHERE o.order_status IN (${gmvStatusIn})), 0)::bigint AS gmv_sum
           FROM orders o
           WHERE o.created_at >= (${start}::timestamptz AT TIME ZONE 'UTC') AND o.created_at <= (${end}::timestamptz AT TIME ZONE 'UTC')
+            AND o.store_id NOT IN (SELECT st.id FROM stores st WHERE st.business_no = ${DEMO_STORE_BUSINESS_NO})
           GROUP BY 1
         `)
       : Promise.resolve([]),
@@ -103,6 +106,7 @@ export async function loadAdminStatisticsDailyBuckets(
             COUNT(*)::bigint AS count
           FROM stores s
           WHERE s.created_at >= (${start}::timestamptz AT TIME ZONE 'UTC') AND s.created_at <= (${end}::timestamptz AT TIME ZONE 'UTC')
+            AND s.business_no <> ${DEMO_STORE_BUSINESS_NO}
           GROUP BY 1
         `)
       : Promise.resolve([]),
@@ -116,6 +120,7 @@ export async function loadAdminStatisticsDailyBuckets(
           WHERE s.created_at >= (${start}::timestamptz AT TIME ZONE 'UTC')
             AND s.created_at <= (${end}::timestamptz AT TIME ZONE 'UTC')
             AND se.seller_verification_status = CAST(${"BUSINESS_VERIFIED"} AS "SellerVerificationStatus")
+            AND s.business_no <> ${DEMO_STORE_BUSINESS_NO}
           GROUP BY 1
         `)
       : Promise.resolve([]),

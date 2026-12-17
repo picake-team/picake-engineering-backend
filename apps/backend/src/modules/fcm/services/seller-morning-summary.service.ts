@@ -9,6 +9,7 @@ import {
   koreaCalendarDayStartUtc,
 } from "@apps/backend/modules/order/utils/order-list-query.util";
 import { withSellerStorePrefix } from "@apps/backend/modules/notification/utils/seller-order-notification-copy.util";
+import { SAMPLE_STORE_BUSINESS_NOS } from "@apps/backend/modules/store/constants/store.constants";
 import { SellerFcmPushService } from "@apps/backend/modules/fcm/services/seller-fcm-push.service";
 import { kstDateTimeToUtc } from "@apps/backend/modules/manual-order/utils/manual-order-date.util";
 import {
@@ -128,7 +129,11 @@ export class SellerMorningSummaryService implements OnModuleInit, OnModuleDestro
       if (tokenOwners.length === 0) return { sentStores: 0 };
 
       const stores = await this.prisma.store.findMany({
-        where: { sellerId: { in: tokenOwners.map((owner) => owner.sellerId) } },
+        where: {
+          sellerId: { in: tokenOwners.map((owner) => owner.sellerId) },
+          // 예시 데이터 가게(심사용·예시 스토어)의 예시 주문은 아침 요약으로 알리지 않는다
+          businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS },
+        },
         select: { id: true, name: true, sellerId: true },
       });
       const storeCountBySeller = new Map<string, number>();

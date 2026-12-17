@@ -92,6 +92,8 @@ export interface NewStoreAlert {
   address?: string | null;
   /** 국세청 사업자 확인 결과(기획 P-40). skipped(상용 아님)·없음이면 칸을 넣지 않는다 */
   businessCheck?: "verified" | "suspended" | "unverified" | "skipped";
+  /** 예시 스토어를 먼저 둘러본 뒤 만들었는지(가입 뒤 예시 스토어, 2026-12-17) */
+  fromDemo?: boolean;
   createdAt: Date;
 }
 
@@ -135,6 +137,9 @@ export function buildNewStoreMessage(store: NewStoreAlert, ctx: OpsAlertContext)
       { name: "동네", value: regionOf(store.roadAddress || store.address) },
       ...(store.businessCheck && store.businessCheck !== "skipped"
         ? [{ name: "국세청 확인", value: BUSINESS_CHECK_TEXT[store.businessCheck] }]
+        : []),
+      ...(store.fromDemo
+        ? [{ name: "먼저 본 것", value: "예시 스토어를 둘러본 뒤 만들었어요" }]
         : []),
     ],
     footer: `스토어 ${store.id}`,

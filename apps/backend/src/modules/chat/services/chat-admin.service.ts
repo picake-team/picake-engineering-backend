@@ -13,9 +13,15 @@ import {
   AdminChatReportListQueryDto,
   AdminChatReportResolveDto,
 } from "@apps/backend/modules/chat/dto/chat.dto";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  DEMO_STORE_BUSINESS_NO,
+  SAMPLE_STORE_BUSINESS_NOS,
+} from "@apps/backend/modules/store/constants/store.constants";
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** 예시 스토어의 방 */
+const DEMO_STORE_THREAD_WHERE = { shop: { store: { businessNo: DEMO_STORE_BUSINESS_NO } } };
 
 /**
  * 관리자 채팅(기획 I-11): 신고 목록·상세·처리, 매일 브리핑 숫자.
@@ -28,7 +34,7 @@ export class ChatAdminService {
   /**
    * 매일 브리핑용 숫자(hq `오늘 · 매일 브리핑`, 기획 I-11 "운영자는 브리핑으로만 본다"). 대화 내용은 없다.
    * - 처리할 신고 수와 가장 오래된 신고 시각(24시간 안 처리)
-   * - 손님 글에 스토어가 아직 답하지 않은 방: 스토어별 수와 24시간 넘은 수(차단·탈퇴 방, 심사용 가게는 뺌)
+   * - 손님 글에 스토어가 아직 답하지 않은 방: 스토어별 수와 24시간 넘은 수(차단·탈퇴 방, 심사용 가게·예시 스토어는 뺌)
    * - 최근 24시간 글 수·새 방 수
    */
   async summary(now: Date = new Date()) {
@@ -46,12 +52,17 @@ export class ChatAdminService {
           blockedByShopAt: null,
           blockedByConsumerAt: null,
           consumer: { withdrawnAt: null },
-          shop: { store: { businessNo: { not: REVIEW_STORE_BUSINESS_NO } } },
+          shop: { store: { businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS } } },
         },
         select: { lastMessageAt: true, shop: { select: { storeId: true, name: true } } },
       }),
-      this.prisma.chatMessage.count({ where: { createdAt: { gte: dayAgo } } }),
-      this.prisma.chatThread.count({ where: { createdAt: { gte: dayAgo } } }),
+      // 예시 스토어를 열 때 만드는 예시 대화(글 3·방 1)는 세지 않는다. 입점 전 가게(스토어 없음) 방은 센다
+      this.prisma.chatMessage.count({
+        where: { createdAt: { gte: dayAgo }, NOT: { thread: DEMO_STORE_THREAD_WHERE } },
+      }),
+      this.prisma.chatThread.count({
+        where: { createdAt: { gte: dayAgo }, NOT: DEMO_STORE_THREAD_WHERE },
+      }),
     ]);
     const byStore = new Map<
       string,

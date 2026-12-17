@@ -4,7 +4,10 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  SAMPLE_STORE_BUSINESS_NOS,
+  isSampleStoreBusinessNo,
+} from "@apps/backend/modules/store/constants/store.constants";
 import type { OrderStatusTransitionPayload } from "@apps/backend/modules/order/types/order-lifecycle.types";
 import {
   classifyOrderOpsTransition,
@@ -39,7 +42,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  *   표시 칸(DB) 없이도 한 번만 간다. 켤 때 바로 앞 경계까지는 이전 서버가 봤다고 두어 다시 보내지 않는다.
  *   배포로 서버가 꺼진 몇 초 사이에 5분 경계가 지나면 그 칸은 아무도 보지 않아 빠질 수 있다(드묾).
  *   보내지 못한 것(디스코드 실패·한 차례 상한)은 경계를 넘기지 않아 다음 차례에 다시 보낸다(최대 6시간 전까지).
- * - 심사용 가게(REVIEW-STORE)는 알리지 않는다. 운영자가 만든 확인용 가게는 가게 이름으로 알아본다.
+ * - 심사용 가게(REVIEW-STORE)·예시 스토어(DEMO-STORE)는 알리지 않는다. 운영자가 만든 확인용 가게는 가게 이름으로 알아본다.
  * - 알림이 실패해도 주문 흐름은 막지 않는다 — 던지지 않고, 부르는 쪽은 기다리지 않는다.
  * - 웹후크가 없으면(로컬·테스트) DB도 읽지 않는다.
  */
@@ -107,7 +110,7 @@ export class OrderOpsAlertService implements OnModuleInit, OnModuleDestroy {
         where: { id: payload.orderId },
         select: ORDER_OPS_ALERT_SELECT,
       });
-      if (!row || row.store.businessNo === REVIEW_STORE_BUSINESS_NO) return;
+      if (!row || isSampleStoreBusinessNo(row.store.businessNo)) return;
       const order = toOrderOpsAlert(row);
       if (kind.type === "NEW") {
         await this.opsAlertService.notifyNewOrder(order, unconfirmedAlertAt(row));
@@ -126,7 +129,7 @@ export class OrderOpsAlertService implements OnModuleInit, OnModuleDestroy {
         where: { id: orderId },
         select: { ...ORDER_OPS_ALERT_SELECT, orderStatus: true, paymentPendingExpiredAt: true },
       });
-      if (!row || row.store.businessNo === REVIEW_STORE_BUSINESS_NO) return;
+      if (!row || isSampleStoreBusinessNo(row.store.businessNo)) return;
       // 입금 마감으로 자동 취소된 주문만 — 사장님·손님이 취소한 주문에 늦게 누른 것은 아니다
       if (row.orderStatus !== OrderStatus.CANCEL_COMPLETED || !row.paymentPendingExpiredAt) return;
       await this.opsAlertService.notifyOrderAutoCanceled(
@@ -193,7 +196,7 @@ export class OrderOpsAlertService implements OnModuleInit, OnModuleDestroy {
           { createdAt: { gt: new Date(earliestBase - UNCONFIRMED_ALERT_MIN_AGE_MS) } },
           { updatedAt: { gt: new Date(earliestBase - UNCONFIRMED_ALERT_MIN_AGE_MS) } },
         ],
-        store: { businessNo: { not: REVIEW_STORE_BUSINESS_NO } },
+        store: { businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS } },
       },
       select: ORDER_OPS_ALERT_SELECT,
       orderBy: { pickupDate: "asc" },

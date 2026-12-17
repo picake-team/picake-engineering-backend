@@ -15,6 +15,7 @@ import { ApiTags, ApiOperation, ApiExtraModels } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { StoreNaverPlaceService } from "@apps/backend/modules/store/services/store-naver-place.service";
 import { StoreLinkStatsService } from "@apps/backend/modules/store/services/store-link-stats.service";
+import { StoreDemoService } from "@apps/backend/modules/store/services/store-demo.service";
 import { StoreLinkStatsResponseDto } from "@apps/backend/modules/store/dto/store-link-stats.dto";
 import {
   ConnectNaverPlaceRequestDto,
@@ -78,6 +79,7 @@ export class SellerStoreController {
     private readonly storeService: StoreService,
     private readonly storeNaverPlaceService: StoreNaverPlaceService,
     private readonly storeLinkStatsService: StoreLinkStatsService,
+    private readonly storeDemoService: StoreDemoService,
   ) {}
 
   /**
@@ -150,6 +152,27 @@ export class SellerStoreController {
     @Body() createStoreDto: CreateStoreRequestDto,
   ) {
     return await this.storeService.createStoreForSeller(req.user.sub, createStoreDto);
+  }
+
+  /**
+   * 예시 스토어 열기 API (2026-12-17)
+   * 가입한 사장님이 스토어를 만들기 전에 기능을 먼저 둘러보는 예시 스토어를 연다. 사장님마다 하나라 이미 있으면 그 스토어를 준다.
+   */
+  @Post("/demo")
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "(로그인 필요) 예시 스토어 열기",
+    description:
+      "예시 상품·상태별 예시 주문·예시 채팅이 있는 예시 스토어를 연다(없으면 만든다). 손님 목록·예약·운영 숫자·휴대폰 알림에서는 빠지고, 실제 스토어를 만들면 지워진다(사장님이 올린 상품·직접 적은 주문·피드는 새 스토어로 옮김). 실제 스토어가 있으면 400.",
+  })
+  @SwaggerResponse(200, { dataDto: CreateStoreResponseDto })
+  @SwaggerResponse(400, {
+    dataExample: createMessageObject(STORE_ERROR_MESSAGES.DEMO_STORE_NOT_NEEDED),
+  })
+  @SwaggerAuthResponses()
+  async openDemoStore(@Request() req: { user: JwtVerifiedPayload }) {
+    return await this.storeDemoService.openForSeller(req.user.sub);
   }
 
   /**
