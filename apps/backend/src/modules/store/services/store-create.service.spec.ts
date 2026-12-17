@@ -10,6 +10,7 @@ import { STORE_ERROR_MESSAGES } from "@apps/backend/modules/store/constants/stor
 import { BUSINESS_ERROR_MESSAGES } from "@apps/backend/modules/business/constants/business.contants";
 
 import { StoreCreateService } from "./store-create.service";
+import { UploadService } from "@apps/backend/modules/upload/upload.service";
 
 const BUSINESS = {
   b_no: "123-45-67890",
@@ -57,6 +58,8 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
   const txStoreFeedMock = { updateMany: vi.fn() };
   const txUserNotificationMock = { deleteMany: vi.fn() };
   const txShopMock = { deleteMany: vi.fn() };
+  const txChatMessageMock = { findMany: vi.fn() };
+  const uploadMock = { deleteFilesByUrl: vi.fn() };
   const txExecuteRaw = vi.fn();
   const txSellerMock = { update: vi.fn() };
   const opsAlertMock = { notifyNewStore: vi.fn() };
@@ -73,10 +76,13 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
         storeFeed: txStoreFeedMock,
         userNotification: txUserNotificationMock,
         shop: txShopMock,
+        chatMessage: txChatMessageMock,
         $executeRaw: txExecuteRaw,
       } as any),
     );
     txStoreMock.create.mockResolvedValue({ id: "store-1" });
+    txChatMessageMock.findMany.mockResolvedValue([]);
+    uploadMock.deleteFilesByUrl.mockResolvedValue(0);
     txStoreMock.findFirst.mockResolvedValue(null);
     txStoreMock.findMany.mockResolvedValue([]);
 
@@ -86,6 +92,7 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: BusinessService, useValue: businessServiceMock },
         { provide: OpsAlertService, useValue: opsAlertMock },
+        { provide: UploadService, useValue: uploadMock },
       ],
     }).compile();
     service = moduleRef.get(StoreCreateService);
@@ -124,6 +131,16 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
     expect(opsAlertMock.notifyNewStore).toHaveBeenCalledWith(
       expect.objectContaining({ id: "store-1", fromDemo: true }),
     );
+    // 예시 스토어와 같은 잠금을 잡아 예시 스토어 열기와 한 줄로 선다
+    expect(txExecuteRaw).toHaveBeenCalledTimes(2);
+    expect(uploadMock.deleteFilesByUrl).not.toHaveBeenCalled();
+  });
+
+  it("예시 대화에 사장님이 보낸 사진 파일은 만든 뒤 지운다", async () => {
+    txStoreMock.findMany.mockResolvedValue([{ id: "demo-1" }]);
+    txChatMessageMock.findMany.mockResolvedValue([{ imageUrls: ["https://x/uploads/a.jpg"] }]);
+    await service.createStoreForSeller("seller-1", buildDto());
+    expect(uploadMock.deleteFilesByUrl).toHaveBeenCalledWith(["https://x/uploads/a.jpg"]);
   });
 
   it("예시 스토어가 없으면 아무것도 옮기거나 지우지 않는다", async () => {

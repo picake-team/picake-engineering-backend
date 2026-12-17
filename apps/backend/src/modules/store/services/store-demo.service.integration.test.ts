@@ -178,11 +178,25 @@ describe("StoreDemoService (integration)", () => {
         storeId: demoId,
       },
     });
+    // 사장님이 예시 대화에 보낸 사진: 파일은 커밋 뒤 지우게 주소를 돌려받는다
+    const thread = await prisma.chatThread.findFirstOrThrow({
+      where: { shop: { storeId: demoId } },
+    });
+    const photoUrl = "https://example.com/uploads/chat/demo-photo.jpg";
+    await prisma.chatMessage.create({
+      data: {
+        threadId: thread.id,
+        clientId: "seller-photo-1",
+        sender: "SHOP",
+        kind: "IMAGE",
+        imageUrls: [photoUrl],
+      },
+    });
     const real = await createTestStore(prisma, seller.id, { name: "진짜 가게" });
 
     const removed = await prisma.$transaction((tx) => removeDemoStores(tx, seller.id, real.id));
 
-    expect(removed).toEqual([demoId]);
+    expect(removed).toEqual({ ids: [demoId], chatPhotoUrls: [photoUrl] });
     expect(await prisma.store.findUnique({ where: { id: demoId } })).toBeNull();
     expect((await prisma.product.findUnique({ where: { id: own.id } }))!.storeId).toBe(real.id);
     expect((await prisma.manualOrder.findUnique({ where: { id: manual.id } }))!.storeId).toBe(
@@ -217,5 +231,25 @@ describe("StoreDemoService (integration)", () => {
     expect((await prisma.seller.findUnique({ where: { id: seller.id } }))!.isActive).toBe(false);
     expect(await prisma.store.findUnique({ where: { id: demoId } })).toBeNull();
     expect(await prisma.order.count()).toBe(0);
+  });
+  it("예시 스토어 열기와 스토어 만들기가 동시에 와도(두 기기) 예시 스토어가 남지 않는다", async () => {
+    const prisma = getTestPrisma();
+    for (let round = 0; round < 5; round++) {
+      const seller = await createTestSeller(prisma);
+      await Promise.allSettled([
+        new StoreDemoService(prisma).openForSeller(seller.id),
+        // 스토어 만들기와 같은 순서: 새 스토어를 만든 뒤 같은 트랜잭션에서 예시 스토어를 지운다
+        prisma.$transaction(async (tx) => {
+          const real = await createTestStore(tx as any, seller.id, { name: "진짜 가게" });
+          await removeDemoStores(tx, seller.id, real.id);
+        }),
+      ]);
+      const stores = await prisma.store.findMany({
+        where: { sellerId: seller.id },
+        select: { businessNo: true },
+      });
+      expect(stores.filter((store) => store.businessNo === DEMO_STORE_BUSINESS_NO)).toHaveLength(0);
+      expect(stores).toHaveLength(1);
+    }
   });
 });

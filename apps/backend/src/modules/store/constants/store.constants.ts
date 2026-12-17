@@ -32,6 +32,10 @@ export const isSampleStoreBusinessNo = (businessNo: string | null | undefined): 
 export const isDemoStoreBusinessNo = (businessNo: string | null | undefined): boolean =>
   businessNo === DEMO_STORE_BUSINESS_NO;
 
+/** 예시 가게(심사용 가게·예시 스토어)가 아닌 스토어 — 주문 순번을 셀 때 */
+export const NOT_SAMPLE_STORE_WHERE: Prisma.StoreWhereInput = {
+  businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS },
+};
 /** 예시 스토어가 아닌 가게(관리자 통계에서 뺄 때) */
 export const NOT_DEMO_STORE_WHERE: Prisma.StoreWhereInput = {
   businessNo: { not: DEMO_STORE_BUSINESS_NO },

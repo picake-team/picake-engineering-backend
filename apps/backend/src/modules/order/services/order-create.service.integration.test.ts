@@ -7,6 +7,7 @@ import { CreateOrderRequestDto } from "@apps/backend/modules/order/dto/order-cre
 import { OrderCreateService } from "@apps/backend/modules/order/services/order-create.service";
 import { OrderMapperUtil } from "@apps/backend/modules/order/utils/order-mapper.util";
 import type { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
+import { StoreDemoService } from "@apps/backend/modules/store/services/store-demo.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
   createTestConsumer,
@@ -56,6 +57,17 @@ describe("OrderCreateService (integration)", () => {
     } as unknown as OrderLifecycleHookService;
     return new OrderCreateService(prisma, lifecycleHook);
   }
+
+  it("주문번호 순번은 예시 가게(예시 스토어·심사용 가게)의 예시 주문을 세지 않는다", async () => {
+    const { prisma, product, consumer } = await setupProduct();
+    // 예시 스토어를 열면 오늘 날짜 예시 주문이 생긴다. 지워지면 수가 줄어 순번이 겹치므로 세지 않는다
+    const demoSeller = await createTestSeller(prisma);
+    await new StoreDemoService(prisma).openForSeller(demoSeller.id);
+
+    await buildService(prisma).createOrderForUser(consumer.id, buildDto(product.id));
+    const order = await prisma.order.findFirstOrThrow({ where: { productId: product.id } });
+    expect(order.orderNumber).toMatch(/^ORD-\d{8}-001$/);
+  });
 
   it("견적 받기 상품은 예약신청을 받지 않는다(기획 I-01 2026-11-19)", async () => {
     const prisma = getTestPrisma();

@@ -12,6 +12,7 @@ import { NaverPlaceModule } from "@apps/backend/modules/naver-place/naver-place.
 import { StoreNaverPlaceService } from "@apps/backend/modules/store/services/store-naver-place.service";
 import { StoreLinkStatsService } from "@apps/backend/modules/store/services/store-link-stats.service";
 import { StoreDemoService } from "@apps/backend/modules/store/services/store-demo.service";
+import { UploadModule } from "@apps/backend/modules/upload/upload.module";
 
 /**
  * 스토어 관련 모듈
@@ -26,6 +27,7 @@ import { NotificationModule } from "@apps/backend/modules/notification/notificat
     NaverPlaceModule,
     OpsAlertModule,
     NotificationModule,
+    UploadModule,
   ],
   providers: [
     StoreService,

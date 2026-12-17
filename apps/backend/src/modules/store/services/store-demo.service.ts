@@ -15,6 +15,7 @@ import {
   STORE_ERROR_MESSAGES,
   isSampleStoreBusinessNo,
 } from "@apps/backend/modules/store/constants/store.constants";
+import { demoStoreLockKey } from "@apps/backend/modules/store/utils/store-demo.util";
 
 const SAMPLE_PRODUCT_SELECT = {
   id: true,
@@ -43,8 +44,8 @@ export class StoreDemoService {
   async openForSeller(sellerId: string, now: Date = new Date()): Promise<{ id: string }> {
     const result = await this.prisma.$transaction(
       async (tx) => {
-        // 버튼을 두 번 눌러도 하나만 만든다
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`demo-store:${sellerId}`}))`;
+        // 버튼을 두 번 눌러도 하나만 만든다. 스토어 만들기(removeDemoStores)와 같은 잠금이라 동시에 들어와도 둘이 같이 남지 않는다
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${demoStoreLockKey(sellerId)}))`;
         const stores = await tx.store.findMany({
           where: { sellerId },
           select: { id: true, businessNo: true },

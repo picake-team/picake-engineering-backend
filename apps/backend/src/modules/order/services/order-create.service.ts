@@ -35,7 +35,10 @@ import {
   koreaCalendarDayStartUtc,
   koreaCalendarYmd,
 } from "@apps/backend/modules/order/utils/order-list-query.util";
-import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  isDemoStoreBusinessNo,
+  NOT_SAMPLE_STORE_WHERE,
+} from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 주문 생성 서비스
@@ -221,12 +224,14 @@ export class OrderCreateService {
             const startOfDay = koreaCalendarDayStartUtc(ymd);
             const endOfDay = koreaCalendarDayEndUtc(ymd);
 
+            // 예시 주문(심사용 가게·예시 스토어)은 번호 모양이 달라 세지 않는다 — 예시 스토어가 지워지면 수가 줄어 순번이 겹치므로
             const todayOrderCount = await tx.order.count({
               where: {
                 createdAt: {
                   gte: startOfDay,
                   lte: endOfDay,
                 },
+                store: NOT_SAMPLE_STORE_WHERE,
               },
             });
 
@@ -420,6 +425,7 @@ export class OrderCreateService {
             const todayOrderCount = await tx.order.count({
               where: {
                 createdAt: { gte: koreaCalendarDayStartUtc(ymd), lte: koreaCalendarDayEndUtc(ymd) },
+                store: NOT_SAMPLE_STORE_WHERE,
               },
             });
             const sequence = String(todayOrderCount + 1 + retry).padStart(3, "0");
