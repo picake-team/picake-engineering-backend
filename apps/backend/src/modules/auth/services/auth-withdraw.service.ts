@@ -9,7 +9,11 @@ import {
   REVIEW_LOGIN_ACCOUNT_PHONE_MARKER,
   SELLER_REVIEW_ACCOUNT_PHONE_MARKER,
 } from "@apps/backend/modules/auth/constants/auth.constants";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  NOT_DEMO_STORE_WHERE,
+  REVIEW_STORE_BUSINESS_NO,
+} from "@apps/backend/modules/store/constants/store.constants";
+import { removeDemoStores } from "@apps/backend/modules/store/utils/store-demo.util";
 import {
   ORDER_STATUSES_BLOCKING_ACCOUNT_WITHDRAWAL,
   OrderStatus,
@@ -201,6 +205,8 @@ export class AuthWithdrawService {
         data: { calendarFeedToken: null },
       });
       await this.manualOrderService.deleteAllForSeller(accountId);
+      // 가입 뒤 둘러보던 예시 스토어(예시 주문·예시 대화)는 남길 거래가 아니라 지운다
+      await this.prisma.$transaction((tx) => removeDemoStores(tx, accountId));
       // 프로필 사진 파일도 지운다(처리방침 "탈퇴 후 즉시 파기")
       await this.deleteProfileImageFile(AUDIENCE.SELLER, row.profileImageUrl);
       await this.afterWithdrawal(AUDIENCE.SELLER, async () => {
@@ -365,7 +371,8 @@ export class AuthWithdrawService {
     const activeOrderCount = await this.prisma.order.count({
       where: {
         orderStatus: { in: ORDER_STATUSES_BLOCKING_ACCOUNT_WITHDRAWAL },
-        store: { sellerId },
+        // 예시 스토어의 예시 주문은 진행 중이어도 탈퇴를 막지 않는다(탈퇴할 때 같이 지운다)
+        store: { sellerId, ...NOT_DEMO_STORE_WHERE },
       },
     });
     if (activeOrderCount > 0) {

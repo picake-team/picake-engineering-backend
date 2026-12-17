@@ -10,6 +10,7 @@ import { LikeProductDetailService } from "@apps/backend/modules/like/services/li
 import { ProductOwnershipUtil } from "@apps/backend/modules/product/utils/product-ownership.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { assertActAsStore } from "@apps/backend/modules/act-as/utils/act-as-scope.util";
+import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 
 @Injectable()
 export class ProductDetailService {
@@ -44,10 +45,10 @@ export class ProductDetailService {
     }
 
     // 정지·탈퇴한 사장님 가게 상품은 목록에서 빠지고 예약도 막힌다. 링크로 열면 판매중지로 보여
-    // 예약 창을 끝까지 채운 뒤에야 막히지 않게 한다(11-15 운영자)
+    // 예약 창을 끝까지 채운 뒤에야 막히지 않게 한다(11-15 운영자). 예시 스토어 상품도 같다(12-17)
     const sellerActive =
       (await this.prisma.store.count({
-        where: { id: product.storeId, seller: { isActive: true } },
+        where: { id: product.storeId, ...CUSTOMER_ORDERABLE_STORE_WHERE },
       })) > 0;
     const productForUser = sellerActive
       ? product

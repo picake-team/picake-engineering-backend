@@ -35,6 +35,7 @@ import {
   koreaCalendarDayStartUtc,
   koreaCalendarYmd,
 } from "@apps/backend/modules/order/utils/order-list-query.util";
+import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 주문 생성 서비스
@@ -112,8 +113,9 @@ export class OrderCreateService {
       throw new BadRequestException(ORDER_ERROR_MESSAGES.PRODUCT_QUOTE_ONLY);
     }
 
-    // 정지·탈퇴한 사장님 가게는 예약을 받지 않는다(사장님이 로그인할 수 없어 예약이 묵힌다)
-    if (!product.store.seller.isActive) {
+    // 정지·탈퇴한 사장님 가게는 예약을 받지 않는다(사장님이 로그인할 수 없어 예약이 묵힌다).
+    // 예시 스토어(가입한 사장님이 먼저 둘러보는 가게)도 받지 않는다
+    if (!product.store.seller.isActive || isDemoStoreBusinessNo(product.store.businessNo)) {
       LoggerUtil.log(
         `주문 생성 실패: 정지·탈퇴한 사장님 가게 - productId: ${productId}, userId: ${userId}, storeId: ${product.storeId}`,
       );
@@ -356,11 +358,12 @@ export class OrderCreateService {
         standardCloseTime: true,
         businessCalendarOverrides: true,
         refundCancellationPolicy: true,
+        businessNo: true,
         seller: { select: { isActive: true } },
       },
     });
     if (!store) throw new NotFoundException(ORDER_ERROR_MESSAGES.STORE_NOT_FOUND);
-    if (!store.seller.isActive) {
+    if (!store.seller.isActive || isDemoStoreBusinessNo(store.businessNo)) {
       throw new BadRequestException(ORDER_ERROR_MESSAGES.STORE_NOT_ORDERABLE);
     }
     if (input.pickupAt.getTime() <= Date.now()) {

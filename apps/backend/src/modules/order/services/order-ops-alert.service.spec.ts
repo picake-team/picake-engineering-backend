@@ -5,7 +5,11 @@ import { OrderStatus } from "@apps/backend/modules/order/constants/order.constan
 import { OrderOpsAlertService } from "@apps/backend/modules/order/services/order-ops-alert.service";
 import { ORDER_STATUS_TRANSITION_SOURCE } from "@apps/backend/modules/order/types/order-lifecycle.types";
 import { OPS_SCAN_BUCKET_MS } from "@apps/backend/modules/order/utils/order-ops-alert.util";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  DEMO_STORE_BUSINESS_NO,
+  REVIEW_STORE_BUSINESS_NO,
+  SAMPLE_STORE_BUSINESS_NOS,
+} from "@apps/backend/modules/store/constants/store.constants";
 
 const kst = (local: string) => new Date(`${local}:00+09:00`);
 
@@ -82,7 +86,7 @@ describe("OrderOpsAlertService — 사장님 미확인(5분 칸)", () => {
     expect(ops.notifyOrderUnconfirmed).toHaveBeenCalledTimes(1);
     const where = findMany.mock.calls[1][0].where;
     expect(where.orderStatus).toBe(OrderStatus.RESERVATION_REQUESTED);
-    expect(where.store).toEqual({ businessNo: { not: REVIEW_STORE_BUSINESS_NO } });
+    expect(where.store).toEqual({ businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS } });
   });
 
   it("같은 구간을 다시 볼 때(앞서 일부 보낸 뒤 실패) 보낸 주문은 건너뛰고 못 보낸 것만 다시 보낸다", async () => {
@@ -189,10 +193,11 @@ describe("OrderOpsAlertService — 상태 전환", () => {
     );
   });
 
-  it("심사용 가게는 알리지 않는다", async () => {
-    const { service, ops } = setup([
-      row({ store: { name: "심사용", businessNo: REVIEW_STORE_BUSINESS_NO } }),
-    ]);
+  it.each([
+    ["심사용 가게", REVIEW_STORE_BUSINESS_NO],
+    ["예시 스토어", DEMO_STORE_BUSINESS_NO],
+  ])("%s는 알리지 않는다", async (name, businessNo) => {
+    const { service, ops } = setup([row({ store: { name, businessNo } })]);
     service.handleTransition({
       orderId: "o1",
       fromStatus: null,

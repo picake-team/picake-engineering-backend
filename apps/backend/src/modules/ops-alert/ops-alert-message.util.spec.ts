@@ -51,6 +51,14 @@ describe("운영자 실시간 알림 문구 (I-56)", () => {
     expect(e.fields[1].value).toBe("서울 마포구");
   });
 
+  it("새 스토어 등록: 예시 스토어를 둘러본 뒤 만들었으면 한 줄 더, 아니면 없음", () => {
+    const base = { id: "st1", name: "달콤", createdAt: at };
+    const fromDemo = buildNewStoreMessage({ ...base, fromDemo: true }, ctx).embeds[0];
+    expect(fromDemo.fields.map((f: { name: string }) => f.name)).toContain("먼저 본 것");
+    const direct = buildNewStoreMessage({ ...base, fromDemo: false }, ctx).embeds[0];
+    expect(direct.fields.map((f: { name: string }) => f.name)).not.toContain("먼저 본 것");
+  });
+
   it("새 스토어 등록: 국세청 확인 못 함·휴업은 운영자가 할 일을 같이, 상용이 아니면 줄 없음", () => {
     const base = { id: "st1", name: "달콤", roadAddress: "서울 마포구 와우산로 1", createdAt: at };
     const field = (check?: "verified" | "suspended" | "unverified" | "skipped") =>

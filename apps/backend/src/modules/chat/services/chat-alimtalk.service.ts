@@ -9,6 +9,7 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { SolapiService } from "@apps/backend/modules/solapi/solapi.service";
 import { isAlimtalkRecipientPhone } from "@apps/backend/modules/solapi/services/consumer-order-alimtalk.service";
+import { SAMPLE_STORE_BUSINESS_NOS } from "@apps/backend/modules/store/constants/store.constants";
 import { toAlimtalkDomainHost } from "@apps/backend/modules/notification/utils/user-order-alimtalk-link.util";
 import {
   CHAT_ALIMTALK_TEMPLATE_IDS,
@@ -148,7 +149,13 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.prisma.chatThread.findMany({
       where: {
         id: { in: ids },
-        shop: { store: { seller: { withdrawnAt: null, isActive: true } } },
+        // 예시 데이터 가게(심사용·예시 스토어)의 예시 손님 글은 사장님 휴대폰으로 알리지 않는다
+        shop: {
+          store: {
+            seller: { withdrawnAt: null, isActive: true },
+            businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS },
+          },
+        },
         // 탈퇴한 손님 방은 글이 지워졌는데 사장님에게 "새 문의"(M-15)가 가던 것(11-16 검토)
         consumer: { withdrawnAt: null },
       },

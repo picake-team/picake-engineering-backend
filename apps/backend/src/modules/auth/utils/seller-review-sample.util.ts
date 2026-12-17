@@ -6,22 +6,32 @@ import {
   StoreBankName,
 } from "@apps/backend/infra/database/prisma/generated/client";
 import { computePaymentPendingDeadline } from "@apps/backend/modules/order/utils/order-datetime.util";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  DEMO_STORE_BUSINESS_NO,
+  REVIEW_STORE_BUSINESS_NO,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { koreaCalendarYmd } from "@apps/backend/modules/order/utils/order-list-query.util";
+import { SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER } from "@apps/backend/modules/auth/constants/auth.constants";
+import { CHAT_RULES_VERSION } from "@apps/backend/modules/chat/constants/chat.constants";
 
 /**
- * 판매자 앱 심사용 가게의 예시 데이터 (I-48, SC-62).
+ * 판매자 앱 심사용 가게(I-48, SC-62)와 예시 스토어(가입한 사장님이 먼저 둘러보는 가게, 2026-12-17)의 예시 데이터.
  *
- * 심사관이 판매자 앱을 끝까지 눌러 볼 수 있게 가게 하나, 상품 둘, 상태별 주문 여덟 건을 둔다.
- * 가게·상품은 없을 때만 만들고(운영자가 심사 전에 사진을 올려 두면 그대로 남는다),
- * 주문은 심사용 로그인 때마다 지우고 다시 만든다(처리 버튼을 매번 처음부터 눌러 볼 수 있게).
+ * 심사관·새 사장님이 판매자 앱을 끝까지 눌러 볼 수 있게 가게 하나, 상품 둘, 상태별 주문 여덟 건, 예시 대화 하나를 둔다.
+ * - 심사용 가게: 가게·상품은 없을 때만 만들고(운영자가 심사 전에 사진을 올려 두면 그대로 남는다),
+ *   주문은 심사용 로그인 때마다 지우고 다시 만든다(처리 버튼을 매번 처음부터 눌러 볼 수 있게).
+ * - 예시 스토어: 사장님이 "예시 스토어 둘러보기"를 누를 때 한 번 만들고, 실제 스토어를 만들면 지운다(store-demo.util).
  * 이름·주소·계좌는 모두 예시 값이다. 주소는 공공기관(서울시청) 주소를 쓴다.
+ * 예시 손님 계정은 둘이 같이 쓴다(휴대폰 번호가 아닌 표시만 있어 알림톡이 나가지 않는다).
  */
 export const SELLER_REVIEW_SAMPLE = {
   SELLER_NAME: "심사용 사장님",
   CONSUMER_NAME: "예시 손님",
   STORE_NAME: "픽케이크 심사용 가게",
 } as const;
+
+/** 예시 스토어 이름. 판매자 앱 맨 위 "예시 스토어예요" 칸과 함께 보인다 */
+export const DEMO_STORE_NAME = "예시 스토어";
 
 /**
  * 심사용 예시 대화(기획 I-11, 애플 심사 1.2: 심사관이 채팅·신고·차단을 눌러 볼 수 있게).
@@ -85,6 +95,18 @@ export function buildReviewStoreCreateData(sellerId: string): Prisma.StoreUnchec
   };
 }
 
+/** 예시 스토어 만들기 값. 심사용 가게와 같은 예시 주소·계좌에 이름·설명·표시만 다르다 */
+export function buildDemoStoreCreateData(sellerId: string): Prisma.StoreUncheckedCreateInput {
+  return {
+    ...buildReviewStoreCreateData(sellerId),
+    name: DEMO_STORE_NAME,
+    description:
+      "가입하고 먼저 둘러보는 예시 스토어예요. 손님에게는 보이지 않고, 주문·채팅도 예시예요.",
+    businessNo: DEMO_STORE_BUSINESS_NO,
+    businessName: DEMO_STORE_NAME,
+  };
+}
+
 type SampleSize = {
   id: string;
   visible: EnableStatus;
@@ -124,9 +146,17 @@ type SampleProduct = {
   sizes: SampleSize[];
   options: SampleOption[];
   detailDescription: string;
+  /** 예시 스토어에서 쓰는 사진·설명(심사용 가게는 사진 없이 운영자가 올린다) */
+  demo: { images: string[]; detailDescription: string };
 };
 
 const ON = EnableStatus.ENABLE;
+
+/**
+ * 예시 스토어 상품 사진: 케이크 디자인 모음(I-112, 손님 웹 public/images/designs)의 상업 사용 무료 사진.
+ * 모든 환경이 상용 손님 웹 주소를 쓴다(로컬·staging 손님 웹에는 같은 사진이 있지만 주소가 다르다).
+ */
+const DESIGN_PHOTO_BASE = "https://picakes.com/images/designs";
 
 export const REVIEW_SAMPLE_PRODUCTS: readonly SampleProduct[] = [
   {
@@ -176,6 +206,11 @@ export const REVIEW_SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     ],
     detailDescription:
       "<p>심사용 예시 상품이에요. 생크림과 딸기를 올린 기본 케이크예요.</p><p>실제로 판매하지 않아요.</p>",
+    demo: {
+      images: [`${DESIGN_PHOTO_BASE}/white-strawberry-gold-candle.jpg`],
+      detailDescription:
+        "<p>예시 상품이에요. 생크림과 딸기를 올린 기본 케이크예요.</p><p>내 스토어를 만들면 이렇게 상품을 올려 예약을 받아요.</p>",
+    },
   },
   {
     productNumber: "REVIEW-SAMPLE-2",
@@ -225,13 +260,43 @@ export const REVIEW_SAMPLE_PRODUCTS: readonly SampleProduct[] = [
     ],
     detailDescription:
       "<p>심사용 예시 상품이에요. 손님이 고른 맛과 문구로 만드는 주문 케이크예요.</p><p>실제로 판매하지 않아요.</p>",
+    demo: {
+      images: [`${DESIGN_PHOTO_BASE}/bento-candle-lettering.jpg`],
+      detailDescription:
+        "<p>예시 상품이에요. 손님이 고른 맛과 문구로 만드는 주문 케이크예요.</p><p>내 스토어를 만들면 이렇게 상품을 올려 예약을 받아요.</p>",
+    },
   },
 ];
 
-/** 예시 상품 만들기 값 */
+/** 예시 상품 번호(심사용 가게·예시 스토어 같음). 실제 상품 번호는 날짜·숫자라 겹치지 않는다 */
+export const SAMPLE_PRODUCT_NUMBERS: string[] = REVIEW_SAMPLE_PRODUCTS.map(
+  (product) => product.productNumber,
+);
+
+/** 예시 상품 만들기 값(심사용 가게) */
 export function buildReviewProductCreateData(
   storeId: string,
   product: SampleProduct,
+): Prisma.ProductUncheckedCreateInput {
+  return buildSampleProductCreateData(storeId, product, SELLER_REVIEW_SAMPLE.STORE_NAME);
+}
+
+/** 예시 상품 만들기 값(예시 스토어): 사진과 설명이 다르다 */
+export function buildDemoProductCreateData(
+  storeId: string,
+  product: SampleProduct,
+): Prisma.ProductUncheckedCreateInput {
+  return {
+    ...buildSampleProductCreateData(storeId, product, DEMO_STORE_NAME),
+    images: product.demo.images,
+    detailDescription: product.demo.detailDescription,
+  };
+}
+
+function buildSampleProductCreateData(
+  storeId: string,
+  product: SampleProduct,
+  producer: string,
 ): Prisma.ProductUncheckedCreateInput {
   return {
     storeId,
@@ -249,7 +314,7 @@ export function buildReviewProductCreateData(
     imageUploadEnabled: EnableStatus.DISABLE,
     productNumber: product.productNumber,
     productNoticeFoodType: "빵류",
-    productNoticeProducer: SELLER_REVIEW_SAMPLE.STORE_NAME,
+    productNoticeProducer: producer,
     productNoticeOrigin: "국내산",
     productNoticeAddress: "서울특별시 중구",
     productNoticeManufactureDate: "주문 후 제작(픽업일 제조)",
@@ -512,4 +577,82 @@ function buildSelectedOptions(
     }
   }
   return picked;
+}
+
+/** 예시 손님 계정(심사용 가게·예시 스토어 같이 씀). 없으면 만든다 */
+export async function upsertSampleConsumer(tx: Prisma.TransactionClient): Promise<{ id: string }> {
+  return tx.consumer.upsert({
+    where: { phone: SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER },
+    update: {},
+    create: {
+      phone: SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER,
+      name: SELLER_REVIEW_SAMPLE.CONSUMER_NAME,
+      nickname: SELLER_REVIEW_SAMPLE.CONSUMER_NAME,
+      isPhoneVerified: true,
+      isActive: true,
+    },
+    select: { id: true },
+  });
+}
+
+/**
+ * 예시 대화를 처음 모양으로 만든다(기획 I-11). 예시 손님과의 방을 지우고(글·신고 함께) 다시 만든다.
+ * 손님 알림·소켓 신호는 보내지 않는다.
+ */
+export async function resetSampleChat(
+  tx: Prisma.TransactionClient,
+  params: { now: Date; store: { id: string; name: string }; consumerId: string },
+): Promise<void> {
+  const { now, store, consumerId } = params;
+  const shop = await tx.shop.upsert({
+    where: { storeId: store.id },
+    create: { storeId: store.id, name: store.name.slice(0, 100) },
+    update: {},
+    select: { id: true },
+  });
+  await tx.chatThread.deleteMany({ where: { consumerId, shopId: shop.id } });
+  const at = (m: number) => new Date(now.getTime() - m * 60_000);
+  const last = SELLER_REVIEW_SAMPLE_CHAT[SELLER_REVIEW_SAMPLE_CHAT.length - 1];
+  const lastConsumer = [...SELLER_REVIEW_SAMPLE_CHAT]
+    .reverse()
+    .find((m) => m.sender === "CONSUMER");
+  const lastShop = [...SELLER_REVIEW_SAMPLE_CHAT].reverse().find((m) => m.sender === "SHOP");
+  const thread = await tx.chatThread.create({
+    data: {
+      consumerId,
+      shopId: shop.id,
+      lastMessageAt: at(last.minutesAgo),
+      lastMessageSender: last.sender,
+      lastMessagePreview: last.text.slice(0, 40),
+      lastConsumerMessageAt: lastConsumer ? at(lastConsumer.minutesAgo) : null,
+      consumerReadAt: at(last.minutesAgo),
+      shopReadAt: lastShop ? at(lastShop.minutesAgo) : null,
+    },
+    select: { id: true },
+  });
+  for (const [i, m] of SELLER_REVIEW_SAMPLE_CHAT.entries()) {
+    await tx.chatMessage.create({
+      data: {
+        threadId: thread.id,
+        clientId: `review-sample-${i}`,
+        sender: m.sender,
+        kind: "TEXT",
+        text: m.text,
+        maskedText: m.text,
+        createdAt: at(m.minutesAgo),
+      },
+    });
+  }
+  // 예시 손님은 규칙에 동의한 것으로(손님 글이 규칙 동의 없이 있는 모양이 되지 않게)
+  await tx.chatRuleAgreement.upsert({
+    where: {
+      actorType_actorId_version: {
+        actorType: "CONSUMER",
+        actorId: consumerId,
+        version: CHAT_RULES_VERSION,
+      },
+    },
+    create: { actorType: "CONSUMER", actorId: consumerId, version: CHAT_RULES_VERSION },
+    update: {},
+  });
 }

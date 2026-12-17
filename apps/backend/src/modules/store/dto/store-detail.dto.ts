@@ -127,6 +127,13 @@ export class StoreResponseDto extends StoreAddressDto {
   businessNo: string;
 
   @ApiProperty({
+    description:
+      "예시 스토어인지(가입한 사장님이 스토어를 만들기 전에 먼저 둘러보는 가게, 2026-12-17). 손님 목록·예약에서 빠진다",
+    example: false,
+  })
+  isDemo: boolean;
+
+  @ApiProperty({
     description: "대표자명",
     example: BUSINESS_SWAGGER_EXAMPLES.P_NM,
   })

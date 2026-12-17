@@ -17,6 +17,7 @@ import { OrderLifecycleHookService } from "@apps/backend/modules/order/services/
 import { ORDER_STATUS_TRANSITION_SOURCE } from "@apps/backend/modules/order/types/order-lifecycle.types";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import { SAMPLE_STORE_BUSINESS_NOS } from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 관리자(운영자)가 호출하는 주문 액션 전용 서비스.
@@ -47,9 +48,11 @@ export class OrderAdminActionService {
     const { page, limit, onlyPaymentExpired, excludeReverted, orderNumber, depositorName } = query;
 
     // 가게가 확인하지 않아 자동 취소된 예약신청은 입금 안내(계좌)가 나간 적이 없어 환불할 일이 없다 — 목록에서 뺀다(11-16 검토)
+    // 심사용 가게·예시 스토어의 예시 주문은 환불할 돈이 오간 적이 없다 — 뺀다
     const where: Prisma.OrderWhereInput = {
       orderStatus: OrderStatus.CANCEL_COMPLETED,
       reservationExpiredAt: null,
+      store: { businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS } },
     };
 
     if (onlyPaymentExpired) {

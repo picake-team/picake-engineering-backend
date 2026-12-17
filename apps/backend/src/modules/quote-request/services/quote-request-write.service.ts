@@ -32,6 +32,7 @@ import {
 } from "@apps/backend/modules/quote-request/utils/quote-request-mapper.util";
 import { QuoteRequestOpsAlertService } from "@apps/backend/modules/quote-request/services/quote-request-ops-alert.service";
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
+import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 
 type StoreSnapshot = Omit<Prisma.QuoteRequestStoreCreateManyQuoteRequestInput, "id" | "createdAt">;
 
@@ -283,8 +284,8 @@ export class QuoteRequestWriteService {
 
     const found = storeIds.length
       ? await this.prisma.store.findMany({
-          // 정지·탈퇴한 사장님 가게는 견적을 물을 수 없다(손님 목록에서도 빠짐)
-          where: { id: { in: storeIds }, seller: { isActive: true } },
+          // 정지·탈퇴한 사장님 가게와 예시 스토어는 견적을 물을 수 없다(손님 목록에서도 빠짐)
+          where: { id: { in: storeIds }, ...CUSTOMER_ORDERABLE_STORE_WHERE },
           select: {
             id: true,
             name: true,

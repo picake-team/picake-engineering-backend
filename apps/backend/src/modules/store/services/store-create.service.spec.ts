@@ -46,7 +46,17 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
     verifyBusinessRegistration: vi.fn(),
     getOnlineTradingCompanyDetail: vi.fn(),
   };
-  const txStoreMock = { create: vi.fn(), findFirst: vi.fn() };
+  const txStoreMock = {
+    create: vi.fn(),
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    deleteMany: vi.fn(),
+  };
+  const txProductMock = { updateMany: vi.fn() };
+  const txManualOrderMock = { updateMany: vi.fn() };
+  const txStoreFeedMock = { updateMany: vi.fn() };
+  const txUserNotificationMock = { deleteMany: vi.fn() };
+  const txShopMock = { deleteMany: vi.fn() };
   const txExecuteRaw = vi.fn();
   const txSellerMock = { update: vi.fn() };
   const opsAlertMock = { notifyNewStore: vi.fn() };
@@ -55,10 +65,20 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     prismaMock.$transaction.mockImplementation((fn: any) =>
-      fn({ store: txStoreMock, seller: txSellerMock, $executeRaw: txExecuteRaw } as any),
+      fn({
+        store: txStoreMock,
+        seller: txSellerMock,
+        product: txProductMock,
+        manualOrder: txManualOrderMock,
+        storeFeed: txStoreFeedMock,
+        userNotification: txUserNotificationMock,
+        shop: txShopMock,
+        $executeRaw: txExecuteRaw,
+      } as any),
     );
     txStoreMock.create.mockResolvedValue({ id: "store-1" });
     txStoreMock.findFirst.mockResolvedValue(null);
+    txStoreMock.findMany.mockResolvedValue([]);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -85,6 +105,33 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
     await service.createStoreForSeller("seller-1", buildDto());
     expect(opsAlertMock.notifyNewStore).toHaveBeenCalledWith(
       expect.objectContaining({ id: "store-1", businessCheck: "unverified" }),
+    );
+  });
+
+  it("먼저 둘러보던 예시 스토어는 지우고 사장님이 올린 것은 새 스토어로 옮기며, 운영자 알림에 적는다", async () => {
+    txStoreMock.findMany.mockResolvedValue([{ id: "demo-1" }]);
+    await expect(service.createStoreForSeller("seller-1", buildDto())).resolves.toEqual({
+      id: "store-1",
+    });
+    expect(txProductMock.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { storeId: "store-1" } }),
+    );
+    expect(txManualOrderMock.updateMany).toHaveBeenCalledWith({
+      where: { storeId: { in: ["demo-1"] } },
+      data: { storeId: "store-1" },
+    });
+    expect(txStoreMock.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["demo-1"] } } });
+    expect(opsAlertMock.notifyNewStore).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "store-1", fromDemo: true }),
+    );
+  });
+
+  it("예시 스토어가 없으면 아무것도 옮기거나 지우지 않는다", async () => {
+    await service.createStoreForSeller("seller-1", buildDto());
+    expect(txProductMock.updateMany).not.toHaveBeenCalled();
+    expect(txStoreMock.deleteMany).not.toHaveBeenCalled();
+    expect(opsAlertMock.notifyNewStore).toHaveBeenCalledWith(
+      expect.objectContaining({ fromDemo: false }),
     );
   });
 

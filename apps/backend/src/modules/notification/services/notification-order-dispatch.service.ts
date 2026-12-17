@@ -28,6 +28,7 @@ import { ConsumerOrderFcmPushService } from "@apps/backend/modules/fcm/services/
 import { SellerFcmPushService } from "@apps/backend/modules/fcm/services/seller-fcm-push.service";
 import { ConsumerOrderAlimtalkService } from "@apps/backend/modules/solapi/services/consumer-order-alimtalk.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import { isSampleStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 
 const USER_ORDER_NOTIFICATION_SELECT = {
@@ -280,7 +281,7 @@ export class NotificationOrderDispatchService {
         productName: true,
         totalQuantity: true,
         pickupDate: true,
-        store: { select: { sellerId: true, name: true } },
+        store: { select: { sellerId: true, name: true, businessNo: true } },
       },
     });
     if (!order?.store?.sellerId) return;
@@ -303,7 +304,9 @@ export class NotificationOrderDispatchService {
 
     this.notificationGateway.emitSellerNotification(sellerUserId, item);
 
-    if (sendPush) {
+    // 예시 데이터 가게(심사용·예시 스토어)의 예시 주문은 앱 안 알림만 두고 사장님 휴대폰으로는 보내지 않는다
+    // (예시 스토어는 실제 사장님 계정이라 입금 마감 자동 취소 같은 알림이 휴대폰으로 가면 진짜 주문으로 안다)
+    if (sendPush && !isSampleStoreBusinessNo(order.store.businessNo)) {
       const sellerStoreCount = await this.prisma.store.count({
         where: { sellerId: sellerUserId },
       });
