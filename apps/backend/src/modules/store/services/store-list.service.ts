@@ -184,10 +184,10 @@ export class StoreListService {
       }
     }
 
-    const storeResponse = (await StoreMapperUtil.mapToStoreResponse(
-      store,
-      this.prisma,
-    )) as StoreResponseDto;
+    // 손님 가게 상세: 판매자 정보 칸(전자상거래법 제20조 제2항)의 전화를 같이 보낸다
+    const storeResponse = (await StoreMapperUtil.mapToStoreResponse(store, this.prisma, {
+      includeSellerInfo: true,
+    })) as StoreResponseDto;
     storeResponse.isLiked = isLiked;
 
     return storeResponse;

@@ -11,6 +11,7 @@ import {
 } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { refundCancellationPolicyFromDb } from "@apps/backend/modules/store/utils/store-refund-cancellation-policy.util";
 import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
+import { toStoreSellerInfo } from "@apps/backend/modules/store/utils/store-seller-info.util";
 
 /**
  * 스토어 매핑 유틸리티
@@ -47,12 +48,18 @@ export class StoreMapperUtil {
    * @param prisma - PrismaService 인스턴스 (후기 통계 계산용)
    * @param options.includeSettlementAccount - 정산 계좌(은행·계좌번호·예금주)를 넣을지. 사장님 본인 화면만 true.
    *   손님용 가게 정보에는 넣지 않는다 — 로그인 없이 누구나 부를 수 있고, 입금 안내는 주문의 계좌를 쓴다(기획 I-40·P-07)
+   * @param options.includeSellerInfo - 판매자 정보 칸(sellerInfo)을 넣을지. 손님 가게 상세만 true. 목록에는 넣지 않는다.
+   *   전자상거래법 제20조 제2항(판매자 정보 제공)이라 전화는 "손님에게 보이기"를 꺼도 보낸다(hq 법무 LG-01, store-seller-info.util)
    * @returns StoreResponseDto 또는 배열
    */
   static async mapToStoreResponse(
     stores: Store | Store[],
     prisma: PrismaService,
-    options: { includeSettlementAccount?: boolean; sellerView?: boolean } = {},
+    options: {
+      includeSettlementAccount?: boolean;
+      sellerView?: boolean;
+      includeSellerInfo?: boolean;
+    } = {},
   ): Promise<StoreResponseDto | StoreResponseDto[]> {
     const storesArray = Array.isArray(stores) ? stores : [stores];
     const isSingle = !Array.isArray(stores);
@@ -208,6 +215,8 @@ export class StoreMapperUtil {
         kakaoChannelVisible: store.kakaoChannelVisible,
         instagramVisible: store.instagramVisible,
         phoneVisible: store.phoneVisible,
+        // 판매자 정보 칸(손님 가게 상세만): 전화는 문의 창 스위치와 관계없이, 예시 가게는 null
+        ...(options.includeSellerInfo ? { sellerInfo: toStoreSellerInfo(store) } : {}),
         // 기타
         likeCount: store.likeCount,
         averageRating,

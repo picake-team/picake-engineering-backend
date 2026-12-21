@@ -134,6 +134,9 @@ describe("가게 연락처 손님에게 보이기 (integration)", () => {
     for (const key of BUSINESS_RAW_KEYS) {
       expect(forCustomer).not.toHaveProperty(key);
     }
+    // 판매자 정보 칸(전자상거래법 제20조 제2항)에는 스위치와 관계없이 전화가 간다(hq 법무 LG-01)
+    expect(forCustomer.sellerInfo?.phoneNumber).toBe("02-123-4567");
+    expect(forCustomer.sellerInfo?.representativeName).toBe(store.representativeName);
     expect(forCustomer.instagramId).toBeUndefined();
     expect(forCustomer.kakaoChannelId).toBe("_abcd");
     expect(forCustomer).toMatchObject({
@@ -156,8 +159,9 @@ describe("가게 연락처 손님에게 보이기 (integration)", () => {
       representativeName: store.representativeName,
       openingDate: store.openingDate,
     });
+    expect(forSeller).not.toHaveProperty("sellerInfo");
 
-    // 손님 목록에도 사업자 정보 원본은 없다
+    // 손님 목록에는 사업자 정보 원본도 판매자 정보도 없다(판매자 정보는 상세에서만)
     const list = await service.getStoresForUser(
       plainToInstance(GetStoresRequestDto, { page: 1, limit: 50 }),
     );
@@ -166,5 +170,7 @@ describe("가게 연락처 손님에게 보이기 (integration)", () => {
     for (const key of BUSINESS_RAW_KEYS) {
       expect(inList).not.toHaveProperty(key);
     }
+    expect(inList?.phoneNumber).toBeUndefined();
+    expect(inList).not.toHaveProperty("sellerInfo");
   });
 });

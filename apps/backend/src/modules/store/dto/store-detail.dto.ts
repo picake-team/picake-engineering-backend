@@ -12,6 +12,34 @@ import { RefundCancellationPolicyDto } from "@apps/backend/modules/store/dto/sto
 import { SWAGGER_EXAMPLES as PRODUCT_SWAGGER_EXAMPLES } from "@apps/backend/modules/product/constants/product.constants";
 
 /**
+ * 손님 가게 상세의 판매자 정보 칸(전자상거래법 제20조 제2항, hq 법무 LG-01). `toStoreSellerInfo`가 만든다
+ */
+export class StoreSellerInfoDto {
+  @ApiProperty({ description: "상호(국세청 확인한 사업자 상호)", example: "달빛케이크" })
+  businessName: string;
+
+  @ApiProperty({ description: "대표자", example: "홍길동" })
+  representativeName: string;
+
+  @ApiProperty({
+    description: "주소(스토어에 적은 주소 — 도로명, 없으면 지번 + 상세)",
+    example: "서울특별시 마포구 월드컵로 1 1층",
+  })
+  address: string;
+
+  @ApiProperty({
+    description: "전화(손님에게 보이기와 관계없이 스토어 연락처). 없으면 null",
+    example: SWAGGER_EXAMPLES.PHONE_NUMBER,
+    nullable: true,
+    type: String,
+  })
+  phoneNumber: string | null;
+
+  @ApiProperty({ description: "사업자등록번호(숫자 10자리)", example: "1234567890" })
+  businessNo: string;
+}
+
+/**
  * 스토어에 연결한 네이버 플레이스 (판매자 상세 조회에서만 제공)
  */
 export class StoreNaverPlaceDto {
@@ -119,6 +147,15 @@ export class StoreResponseDto extends StoreAddressDto {
 
   @ApiProperty({ description: "손님에게 보이기: 전화(사장님 화면에서 스위치 값)", example: true })
   phoneVisible: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "판매자 정보 칸(손님 가게 상세에만, 전자상거래법 제20조 제2항). 심사용 가게·예시 스토어는 null. " +
+      "전화는 문의 창의 phoneNumber와 달리 '손님에게 보이기'(phoneVisible)와 관계없이 스토어 연락처를 보낸다",
+    type: () => StoreSellerInfoDto,
+    nullable: true,
+  })
+  sellerInfo?: StoreSellerInfoDto | null;
 
   @ApiProperty({
     description:
