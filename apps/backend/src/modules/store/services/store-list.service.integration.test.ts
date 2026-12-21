@@ -102,6 +102,16 @@ describe("스토어 목록 카테고리 거르기 (integration)", () => {
   });
 });
 
+const BUSINESS_RAW_KEYS = [
+  "businessNo",
+  "representativeName",
+  "openingDate",
+  "businessName",
+  "businessSector",
+  "businessType",
+  "permissionManagementNumber",
+] as const;
+
 /** 손님 문의 "손님에게 보이기"(기획 I-01 2026-11-19): 끈 연락처는 손님 응답에서 빠지고 사장님 화면에는 남는다 */
 describe("가게 연락처 손님에게 보이기 (integration)", () => {
   it("끈 전화·카톡·인스타는 손님 상세에서 빠지고, 사장님 상세에는 값과 스위치가 그대로", async () => {
@@ -120,6 +130,10 @@ describe("가게 연락처 손님에게 보이기 (integration)", () => {
 
     const forCustomer = await service.getStoreByIdForUser(store.id);
     expect(forCustomer.phoneNumber).toBeUndefined();
+    // 사업자 정보 원본은 손님 응답에 싣지 않는다(개인정보 최소 제공, hq 법무 LG-01)
+    for (const key of BUSINESS_RAW_KEYS) {
+      expect(forCustomer).not.toHaveProperty(key);
+    }
     expect(forCustomer.instagramId).toBeUndefined();
     expect(forCustomer.kakaoChannelId).toBe("_abcd");
     expect(forCustomer).toMatchObject({
@@ -138,6 +152,19 @@ describe("가게 연락처 손님에게 보이기 (integration)", () => {
       instagramId: "moon_cake",
       phoneVisible: false,
       instagramVisible: false,
+      businessNo: store.businessNo,
+      representativeName: store.representativeName,
+      openingDate: store.openingDate,
     });
+
+    // 손님 목록에도 사업자 정보 원본은 없다
+    const list = await service.getStoresForUser(
+      plainToInstance(GetStoresRequestDto, { page: 1, limit: 50 }),
+    );
+    const inList = list.data.find((s) => s.id === store.id);
+    expect(inList).toBeDefined();
+    for (const key of BUSINESS_RAW_KEYS) {
+      expect(inList).not.toHaveProperty(key);
+    }
   });
 });

@@ -121,54 +121,56 @@ export class StoreResponseDto extends StoreAddressDto {
   phoneVisible: boolean;
 
   @ApiProperty({
-    description: "사업자등록번호",
-    example: BUSINESS_SWAGGER_EXAMPLES.B_NO,
-  })
-  businessNo: string;
-
-  @ApiProperty({
     description:
       "예시 스토어인지(가입한 사장님이 스토어를 만들기 전에 먼저 둘러보는 가게, 2026-12-17). 손님 목록·예약에서 빠진다",
     example: false,
   })
   isDemo: boolean;
 
-  @ApiProperty({
-    description: "대표자명",
+  // 사업자 정보 원본은 사장님 본인 가게 조회에만 보낸다. 손님 화면은 쓰지 않고, 판매자 개인정보 처리방침
+  // 제4조(구매자에게 제공하는 항목)에도 없다(개인정보 최소 제공, hq 법무 LG-01 2026-12-21)
+  @ApiPropertyOptional({
+    description: "사업자등록번호(사장님 본인 가게 조회에만)",
+    example: BUSINESS_SWAGGER_EXAMPLES.B_NO,
+  })
+  businessNo?: string;
+
+  @ApiPropertyOptional({
+    description: "대표자명(사장님 본인 가게 조회에만)",
     example: BUSINESS_SWAGGER_EXAMPLES.P_NM,
   })
-  representativeName: string;
+  representativeName?: string;
 
-  @ApiProperty({
-    description: "개업일자",
+  @ApiPropertyOptional({
+    description: "개업일자(사장님 본인 가게 조회에만)",
     example: BUSINESS_SWAGGER_EXAMPLES.START_DT,
   })
-  openingDate: string;
+  openingDate?: string;
 
-  @ApiProperty({
-    description: "사업자명",
+  @ApiPropertyOptional({
+    description: "사업자명(사장님 본인 가게 조회에만)",
     example: BUSINESS_SWAGGER_EXAMPLES.B_NM,
   })
-  businessName: string;
+  businessName?: string;
 
-  @ApiProperty({
-    description: "업종",
+  @ApiPropertyOptional({
+    description: "업종(사장님 본인 가게 조회에만)",
     example: BUSINESS_SWAGGER_EXAMPLES.B_SECTOR,
   })
-  businessSector: string;
+  businessSector?: string;
 
-  @ApiProperty({
-    description: "업태",
+  @ApiPropertyOptional({
+    description: "업태(사장님 본인 가게 조회에만)",
     example: BUSINESS_SWAGGER_EXAMPLES.B_TYPE,
   })
-  businessType: string;
+  businessType?: string;
 
-  @ApiProperty({
-    description: "통신판매사업자 인허가관리번호 (선택, 받지 않았으면 null)",
+  @ApiPropertyOptional({
+    description: "통신판매사업자 인허가관리번호(사장님 본인 가게 조회에만, 받지 않았으면 null)",
     example: BUSINESS_SWAGGER_EXAMPLES.PRMMI_MNNO,
     nullable: true,
   })
-  permissionManagementNumber: string | null;
+  permissionManagementNumber?: string | null;
 
   @ApiPropertyOptional({
     description: "정산 계좌번호(사장님 본인 가게 조회에만, 손님용 가게 정보에는 없음)",
