@@ -164,14 +164,20 @@ export class StoreMapperUtil {
       return {
         id: store.id,
         userId: store.sellerId,
-        businessNo: store.businessNo,
         isDemo: isDemoStoreBusinessNo(store.businessNo),
-        representativeName: store.representativeName,
-        openingDate: store.openingDate,
-        businessName: store.businessName,
-        businessSector: store.businessSector,
-        businessType: store.businessType,
-        permissionManagementNumber: store.permissionManagementNumber,
+        // 사업자 정보 원본(사업자등록번호·대표자·개업일·업태·종목 등)은 사장님 본인 화면만. 손님 화면은 쓰지 않고
+        // 판매자 개인정보 처리방침 제4조(구매자에게 제공하는 항목)에도 없다(개인정보 최소 제공, hq 법무 LG-01 2026-12-21)
+        ...(options.sellerView
+          ? {
+              businessNo: store.businessNo,
+              representativeName: store.representativeName,
+              openingDate: store.openingDate,
+              businessName: store.businessName,
+              businessSector: store.businessSector,
+              businessType: store.businessType,
+              permissionManagementNumber: store.permissionManagementNumber,
+            }
+          : {}),
         // 기본 정보
         logoImageUrl: store.logoImageUrl ?? undefined,
         name: store.name,
