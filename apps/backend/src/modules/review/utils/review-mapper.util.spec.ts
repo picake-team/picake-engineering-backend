@@ -72,7 +72,7 @@ describe("후기 응답 — 공개 후기에는 주문(예약자 개인정보)�
   it("공개 후기 목록 쿼리는 주문을 읽어 오지 않는다", async () => {
     const prisma = mockDeep<PrismaService>();
     prisma.product.findUnique.mockResolvedValue({ id: "product-1" } as never);
-    prisma.store.findUnique.mockResolvedValue({ id: "store-1" } as never);
+    prisma.store.findFirst.mockResolvedValue({ id: "store-1" } as never);
     prisma.productReview.count.mockResolvedValue(0);
     prisma.productReview.findMany.mockResolvedValue([]);
     const service = new ReviewListService(prisma);

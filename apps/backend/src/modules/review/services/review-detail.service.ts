@@ -1,7 +1,10 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { REVIEW_ERROR_MESSAGES } from "@apps/backend/modules/review/constants/review.constants";
-import { STORE_ERROR_MESSAGES } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  CUSTOMER_VIEWABLE_STORE_WHERE,
+  STORE_ERROR_MESSAGES,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
 import { ReviewMapperUtil } from "@apps/backend/modules/review/utils/review-mapper.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
@@ -85,8 +88,9 @@ export class ReviewDetailService {
    * 해당 스토어의 상품 중 하나에 대한 후기를 조회합니다.
    */
   async getStoreReviewForUser(storeId: string, reviewId: string) {
-    const store = await this.prisma.store.findUnique({
-      where: { id: storeId },
+    // 탈퇴한 사장님 가게·예시 스토어는 없는 가게(가게 화면과 같게)
+    const store = await this.prisma.store.findFirst({
+      where: { id: storeId, ...CUSTOMER_VIEWABLE_STORE_WHERE },
       select: { id: true },
     });
 

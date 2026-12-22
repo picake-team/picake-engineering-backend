@@ -31,7 +31,6 @@ export class AuthAccountFindService {
     audience: typeof AUDIENCE.CONSUMER | typeof AUDIENCE.SELLER,
   ): Promise<{
     loginType: "google" | "kakao" | "apple" | "naver";
-    loginId: string;
     loginEmail: string | null;
   }> {
     const normalizedPhone = PhoneUtil.normalizePhone(dto.phone);
@@ -67,27 +66,24 @@ export class AuthAccountFindService {
       if (row.kakaoId) {
         return {
           loginType: "kakao",
-          loginId: row.kakaoId,
           loginEmail: row.kakaoEmail ?? null,
         };
       }
       if (row.googleId) {
         return {
           loginType: "google",
-          loginId: row.googleId,
           loginEmail: row.googleEmail ?? null,
         };
       }
       if (row.appleId) {
         return {
           loginType: "apple",
-          loginId: row.appleId,
           loginEmail: row.appleEmail ?? null,
         };
       }
       if (row.naverId) {
         // 네이버는 이메일을 받지 않는다
-        return { loginType: "naver", loginId: row.naverId, loginEmail: null };
+        return { loginType: "naver", loginEmail: null };
       }
       throw new NotFoundException(AUTH_ERROR_MESSAGES.ACCOUNT_NOT_FOUND_BY_PHONE);
     }
@@ -114,26 +110,23 @@ export class AuthAccountFindService {
     if (row.kakaoId) {
       return {
         loginType: "kakao",
-        loginId: row.kakaoId,
         loginEmail: row.kakaoEmail ?? null,
       };
     }
     if (row.googleId) {
       return {
         loginType: "google",
-        loginId: row.googleId,
         loginEmail: row.googleEmail ?? null,
       };
     }
     if (row.appleId) {
       return {
         loginType: "apple",
-        loginId: row.appleId,
         loginEmail: row.appleEmail ?? null,
       };
     }
     if (row.naverId) {
-      return { loginType: "naver", loginId: row.naverId, loginEmail: null };
+      return { loginType: "naver", loginEmail: null };
     }
     throw new NotFoundException(AUTH_ERROR_MESSAGES.ACCOUNT_NOT_FOUND_BY_PHONE);
   }

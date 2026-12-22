@@ -279,7 +279,6 @@ export class SellerAuthController {
   @SwaggerResponse(200, {
     dataExample: {
       loginType: "google",
-      loginId: SWAGGER_EXAMPLES.SELLER_DATA.googleId,
       loginEmail: SWAGGER_EXAMPLES.SELLER_DATA.googleEmail,
     },
   })

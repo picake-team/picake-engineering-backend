@@ -5,6 +5,7 @@ import { FEED_ERROR_MESSAGES } from "@apps/backend/modules/feed/constants/feed.c
 import { FeedMapperUtil } from "@apps/backend/modules/feed/utils/feed-mapper.util";
 import { FeedOwnershipUtil } from "@apps/backend/modules/feed/utils/feed-ownership.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import { CUSTOMER_VIEWABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 피드 상세 조회 서비스
@@ -18,9 +19,11 @@ export class FeedDetailService {
    * 피드 상세 조회 (사용자용)
    */
   async getFeedByIdForUser(feedId: string, storeId?: string) {
-    const feed = await this.prisma.storeFeed.findUnique({
+    // 탈퇴한 사장님 가게·예시 스토어의 피드는 없는 피드(가게 화면과 같게)
+    const feed = await this.prisma.storeFeed.findFirst({
       where: {
         id: feedId,
+        store: CUSTOMER_VIEWABLE_STORE_WHERE,
       },
       include: {
         store: {
