@@ -186,6 +186,38 @@ describe("SearchTrendService — 요즘 뜨는 검색어", () => {
     expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(1 + REQUESTS_PER_REFRESH);
   });
 
+  it("답은 왔는데 순위가 비면 지난 목록을 두고 30분 뒤 다시 받는다", async () => {
+    const service = withKeys();
+    await Promise.all([service.refresh(NOW), settle()]);
+    const good = service.getTrends(NOW);
+    expect(good.items).toHaveLength(10);
+
+    // 기준 "케이크" 값이 빈 날(데이터랩 지연) — 쓸 수 있는 날이 없어 빈 결과
+    vi.mocked(fetchNaverSearchTrend).mockClear();
+    vi.mocked(fetchNaverSearchTrend).mockImplementation(async (body) => ({
+      ...fakeResponse(body),
+      results: body.keywordGroups.map((g) => ({
+        title: g.groupName,
+        keywords: g.keywords,
+        data: [],
+      })),
+    }));
+    const later = new Date(NOW.getTime() + 7 * HOUR);
+    service.getTrends(later);
+    await settle();
+    expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(REQUESTS_PER_REFRESH);
+    expect(service.getTrends(later)).toEqual(good);
+
+    service.getTrends(new Date(later.getTime() + 10 * 60 * 1000));
+    await settle();
+    expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(REQUESTS_PER_REFRESH);
+
+    vi.mocked(fetchNaverSearchTrend).mockImplementation(async (body) => fakeResponse(body));
+    service.getTrends(new Date(later.getTime() + 31 * 60 * 1000));
+    await settle();
+    expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(REQUESTS_PER_REFRESH * 2);
+  });
+
   it("처음 받기가 실패해도 예외 없이 빈 목록", async () => {
     vi.mocked(fetchNaverSearchTrend).mockRejectedValue(new Error("fetch failed"));
     const service = withKeys();

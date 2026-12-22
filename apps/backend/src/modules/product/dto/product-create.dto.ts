@@ -159,7 +159,10 @@ export class CustomOptionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_CHOICES)
+  // 네이버 가져오기·AI 초안처럼 화면 버튼을 거치지 않은 것도 사장님이 읽을 수 있게(영어면 "일시적인 오류"로만 보였다, 12-23)
+  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_CHOICES, {
+    message: `옵션값은 ${CUSTOM_OPTION_LIMITS.MAX_CHOICES}개까지 넣을 수 있어요.`,
+  })
   @ValidateNested({ each: true })
   @Type(() => CustomOptionChoiceDto)
   choices?: CustomOptionChoiceDto[];
@@ -301,7 +304,9 @@ export class CreateProductRequestDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_OPTIONS)
+  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_OPTIONS, {
+    message: `추가 옵션은 최대 ${CUSTOM_OPTION_LIMITS.MAX_OPTIONS}개까지 등록할 수 있어요.`,
+  })
   @ValidateNested({ each: true })
   @Type(() => CustomOptionDto)
   customOptions?: CustomOptionDto[];
