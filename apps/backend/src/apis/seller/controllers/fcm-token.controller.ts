@@ -14,9 +14,9 @@ import { SellerFcmTokenService } from "@apps/backend/modules/fcm/services/seller
 import { SellerFcmPushService } from "@apps/backend/modules/fcm/services/seller-fcm-push.service";
 
 /**
- * 판매자 앱(Flutter, 기획 I-48) 푸시 토큰.
- * 앱 ↔ 웹 브릿지는 손님 앱과 같습니다: 웹이 `requestFcmTokenUpsert`를 보내면 앱이 `window.FcmToken.upsert`로
- * 토큰을 넘기고, 웹이 이 API를 부릅니다.
+ * 판매자 앱(기획 I-48, picake-engineering-app) 푸시 토큰.
+ * 웹–앱 약속은 손님 앱과 같습니다: 웹이 `window.PicakeApp.getPushToken()`·`on("pushToken")`으로
+ * `{ token, deviceId }`를 받아 이 API를 부릅니다(앱 레포 `docs/bridge-contract.md`).
  */
 @ApiTags("판매자 FCM 토큰")
 @ApiExtraModels(SellerTestPushResponseDto)
