@@ -79,6 +79,16 @@ describe("새 견적 요청 디스코드 알림", () => {
     expect(JSON.stringify(msg)).not.toContain("견과류");
   });
 
+  it("손님이 쓴 맛 메모는 '케이크' 칸에 넣지 않는다(설명·요청 사항과 같게, 12-22 검토)", () => {
+    const msg = buildNewQuoteRequestDiscordMessage(
+      { ...row, flavorNote: "엄마 김영희 님 칠순 — 녹차 맛" },
+      { adminDomain: null, environmentLabel: null },
+    );
+    const fields = Object.fromEntries(msg.embeds[0].fields.map((f) => [f.name, f.value]));
+    expect(fields["케이크"]).toBe("1호 케이크 · 생크림");
+    expect(JSON.stringify(msg)).not.toContain("김영희");
+  });
+
   it("디자인 모음에서 고른 사진은 장수만 덧붙이고, 디자인 ID·사진 주소는 보내지 않는다(I-112)", () => {
     const msg = buildNewQuoteRequestDiscordMessage(
       {
