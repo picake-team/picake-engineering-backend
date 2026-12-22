@@ -15,6 +15,7 @@ import { FeedDetailService } from "@apps/backend/modules/feed/services/feed-deta
 import { FeedListService } from "@apps/backend/modules/feed/services/feed-list.service";
 import { LikeUserListService } from "@apps/backend/modules/like/services/like-user-list.service";
 import { ReviewListService } from "@apps/backend/modules/review/services/review-list.service";
+import { RecentViewService } from "@apps/backend/modules/recent-view/recent-view.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
   createTestConsumer,
@@ -25,7 +26,8 @@ import {
 
 /**
  * 정지·탈퇴한 사장님(`isActive: false`) 가게는 손님 목록·검색·지도·지역별 수에서 빠지고,
- * 링크로 연 상품 상세는 판매중지로 보인다(11-15 운영자: 정지한 사장님 가게에 예약이 들어오던 것).
+ * 링크로 연 상품 상세는 판매중지로 보인다(11-15 운영자: 정지한 사장님 가게에 예약이 들어오던 것). 저장한 상품·최근 본 상품·
+ * 가게를 정해 연 상품 칸·채팅 상품 카드도 같다(12-23).
  * 예약 만들기가 막히는 것은 order-create.service.integration.test.ts.
  */
 describe("정지·탈퇴한 사장님 가게 (integration)", () => {
@@ -88,6 +90,61 @@ describe("정지·탈퇴한 사장님 가게 (integration)", () => {
     expect(suspended.salesStatus).toBe(EnableStatus.DISABLE);
     const active = await detail.getProductDetailForUser(activeProduct.id);
     expect(active.salesStatus).toBe(EnableStatus.ENABLE);
+  });
+
+  it("저장한 상품·최근 본 상품·가게를 정해 연 상품 칸도 상세처럼 판매중지로 보인다(12-23 — 전에는 판매 중으로 보이다 상세에서야 판매중지)", async () => {
+    const { prisma, activeStore, activeProduct, suspendedStore, suspendedProduct } = await setup();
+    const withdrawnSeller = await createTestSeller(prisma, {
+      isActive: false,
+      withdrawnAt: new Date(),
+    });
+    const withdrawnStore = await createTestStore(prisma, withdrawnSeller.id, { name: "탈퇴 가게" });
+    const withdrawnProduct = await createTestProduct(prisma, withdrawnStore.id, {
+      name: "초코 케이크",
+    });
+    const consumer = await createTestConsumer(prisma);
+    const viewedAt = new Date("2026-12-23T03:00:00.000Z");
+    for (const product of [activeProduct, suspendedProduct, withdrawnProduct]) {
+      await prisma.productLike.create({ data: { consumerId: consumer.id, productId: product.id } });
+      await prisma.productRecentView.create({
+        data: { consumerId: consumer.id, productId: product.id, viewedAt },
+      });
+    }
+    const statusById = (items: { id: string; salesStatus: EnableStatus }[]) =>
+      Object.fromEntries(items.map((item) => [item.id, item.salesStatus]));
+    const expected = {
+      [activeProduct.id]: EnableStatus.ENABLE,
+      [suspendedProduct.id]: EnableStatus.DISABLE,
+      [withdrawnProduct.id]: EnableStatus.DISABLE,
+    };
+
+    const liked = await new LikeUserListService(prisma).getMyProductLikesForUser(consumer.id, {
+      page: 1,
+      limit: 20,
+    } as GetProductsRequestDto);
+    expect(statusById(liked.data)).toEqual(expected);
+
+    const recent = await new RecentViewService(prisma).getRecentViewedProductsForUser(consumer.id, {
+      page: 1,
+      limit: 20,
+    } as any);
+    expect(statusById(recent.data)).toEqual(expected);
+    // 화면이 본 날로 묶도록 본 시각을 같이 준다(전에는 상품을 고친 날로 묶였다)
+    expect(recent.data.map((item) => item.viewedAt.toISOString())).toEqual([
+      viewedAt.toISOString(),
+      viewedAt.toISOString(),
+      viewedAt.toISOString(),
+    ]);
+
+    const productList = new ProductListService(prisma);
+    const ofStore = (storeId: string) =>
+      productList.getProductsForUser({ page: 1, limit: 20, storeId } as GetProductsRequestDto);
+    expect((await ofStore(suspendedStore.id)).data.map((p) => p.salesStatus)).toEqual([
+      EnableStatus.DISABLE,
+    ]);
+    expect((await ofStore(activeStore.id)).data.map((p) => p.salesStatus)).toEqual([
+      EnableStatus.ENABLE,
+    ]);
   });
 });
 
