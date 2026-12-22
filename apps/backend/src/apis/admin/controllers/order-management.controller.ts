@@ -70,7 +70,7 @@ export class AdminOrderManagementController {
   @ApiOperation({
     summary: "(로그인 필요) 취소완료 주문을 취소환불대기로 되돌리기",
     description:
-      "취소완료(CANCEL_COMPLETED) 주문만 취소환불대기(CANCEL_REFUND_PENDING)로 되돌릴 수 있습니다. 환불 계좌는 비운 채 전환되며, 이후 구매자가 직접 입력합니다. 실제 환불 송금은 기존 취소환불대기 플로우에서 판매자가 진행합니다. 전환 시 구매자·판매자 모두에게 알림이 발송됩니다.",
+      "취소완료(CANCEL_COMPLETED) 주문만 취소환불대기(CANCEL_REFUND_PENDING)로 되돌릴 수 있습니다. 입금 안내가 나간 적 없는 자동 취소(가게 미확인)와 심사용·예시 가게 주문은 되돌릴 수 없습니다. 환불 계좌는 건드리지 않습니다 — 구매자가 남긴 계좌가 있으면 그대로 쓰고, 없으면 구매자가 직접 입력합니다. 실제 환불 송금은 기존 취소환불대기 플로우에서 판매자가 진행합니다. 전환 시 구매자·판매자 모두에게 알림이 발송됩니다.",
   })
   @SwaggerResponse(200, { dataDto: UpdateOrderStatusResponseDto })
   @SwaggerAuthResponses()
