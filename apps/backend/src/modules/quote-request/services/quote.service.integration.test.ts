@@ -250,6 +250,47 @@ describe("견적 ② (integration)", () => {
     expect(t.notify.ops).toHaveBeenLastCalledWith("CHOSEN_NO_REPLY", requestId, "구름베이커리");
   });
 
+  it("운영 알림이 계속 실패하면 알릴 때부터 6시간까지만 다시 보낸다(웹후크가 지워지면 5분마다 끝없이 되풀이하던 것, 12-23 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(58000));
+    const quoteId = (await t.quotes.consumerSection(t.consumer.id, requestId)).quotes[0].id;
+    await t.quotes.choose(t.consumer.id, requestId, quoteId);
+    // 24시간 무응답이 된 지 7시간
+    const longAgo = new Date(Date.now() - 31 * H);
+    await t.prisma.quoteRequest.update({ where: { id: requestId }, data: { chosenAt: longAgo } });
+    await t.prisma.chatThread.updateMany({
+      where: { consumerId: t.consumer.id },
+      data: { lastMessageSender: "CONSUMER", lastConsumerMessageAt: longAgo },
+    });
+    // 견적이 온 것을 알린 호출은 빼고 센다
+    t.notify.ops.mockReset().mockResolvedValue(false);
+    expect(await t.jobs.chosenNoReply(new Date())).toBe(0);
+    expect(await t.jobs.chosenNoReply(new Date())).toBe(0);
+    expect(t.notify.ops).toHaveBeenCalledTimes(1);
+  });
+
+  it("고르기: 화면을 띄워 둔 사이 가게가 금액을 고쳤으면 옛 금액으로는 골라지지 않는다(12-23 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(50000));
+    const before = (await t.quotes.consumerSection(t.consumer.id, requestId)).quotes[0];
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(70000));
+
+    await expect(
+      t.quotes.choose(t.consumer.id, requestId, before.id, before.total),
+    ).rejects.toThrow("가게가 견적을 고쳤어요. 바뀐 금액을 확인하고 다시 골라 주세요.");
+    const row = await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: requestId } });
+    expect(row.chosenTargetId).toBeNull();
+
+    const after = (await t.quotes.consumerSection(t.consumer.id, requestId)).quotes[0];
+    expect(after.total).toBe(70000);
+    await t.quotes.choose(t.consumer.id, requestId, after.id, after.total);
+    expect(
+      (await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: requestId } })).chosenTargetId,
+    ).not.toBeNull();
+  });
+
   it("손님 이름·휴대폰: 보낼 때 안내를 본 요청만 가게 쪽에 보이고, 다른 가게를 고르면 사라진다(11-13)", async () => {
     const t = await build();
     const old = await t.createRequest();
@@ -574,6 +615,25 @@ describe("견적 ② (integration)", () => {
     });
   });
 
+  it("홈 '견적 요청' 숫자: 차단한 동안 온 요청은 차단을 풀어도 세지 않고(열 카드가 없음), 손님이 차단한 요청도 뺀다(12-23 검토)", async () => {
+    const t = await build();
+    const count = async () =>
+      (await t.chat.unreadForStore(t.seller.id, t.store.id)).quoteRequests as number;
+    const first = await t.createRequest();
+    await t.quotes.sendNewRequestToApps(first);
+    const [thread] = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads;
+    await t.chat.setStoreFlag(t.seller.id, t.store.id, thread.id, "block", true);
+    await t.quotes.sendNewRequestToApps(await t.createRequest());
+    await t.chat.setStoreFlag(t.seller.id, t.store.id, thread.id, "block", false);
+    expect(await count()).toBe(1); // 카드가 있는 첫 요청만
+
+    await t.prisma.chatThread.update({
+      where: { id: thread.id },
+      data: { blockedByConsumerAt: new Date() },
+    });
+    expect(await count()).toBe(0);
+  });
+
   it("손님이 가게를 차단하면 가게는 견적을 보낼 수 없다(채팅처럼 '지금은 메시지를 보낼 수 없어요.', 12-22 검토)", async () => {
     const t = await build();
     const requestId = await t.createRequest();
@@ -609,6 +669,29 @@ describe("견적 ② (integration)", () => {
     const other = await t.createRequest();
     await t.prisma.quoteRequestStore.deleteMany({ where: { quoteRequestId: other } });
     await expect(t.quotes.adminAddTarget(other, { storeId: t.store.id })).rejects.toThrow(
+      "손님이 이 가게를 차단해서 넣을 수 없어요.",
+    );
+  });
+
+  it("손님이 차단한 입점 전 가게(같은 카카오 장소)는 운영자가 더하거나 새 견적 링크를 만들 수 없다(12-23 검토)", async () => {
+    const t = await build();
+    const place = { kakaoPlaceId: "8115619", name: "동네 케이크" };
+    const first = await t.createRequest();
+    await t.quotes.adminAddTarget(first, place);
+    const target = await t.prisma.quoteRequestStore.findFirstOrThrow({
+      where: { quoteRequestId: first, kakaoPlaceId: place.kakaoPlaceId },
+    });
+    const shop = await t.prisma.shop.create({
+      data: { kakaoPlaceId: place.kakaoPlaceId, name: place.name, unentered: true },
+    });
+    await t.prisma.chatThread.create({
+      data: { consumerId: t.consumer.id, shopId: shop.id, blockedByConsumerAt: new Date() },
+    });
+
+    await expect(t.quotes.adminCreateLink(first, target.id)).rejects.toThrow(
+      "손님이 이 가게를 차단해서 넣을 수 없어요.",
+    );
+    await expect(t.quotes.adminAddTarget(await t.createRequest(), place)).rejects.toThrow(
       "손님이 이 가게를 차단해서 넣을 수 없어요.",
     );
   });

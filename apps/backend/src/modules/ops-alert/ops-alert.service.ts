@@ -267,7 +267,14 @@ export class OpsAlertService implements OnModuleDestroy {
     LoggerUtil.log(
       `[OpsAlert] ${kind} 알림 실패: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
     );
-    SentryUtil.captureException(lastError, "warning", { module: "ops-alert", operation: kind });
+    // 웹후크가 지워지면 5분 작업이 같은 실패를 되풀이하므로 종류마다 한 시간에 한 번만 남긴다
+    SentryUtil.captureExceptionThrottled(
+      `ops-alert:${kind}`,
+      60 * 60 * 1000,
+      lastError,
+      "warning",
+      { module: "ops-alert", operation: kind },
+    );
     return false;
   }
 }
