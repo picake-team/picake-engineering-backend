@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConfigService } from "@nestjs/config";
 import type { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
-import { SolapiService } from "@apps/backend/modules/solapi/solapi.service";
+import { SOLAPI_SEND_TIMEOUT_MS, SolapiService } from "@apps/backend/modules/solapi/solapi.service";
 
 /** SDK 클라이언트 대신 send만 흉내 낸다(실제 솔라피로 보내지 않음) */
 function setup(send: ReturnType<typeof vi.fn>, configured = true) {
@@ -50,6 +50,20 @@ describe("SolapiService.sendAlimtalk — 보내기 실패를 운영자에게 알
     expect(send.mock.calls[0][0]).toMatchObject({ to: "01012345678" });
     expect(send.mock.calls[0][0]).not.toHaveProperty("purpose");
     expect(ops.notifyAlimtalkFailure).not.toHaveBeenCalled();
+  });
+
+  it("솔라피가 답하지 않으면 15초에 끊고 실패로 알린다(SDK에는 시간 제한이 없어 몇 분씩 붙잡혔다, 12-23)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, ops } = setup(vi.fn().mockReturnValue(new Promise(() => undefined)));
+      const sending = service.sendAlimtalk(params);
+      const assertion = expect(sending).rejects.toThrow(/15초 안에 답하지 않았습니다/);
+      await vi.advanceTimersByTimeAsync(SOLAPI_SEND_TIMEOUT_MS);
+      await assertion;
+      expect(ops.notifyAlimtalkFailure).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("설정이 없어 보내지 못하는 것(로컬·테스트)은 알리지 않는다", async () => {

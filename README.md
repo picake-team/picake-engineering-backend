@@ -6,12 +6,12 @@ Picake(디저트 주문 플랫폼)의 백엔드 API 서버입니다. NestJS + Pr
 
 Picake 개발 코드는 아래 레포들로 나뉘어 있습니다.
 
-| 레포                                                                                               | 내용                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[picake-engineering-backend](https://github.com/picake-team/picake-engineering-backend)** (현재) | 백엔드 API 서버                                                                                                                                                  |
-| [picake-engineering-web](https://github.com/picake-team/picake-engineering-web)                    | 웹 프론트엔드 (`web-user`, `web-seller`, `web-admin`)                                                                                                            |
-| [picake-engineering-app](https://github.com/picake-team/picake-engineering-app)                    | 손님·사장님 앱 (웹을 담는 앱 껍데기, 2026-11-13 Flutter → Capacitor로 옮기는 중). 알림 내용(data.path)·앱 링크 경로는 그 레포 `docs/bridge-contract.md`와 맞춘다 |
-| picake-hq (비공개)                                                                                 | 회사 운영·운영 자동화 (브리핑, 주간 회의, 데이터·인프라 점검)                                                                                                    |
+| 레포                                                                                               | 내용                                                                                                                           |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **[picake-engineering-backend](https://github.com/picake-team/picake-engineering-backend)** (현재) | 백엔드 API 서버                                                                                                                |
+| [picake-engineering-web](https://github.com/picake-team/picake-engineering-web)                    | 웹 프론트엔드 (`web-user`, `web-seller`, `web-admin`, `web-info`)                                                              |
+| [picake-engineering-app](https://github.com/picake-team/picake-engineering-app)                    | 손님·사장님 앱 (웹을 담는 Capacitor 앱 껍데기). 알림 내용(data.path)·앱 링크 경로는 그 레포 `docs/bridge-contract.md`와 맞춘다 |
+| picake-hq (비공개)                                                                                 | 회사 운영·운영 자동화 (브리핑, 주간 회의, 데이터·인프라 점검)                                                                  |
 
 > 이 레포도 `apps/backend` 구조를 유지합니다. EC2 배포 스크립트가 이 경로와 루트의 `package.json`/`yarn.lock`을 전제로 하기 때문입니다.
 
@@ -85,7 +85,7 @@ GitHub Actions를 통한 태그 기반 자동 배포 시스템을 사용합니�
 
 1. 태그 생성 및 푸시
 2. GitHub Actions 워크플로우 자동 실행 (`deploy-staging-backend-ec2.yml` / `deploy-production-backend-ec2.yml`)
-3. 소스를 EC2에 업로드한 뒤 서버에서 마이그레이션, 빌드, PM2 재시작
+3. Actions가 서버와 같은 Amazon Linux 2023에서 빌드해 묶음을 올리고, 서버는 DB 백업 → 마이그레이션 → 새 폴더로 바꿔 PM2 시작·health 확인(실패하면 이전 버전으로 되돌림) → 【PICAKE】개발 알림
 
 웹 프론트엔드(Vercel) 배포는 [picake-engineering-web](https://github.com/picake-team/picake-engineering-web)에서 합니다.
 

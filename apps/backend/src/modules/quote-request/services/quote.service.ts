@@ -72,6 +72,7 @@ import {
 import { readPhotoDetails } from "@apps/backend/modules/quote-request/utils/quote-photo-detail.util";
 import { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
 import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
+import { findCustomerOrderableStoreIds } from "@apps/backend/modules/product/utils/customer-sales-status.util";
 
 const QUOTE_SELECT = {
   id: true,
@@ -721,12 +722,20 @@ export class QuoteService {
       consumerId,
       withQuote.map((t) => t.shopId).filter((v): v is string => !!v),
     );
+    // 정지·탈퇴한 사장님 가게는 예약을 받지 않으니(P-91) 그 견적은 고를 수도 예약할 수도 없게 먼저 보인다.
+    // 전에는 고르고 예약 창을 다 채운 뒤에야 막혔고, 고르면 다른 가게 요청서 카드까지 정리됐다(12-23)
+    const orderableStoreIds = await findCustomerOrderableStoreIds(
+      this.prisma,
+      r.stores.map((t) => t.storeId).filter((v): v is string => !!v),
+    );
+    const notOrderable = (t: { storeId: string | null }) =>
+      !!t.storeId && !orderableStoreIds.has(t.storeId);
     const quotes = withQuote.map((t) => ({
       // 연락할 곳은 손님이 이 가게를 고른 뒤에만(그 전엔 여러 가게와 밖에서 먼저 연락하지 않게)
       ...this.toQuoteDto(t, r.quantity, r.chosenTargetId === t.id)!,
       unseen: !t.quote!.consumerSeenAt,
       chosen: r.chosenTargetId === t.id,
-      canChoose: !reservationOrderId && canChoose(r, t.id, now, stalled),
+      canChoose: !reservationOrderId && !notOrderable(t) && canChoose(r, t.id, now, stalled),
       threadId: (t.shopId && threadIds.get(t.shopId)) ?? null,
     }));
     if (withQuote.some((t) => !t.quote!.consumerSeenAt)) {
@@ -749,6 +758,7 @@ export class QuoteService {
       canReserve:
         !!chosen?.storeId &&
         !!chosen.quote &&
+        !notOrderable(chosen) &&
         r.status === QuoteRequestStatus.CONNECTED &&
         !reservationOrderId,
       reservationOrderId,
@@ -802,6 +812,12 @@ export class QuoteService {
     const chosenNow = r.stores.find((t) => t.id === r.chosenTargetId);
     if (chosenNow && reservedOrderId(chosenNow)) {
       throw new BadRequestException(QUOTE_ERROR_MESSAGES.RESERVED_CANNOT_RECHOOSE);
+    }
+    if (
+      target.storeId &&
+      !(await findCustomerOrderableStoreIds(this.prisma, [target.storeId])).has(target.storeId)
+    ) {
+      throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.STORE_NOT_ORDERABLE);
     }
     const stalled = await this.chosenStalled(r, r.stores, now);
     if (!canChoose(r, target.id, now, stalled)) {

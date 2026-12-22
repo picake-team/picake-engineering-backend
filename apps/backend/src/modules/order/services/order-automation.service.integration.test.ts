@@ -133,6 +133,38 @@ describe("확인하지 않은 예약신청 자동 취소 (integration)", () => {
     );
   });
 
+  it("조회(sync)는 픽업 안내를 보내되 다 보낼 때까지 기다리지 않는다(바깥이 느리면 주문 화면이 같이 늦어져서, 12-23)", async () => {
+    const { prisma, refs } = await setup();
+    const order = await createTestOrder(prisma, refs, {
+      orderStatus: OrderStatus.CONFIRMED,
+      createdAt: at(-3 * DAY),
+      pickupDate: at(20 * 60 * 60 * 1000),
+    });
+    let release!: () => void;
+    const dispatch = createNotificationOrderDispatchNoopMock();
+    vi.mocked(dispatch.handlePickupReminder).mockReturnValue(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const automation = new OrderAutomationService(
+      prisma,
+      { afterOrderStatusTransition: vi.fn() } as unknown as OrderLifecycleHookService,
+      dispatch,
+    );
+
+    const result = await Promise.race([
+      automation.syncOrderLifecycleById(order.id).then(() => "done"),
+      new Promise((resolve) => setTimeout(() => resolve("waited"), 1000)),
+    ]);
+    release();
+
+    expect(result).toBe("done");
+    expect(dispatch.handlePickupReminder).toHaveBeenCalledWith(order.id);
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(row.pickupReminderSentAt).not.toBeNull();
+  });
+
   it("읽은 뒤 손님이 픽업 날짜를 바꿨으면 취소하지 않는다(날짜도 조건으로 저장)", async () => {
     const { prisma, refs, automation, afterOrderStatusTransition } = await setup();
     const order = await createTestOrder(prisma, refs, {

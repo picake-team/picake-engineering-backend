@@ -5,10 +5,13 @@ import {
   ProductMapperUtil,
   ProductWithReviewsAndStore,
 } from "@apps/backend/modules/product/utils/product-mapper.util";
-import { ProductListResponseDto } from "@apps/backend/modules/product/dto/product-list.dto";
-import { ProductResponseDto } from "@apps/backend/modules/product/dto/product-detail.dto";
+import { applyCustomerSalesStatus } from "@apps/backend/modules/product/utils/customer-sales-status.util";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
-import { GetRecentViewedProductsRequestDto } from "@apps/backend/modules/recent-view/dto/recent-view-list.dto";
+import {
+  GetRecentViewedProductsRequestDto,
+  RecentViewedProductListResponseDto,
+  RecentViewedProductResponseDto,
+} from "@apps/backend/modules/recent-view/dto/recent-view-list.dto";
 
 /**
  * 최근 본 상품 서비스
@@ -39,7 +42,7 @@ export class RecentViewService {
   async getRecentViewedProductsForUser(
     userId: string,
     query: GetRecentViewedProductsRequestDto,
-  ): Promise<ProductListResponseDto> {
+  ): Promise<RecentViewedProductListResponseDto> {
     const { page, limit } = query;
     const where = {
       consumerId: userId,
@@ -65,13 +68,17 @@ export class RecentViewService {
       },
     });
 
-    const products = views.map((v: { product: ProductWithReviewsAndStore }) => v.product);
-    const productIds = products.map((p: ProductWithReviewsAndStore) => p.id);
+    const productIds = views.map((v: { product: ProductWithReviewsAndStore }) => v.product.id);
     const likedIds = await this.getLikedProductIds(userId, productIds);
 
-    const data: ProductResponseDto[] = products.map((product: ProductWithReviewsAndStore) =>
-      ProductMapperUtil.mapToProductResponse(product, likedIds.has(product.id), "list"),
+    const mapped: RecentViewedProductResponseDto[] = views.map(
+      (v: { product: ProductWithReviewsAndStore; viewedAt: Date }) => ({
+        ...ProductMapperUtil.mapToProductResponse(v.product, likedIds.has(v.product.id), "list"),
+        viewedAt: v.viewedAt,
+      }),
     );
+    // 예약을 받지 않는 가게(정지·탈퇴·예시) 상품은 상세처럼 판매중지로(P-91)
+    const data = await applyCustomerSalesStatus(this.prisma, mapped);
 
     const meta = calculatePaginationMeta(page, limit, totalItems);
     return { data, meta };

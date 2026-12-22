@@ -92,6 +92,12 @@ describe("NtsApiService 사업자등록번호 진위확인(기획 P-40, 상용�
     expect(post).toHaveBeenCalledTimes(2);
   });
 
+  it("두 번 해 봐도(사이 1초) 사장님 화면 제한 10초 안에 끝난다 — 넘으면 화면이 먼저 끊어 P-40 '막지 않음'이 막힘이 된다", () => {
+    build("production");
+    const { timeout } = vi.mocked(axios.create).mock.calls.at(-1)![0]!;
+    expect(timeout! * 2 + 1000).toBeLessThan(10_000);
+  });
+
   it("응답에 결과 줄이 없으면 막지 않고 unverified", async () => {
     post.mockResolvedValue({ data: { status_code: "OK", data: [] } });
     await expect(build("production").verifyBusinessRegistration(DTO)).resolves.toBe("unverified");

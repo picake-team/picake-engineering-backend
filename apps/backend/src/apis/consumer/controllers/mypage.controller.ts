@@ -57,7 +57,10 @@ import {
   GetProductsRequestDto,
   ProductListResponseDto,
 } from "@apps/backend/modules/product/dto/product-list.dto";
-import { GetRecentViewedProductsRequestDto } from "@apps/backend/modules/recent-view/dto/recent-view-list.dto";
+import {
+  GetRecentViewedProductsRequestDto,
+  RecentViewedProductListResponseDto,
+} from "@apps/backend/modules/recent-view/dto/recent-view-list.dto";
 import { ORDER_ERROR_MESSAGES } from "@apps/backend/modules/order/constants/order.constants";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
 import { AuthMypagePhoneService } from "@apps/backend/modules/auth/services/auth-mypage-phone.service";
@@ -435,14 +438,14 @@ export class ConsumerMypageController {
   @ApiOperation({
     summary: "(로그인 필요) 최근 본 상품 목록 조회",
     description:
-      "마이페이지에서 자신이 최근 조회한 상품 목록을 조회합니다. 노출 중인 상품만 포함되며, 조회 시점 기준 최근본순, 페이지네이션을 지원합니다.",
+      "마이페이지에서 자신이 최근 조회한 상품 목록을 조회합니다. 노출 중인 상품만 포함되며, 조회 시점 기준 최근본순, 페이지네이션을 지원합니다. 상품마다 본 시각(viewedAt)이 있고, 예약을 받지 않는 가게(정지·탈퇴·예시)의 상품은 판매중지로 옵니다.",
   })
-  @SwaggerResponse(200, { dataDto: ProductListResponseDto })
+  @SwaggerResponse(200, { dataDto: RecentViewedProductListResponseDto })
   @SwaggerAuthResponses()
   async getRecentViewedProducts(
     @Query() query: GetRecentViewedProductsRequestDto,
     @Request() req: { user: JwtVerifiedPayload },
-  ): Promise<ProductListResponseDto> {
+  ): Promise<RecentViewedProductListResponseDto> {
     return await this.recentViewService.getRecentViewedProductsForUser(req.user.sub, query);
   }
 }

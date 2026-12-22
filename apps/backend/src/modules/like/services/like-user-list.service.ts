@@ -11,6 +11,7 @@ import {
 } from "@apps/backend/modules/product/dto/product-list.dto";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
+import { applyCustomerSalesStatus } from "@apps/backend/modules/product/utils/customer-sales-status.util";
 import { ProductMapperUtil } from "@apps/backend/modules/product/utils/product-mapper.util";
 import { buildProductKeywordOrConditions } from "@apps/backend/modules/product/utils/product-search.util";
 import { StoreMapperUtil } from "@apps/backend/modules/store/utils/store-mapper.util";
@@ -192,9 +193,13 @@ export class LikeUserListService {
       },
     });
 
-    const data: ProductResponseDto[] = productLikes.map((productLike) => {
-      return ProductMapperUtil.mapToProductResponse(productLike.product, true, "list");
-    });
+    // 예약을 받지 않는 가게(정지·탈퇴·예시) 상품은 상세처럼 판매중지로(P-91, 12-23)
+    const data: ProductResponseDto[] = await applyCustomerSalesStatus(
+      this.prisma,
+      productLikes.map((productLike) =>
+        ProductMapperUtil.mapToProductResponse(productLike.product, true, "list"),
+      ),
+    );
 
     const meta = calculatePaginationMeta(page, limit, totalItems);
 

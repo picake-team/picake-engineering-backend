@@ -22,6 +22,9 @@ import { isProduction } from "@apps/backend/common/utils/environment.util";
  */
 export type BusinessCheckResult = "verified" | "suspended" | "unverified" | "skipped";
 
+/** 국세청 한 번 기다리는 시간. 두 번 시도 + 1초 쉼이 사장님 화면 제한(10초)보다 짧아야 한다 */
+export const NTS_TIMEOUT_MS = 3000;
+
 /**
  * 국세청 사업자등록정보 진위확인·상태조회 API 전용 서비스
  * 국세청 API 호출 및 응답 처리를 담당합니다.
@@ -46,7 +49,9 @@ export class NtsApiService {
     // axios 인스턴스 생성 (타임아웃 설정 포함)
     this.axiosInstance = axios.create({
       baseURL: this.ntsApiUrl,
-      timeout: 5000, // 5초 — 스토어 만들기를 오래 붙잡지 않게(두 번까지 시도)
+      // 3초씩 두 번(사이 1초)이면 7초 — 사장님 화면이 10초에 끊으므로 그 전에 "막지 않음"(P-40)으로 끝낸다.
+      // 5초였을 때는 11초가 걸려 화면이 먼저 "요청 시간이 초과되었어요"로 막았다(12-23 검토)
+      timeout: NTS_TIMEOUT_MS,
       headers: {
         "Content-Type": "application/json",
       },

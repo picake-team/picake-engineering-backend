@@ -199,6 +199,57 @@ describe("견적 ② (integration)", () => {
     expect(kept.contacts.map((c) => c.value)).toEqual(["gureum_bakery"]);
   });
 
+  it("정지된 사장님 가게의 견적은 고를 수 없고, 고른 가게가 정지되면 예약하기가 꺼진다(P-91 — 전에는 예약 창을 다 채운 뒤에야 막힘, 12-23)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(58000));
+    const quoteId = (await t.quotes.consumerSection(t.consumer.id, requestId)).quotes[0].id;
+    const setActive = (isActive: boolean) =>
+      t.prisma.seller.update({ where: { id: t.seller.id }, data: { isActive } });
+
+    await setActive(false);
+    const suspended = await t.quotes.consumerSection(t.consumer.id, requestId);
+    expect(suspended.quotes[0].canChoose).toBe(false);
+    await expect(t.quotes.choose(t.consumer.id, requestId, quoteId)).rejects.toThrow(
+      "지금은 이 가게에 예약할 수 없어요.",
+    );
+    expect(
+      (await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: requestId } })).chosenTargetId,
+    ).toBeNull();
+
+    await setActive(true);
+    await t.quotes.choose(t.consumer.id, requestId, quoteId);
+    expect((await t.quotes.consumerSection(t.consumer.id, requestId)).canReserve).toBe(true);
+
+    await setActive(false);
+    expect((await t.quotes.consumerSection(t.consumer.id, requestId)).canReserve).toBe(false);
+  });
+
+  it("고른 가게 24시간 무응답 운영 알림: 디스코드가 끝내 받지 못하면 다음 차례에 다시 보낸다(전에는 표시만 남고 사라짐, 12-23)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(58000));
+    const quoteId = (await t.quotes.consumerSection(t.consumer.id, requestId)).quotes[0].id;
+    await t.quotes.choose(t.consumer.id, requestId, quoteId);
+    const dayAgo = new Date(Date.now() - 25 * H);
+    await t.prisma.quoteRequest.update({ where: { id: requestId }, data: { chosenAt: dayAgo } });
+    await t.prisma.chatThread.updateMany({
+      where: { consumerId: t.consumer.id },
+      data: { lastMessageSender: "CONSUMER", lastConsumerMessageAt: dayAgo },
+    });
+    const stallAlertedAt = async () =>
+      (await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: requestId } })).stallAlertedAt;
+
+    t.notify.ops.mockResolvedValueOnce(false);
+    expect(await t.jobs.chosenNoReply(new Date())).toBe(0);
+    expect(await stallAlertedAt()).toBeNull();
+
+    t.notify.ops.mockResolvedValueOnce(true);
+    expect(await t.jobs.chosenNoReply(new Date())).toBe(1);
+    expect(await stallAlertedAt()).not.toBeNull();
+    expect(t.notify.ops).toHaveBeenLastCalledWith("CHOSEN_NO_REPLY", requestId, "구름베이커리");
+  });
+
   it("손님 이름·휴대폰: 보낼 때 안내를 본 요청만 가게 쪽에 보이고, 다른 가게를 고르면 사라진다(11-13)", async () => {
     const t = await build();
     const old = await t.createRequest();

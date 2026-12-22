@@ -54,6 +54,7 @@ import {
 } from "@apps/backend/modules/quote-request/constants/quote.constants";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
+import { findCustomerOrderableStoreIds } from "@apps/backend/modules/product/utils/customer-sales-status.util";
 
 type Side = "CONSUMER" | "SHOP";
 
@@ -425,10 +426,15 @@ export class ChatService {
       productIds.length
         ? this.prisma.product.findMany({
             where: { id: { in: productIds } },
-            select: { id: true, salesStatus: true, visibilityStatus: true },
+            select: { id: true, salesStatus: true, visibilityStatus: true, storeId: true },
           })
         : [],
     ]);
+    // 예약을 받지 않는 가게(정지·탈퇴·예시) 상품 카드는 예약할 수 없는 카드로(상품 상세의 판매중지와 같게, P-91, 12-23)
+    const orderableStoreIds = await findCustomerOrderableStoreIds(
+      this.prisma,
+      products.map((p) => p.storeId),
+    );
     return {
       quoteState,
       orderStatus: new Map(orders.map((o) => [o.id, o.orderStatus as string])),
@@ -436,7 +442,9 @@ export class ChatService {
       productAvailable: new Map(
         products.map((p) => [
           p.id,
-          p.salesStatus === EnableStatus.ENABLE && p.visibilityStatus === EnableStatus.ENABLE,
+          p.salesStatus === EnableStatus.ENABLE &&
+            p.visibilityStatus === EnableStatus.ENABLE &&
+            orderableStoreIds.has(p.storeId),
         ]),
       ),
     };
@@ -582,7 +590,9 @@ export class ChatService {
       where: { id: threadId, consumerListedAt: null },
       data: { consumerListedAt: now },
     });
-    await this.notify.afterMessage({ threadId, from: sender, preview });
+    // 알림(소켓·휴대폰 알림)은 기다리지 않는다 — FCM이 느리면 보내기가 10초를 넘어 같은 글이 "보내지 못했어요"로도 보였다(12-23).
+    // ChatNotifyService는 안에서 오류를 잡고 던지지 않는다
+    void this.notify.afterMessage({ threadId, from: sender, preview });
   }
 
   /** 글(과 처음 붙는 카드)을 저장하고 알린다 */
@@ -1325,7 +1335,7 @@ export class ChatService {
           shopLockedAt: null,
         },
       });
-      await this.notify.afterQuoteEvent({
+      void this.notify.afterQuoteEvent({
         threadId: thread.id,
         seller: {
           title: SELLER_QUOTE_PUSH_TITLES.REQUEST,
@@ -1388,7 +1398,7 @@ export class ChatService {
           ...(unreadBefore ? {} : { consumerReadAt: now }),
         },
       });
-      await this.notify.afterQuoteEvent({ threadId: thread.id });
+      void this.notify.afterQuoteEvent({ threadId: thread.id });
     }
     return thread.id;
   }
@@ -1439,7 +1449,7 @@ export class ChatService {
         consumerListedAt: thread.consumerListedAt ?? now,
       },
     });
-    await this.notify.afterQuoteEvent({ threadId: thread.id });
+    void this.notify.afterQuoteEvent({ threadId: thread.id });
     return thread.id;
   }
 
@@ -1474,7 +1484,7 @@ export class ChatService {
         shopLockedAt: null,
       },
     });
-    await this.notify.afterQuoteEvent({
+    void this.notify.afterQuoteEvent({
       threadId: thread.id,
       seller: {
         title: SELLER_QUOTE_PUSH_TITLES.CHOSEN,
@@ -1506,7 +1516,7 @@ export class ChatService {
         where: { id: other.id },
         data: { shopLockedAt: new Date() },
       });
-      await this.notify.afterQuoteEvent({ threadId: other.id });
+      void this.notify.afterQuoteEvent({ threadId: other.id });
     }
     return thread.id;
   }
@@ -1535,7 +1545,7 @@ export class ChatService {
         where: { id: t.id },
         data: { lastMessageSender: "SYSTEM", shopReadAt: t.lastMessageAt ?? now },
       });
-      await this.notify.afterQuoteEvent({ threadId: t.id });
+      void this.notify.afterQuoteEvent({ threadId: t.id });
       retired += 1;
     }
     return retired;
