@@ -1,5 +1,5 @@
 import { ConfigService } from "@nestjs/config";
-import { UnauthorizedException } from "@nestjs/common";
+import { ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockDeep } from "vitest-mock-extended";
 
@@ -97,16 +97,19 @@ describe("JwtStrategy.validate", () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it("DB 오류처럼 토큰과 무관한 실패는 401로 돌려주되 Sentry에 남긴다(1분에 한 번)", async () => {
+  it("DB 오류처럼 토큰과 무관한 실패는 503(웹이 로그인을 지우지 않는 글)으로 돌려주고 Sentry에 남긴다(1분에 한 번)", async () => {
     const capture = vi
       .spyOn(SentryUtil, "captureExceptionThrottled")
       .mockImplementation(() => true);
     const dbError = new Error("Can't reach database server");
     prismaMock.consumer.findUnique.mockRejectedValue(dbError);
 
-    await expect(
-      strategy.validate({ sub: "consumer-1", aud: AUDIENCE.CONSUMER, type: TOKEN_TYPES.ACCESS }),
-    ).rejects.toThrow(UnauthorizedException);
+    const error = await strategy
+      .validate({ sub: "consumer-1", aud: AUDIENCE.CONSUMER, type: TOKEN_TYPES.ACCESS })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    // 세 웹은 "ACCESS_TOKEN_INVALID" 글자를 보면 저장된 로그인을 지운다
+    expect((error as Error).message).not.toContain("ACCESS_TOKEN_INVALID");
     expect(capture).toHaveBeenCalledWith("auth-jwt-validate-unexpected", 60_000, dbError, "error", {
       module: "auth-jwt",
       operation: "validate",
@@ -167,6 +170,7 @@ describe("JwtStrategy.validate", () => {
       id: "admin-1",
       username: "seed_admin",
       isActive: true,
+      approvalStatus: "APPROVED",
     } as any);
 
     const result = await strategy.validate({
@@ -193,6 +197,16 @@ describe("JwtStrategy.validate", () => {
     });
 
     expect(result).toMatchObject({ id: "admin-1", type: TOKEN_TYPES.TOTP_SETUP_PENDING });
+  });
+
+  it("admin: 승인된 관리자만 통과한다(승인을 거두면 받아 둔 출입증도 막힘)", async () => {
+    const payload = { sub: "admin-1", aud: AUDIENCE.ADMIN, type: TOKEN_TYPES.ACCESS };
+    const row = { id: "admin-1", username: "seed_admin", isActive: true };
+    prismaMock.admin.findUnique.mockResolvedValue({ ...row, approvalStatus: "APPROVED" } as any);
+    await expect(strategy.validate(payload)).resolves.toMatchObject({ id: "admin-1" });
+
+    prismaMock.admin.findUnique.mockResolvedValue({ ...row, approvalStatus: "REJECTED" } as any);
+    await expect(strategy.validate(payload)).rejects.toThrow(UnauthorizedException);
   });
 
   it("admin totp_setup_pending: 이미 OTP가 활성화되어 있으면 거부한다", async () => {
