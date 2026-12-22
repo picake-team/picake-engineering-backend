@@ -53,7 +53,8 @@ jobs:
           set -euo pipefail
           CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$CHANGED"
-          if echo "$CHANGED" | grep -qE '^apps/backend/|^\.github/workflows/test-backend\.yml$'; then
+          # 루트 package.json·yarn.lock·.yarnrc.yml·.yarn/도 서버에 들어가는 판을 바꾼다(resolutions 보안 판 — 12-22 ws 업데이트 PR이 시험 없이 통과)
+          if echo "$CHANGED" | grep -qE '^apps/backend/|^\.github/workflows/test-backend\.yml$|^package\.json$|^yarn\.lock$|^\.yarnrc\.yml$|^\.yarn/'; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
           else
             echo "backend=false" >> "$GITHUB_OUTPUT"
