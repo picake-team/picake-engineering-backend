@@ -226,6 +226,8 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
   /**
    * 마지막 글(24시간 안)이 상대 것이고, 그 뒤에 읽지도 알림을 보내지도 않았고, 3시간 안에 보내지 않은 방(오래된 것부터).
    * 칸끼리 비교라 SQL로 고른다. 상태 값은 SQL 글자로 넣는다(파라미터로 넣으면 enum = text 오류).
+   * 영영 보내지 않을 방(탈퇴·차단, 사장님 쪽은 예시·심사용 가게와 정지·탈퇴한 사장님)은 여기서 뺀다 — 뒤에서 거르면 표시 없이
+   * 오래된 100칸을 계속 채워, 사장님마다 생기는 예시 스토어의 "안 읽은 문의"가 하루 100개를 넘으면 진짜 문의가 밀렸다(12-23 검토)
    */
   private async candidateIds(side: Side, now: Date): Promise<string[]> {
     const shortestWait = new Date(
@@ -236,24 +238,36 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
     const rows =
       side === "CONSUMER"
         ? await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-            SELECT id FROM chat_threads
-            WHERE last_message_sender = 'SHOP'
-              AND consumer_muted = false
-              AND last_message_at <= ${shortestWait}
-              AND last_message_at >= ${oldest}
-              AND (consumer_read_at IS NULL OR consumer_read_at < last_message_at)
-              AND (consumer_notified_at IS NULL OR (consumer_notified_at < last_message_at AND consumer_notified_at <= ${gapCutoff}))
-            ORDER BY last_message_at ASC
+            SELECT t.id FROM chat_threads t
+            JOIN consumers c ON c.id = t.consumer_id
+            WHERE t.last_message_sender = 'SHOP'
+              AND t.consumer_muted = false
+              AND t.blocked_by_consumer_at IS NULL
+              AND c.withdrawn_at IS NULL
+              AND t.last_message_at <= ${shortestWait}
+              AND t.last_message_at >= ${oldest}
+              AND (t.consumer_read_at IS NULL OR t.consumer_read_at < t.last_message_at)
+              AND (t.consumer_notified_at IS NULL OR (t.consumer_notified_at < t.last_message_at AND t.consumer_notified_at <= ${gapCutoff}))
+            ORDER BY t.last_message_at ASC
             LIMIT ${CHAT_ALIMTALK_BATCH}`)
         : await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-            SELECT id FROM chat_threads
-            WHERE last_message_sender = 'CONSUMER'
-              AND shop_muted = false
-              AND last_message_at <= ${shortestWait}
-              AND last_message_at >= ${oldest}
-              AND (shop_read_at IS NULL OR shop_read_at < last_message_at)
-              AND (shop_notified_at IS NULL OR (shop_notified_at < last_message_at AND shop_notified_at <= ${gapCutoff}))
-            ORDER BY last_message_at ASC
+            SELECT t.id FROM chat_threads t
+            JOIN consumers c ON c.id = t.consumer_id
+            JOIN shops sh ON sh.id = t.shop_id
+            JOIN stores st ON st.id = sh.store_id
+            JOIN sellers se ON se.id = st.seller_id
+            WHERE t.last_message_sender = 'CONSUMER'
+              AND t.shop_muted = false
+              AND t.blocked_by_shop_at IS NULL
+              AND c.withdrawn_at IS NULL
+              AND se.withdrawn_at IS NULL
+              AND se.is_active = true
+              AND st.business_no NOT IN (${Prisma.join(SAMPLE_STORE_BUSINESS_NOS)})
+              AND t.last_message_at <= ${shortestWait}
+              AND t.last_message_at >= ${oldest}
+              AND (t.shop_read_at IS NULL OR t.shop_read_at < t.last_message_at)
+              AND (t.shop_notified_at IS NULL OR (t.shop_notified_at < t.last_message_at AND t.shop_notified_at <= ${gapCutoff}))
+            ORDER BY t.last_message_at ASC
             LIMIT ${CHAT_ALIMTALK_BATCH}`);
     return rows.map((r) => r.id);
   }

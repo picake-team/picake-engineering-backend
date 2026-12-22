@@ -179,6 +179,22 @@ describe("채팅 (integration)", () => {
     expect(await prisma.chatThread.count({ where: { consumerId: consumer.id } })).toBe(1);
   });
 
+  it("보내기는 알림(휴대폰 알림)이 끝날 때까지 기다리지 않는다(FCM이 느리면 같은 글이 실패로도 보여서, 12-23)", async () => {
+    const { chat, consumer, store, afterMessage } = await build();
+    await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
+    afterMessage.mockReturnValue(new Promise<void>(() => undefined));
+
+    const result = await Promise.race([
+      chat
+        .startForConsumer(consumer.id, { storeId: store.id, clientId: cid(), text: "안녕하세요" })
+        .then(() => "done"),
+      new Promise((resolve) => setTimeout(() => resolve("waited"), 1000)),
+    ]);
+
+    expect(result).toBe("done");
+    expect(afterMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("같은 clientId로 다시 보내면 한 번만 저장(알림도 한 번)", async () => {
     const { chat, prisma, consumer, store, afterMessage } = await build();
     await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
@@ -251,6 +267,23 @@ describe("채팅 (integration)", () => {
     const msgs = await chat.messagesForConsumer(consumer.id, r1.threadId, {});
     const orderCard = msgs.messages.find((m) => m.kind === "ORDER");
     expect(orderCard?.card?.orderStatus).toBe(OrderStatus.CONFIRMED);
+  });
+
+  it("사장님이 정지되면 그 가게 상품 카드는 예약할 수 없는 카드로 보인다(상품 상세의 판매중지와 같게, 12-23)", async () => {
+    const { chat, prisma, consumer, seller, store } = await build();
+    await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
+    const product = await createTestProduct(prisma, store.id, { name: "곰돌이 케이크" });
+    const started = await chat.startForConsumer(consumer.id, {
+      storeId: store.id,
+      productId: product.id,
+      clientId: cid(),
+      text: "이 상품 문의요",
+    });
+    expect(started.messages[0].card?.available).toBe(true);
+
+    await prisma.seller.update({ where: { id: seller.id }, data: { isActive: false } });
+    const msgs = await chat.messagesForConsumer(consumer.id, started.threadId, {});
+    expect(msgs.messages.find((m) => m.kind === "PRODUCT")?.card?.available).toBe(false);
   });
 
   it("남의 주문·다른 가게 상품으로는 카드를 못 붙인다", async () => {

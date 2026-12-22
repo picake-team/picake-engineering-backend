@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConfigService } from "@nestjs/config";
 
-import { ChatAlimtalkService } from "@apps/backend/modules/chat/services/chat-alimtalk.service";
+import {
+  CHAT_ALIMTALK_BATCH,
+  ChatAlimtalkService,
+} from "@apps/backend/modules/chat/services/chat-alimtalk.service";
 import { CHAT_ALIMTALK_TEMPLATE_IDS } from "@apps/backend/modules/chat/constants/chat.constants";
+import { DEMO_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
 import type { SolapiService } from "@apps/backend/modules/solapi/solapi.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
@@ -131,6 +135,35 @@ describe("채팅 알림톡 (integration)", () => {
     expect(arg.templateId).toBe(CHAT_ALIMTALK_TEMPLATE_IDS.SELLER_NEW_MESSAGE);
     expect(arg.variables["#{스토어ID}"]).toBe(store.id);
     expect(arg.variables["#{도메인}"]).toBe("seller.picakes.test");
+  });
+
+  it("보내지 않을 방(예시 스토어의 안 읽은 예시 문의)이 100개를 넘게 앞에 있어도 진짜 손님 문의는 간다(12-23 검토)", async () => {
+    const { prisma, service, callsFor } = await setup("CONSUMER", 15);
+    const demoSeller = await createTestSeller(prisma);
+    const demoStore = await createTestStore(prisma, demoSeller.id, {
+      name: "예시 스토어",
+      businessNo: DEMO_STORE_BUSINESS_NO,
+    });
+    const demoShop = await prisma.shop.create({
+      data: { storeId: demoStore.id, name: demoStore.name },
+    });
+    // 진짜 문의보다 먼저 온(더 오래된) 예시 문의 방들
+    for (let i = 0; i < CHAT_ALIMTALK_BATCH + 5; i += 1) {
+      const demoConsumer = await createTestConsumer(prisma);
+      await prisma.chatThread.create({
+        data: {
+          consumerId: demoConsumer.id,
+          shopId: demoShop.id,
+          lastMessageAt: new Date(NOON.getTime() - (60 + i) * MIN),
+          lastMessageSender: "CONSUMER",
+          lastMessagePreview: "예시 문의",
+        },
+      });
+    }
+
+    await service.runOnce(NOON);
+
+    expect(callsFor()).toHaveLength(1);
   });
 
   it("손님이 탈퇴한 방은 사장님에게 새 문의 알림톡을 보내지 않는다(글이 지워진 방, 11-16 검토)", async () => {
