@@ -39,6 +39,7 @@ export class AdminSellerSegmentManagementController {
   constructor(private readonly sellerSegmentService: SellerSegmentService) {}
 
   @Get("segments")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 세그먼트 목록 조회",

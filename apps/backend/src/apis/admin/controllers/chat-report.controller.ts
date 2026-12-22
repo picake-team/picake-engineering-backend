@@ -9,6 +9,7 @@ import {
   Patch,
   Query,
   Request,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
@@ -20,6 +21,7 @@ import {
   AdminChatReportListQueryDto,
   AdminChatReportResolveDto,
 } from "@apps/backend/modules/chat/dto/chat.dto";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 관리자 채팅(기획 I-11): 신고 처리(24시간 안, 애플 1.2)와 매일 브리핑 숫자.
@@ -47,6 +49,7 @@ export class AdminChatController {
   }
 
   @Get("reports")
+  @UseGuards(HumanAdminGuard)
   @ApiOperation({ summary: "채팅 신고 목록(최근 100개)" })
   @SwaggerAuthResponses()
   async reports(@Query() query: AdminChatReportListQueryDto) {
