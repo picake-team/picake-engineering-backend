@@ -27,16 +27,18 @@ export const AUTH_ERROR_MESSAGES = {
   PHONE_VERIFICATION_TOO_MANY_ATTEMPTS: "인증번호를 여러 번 틀렸어요. 인증번호를 다시 받아 주세요.",
   PHONE_GOOGLE_ACCOUNT_EXISTS: "해당 휴대폰 번호로 이미 등록된 구글 계정이 있어요.",
   GOOGLE_ID_ALREADY_EXISTS: "이미 사용 중인 구글 계정이에요.",
-  GOOGLE_OAUTH_TOKEN_EXCHANGE_FAILED: "구글 OAuth 토큰 교환 실패",
+  /** 소셜 로그인 공급자와 주고받기에 실패(코드 만료·키·네트워크). 화면에 그대로 보인다 — 전에는 "○○ OAuth 토큰 교환 실패"였다(12-23).
+   *  웹은 이 글로 비교하지 않는다 */
+  GOOGLE_OAUTH_TOKEN_EXCHANGE_FAILED: "구글 로그인을 마치지 못했어요. 다시 로그인해 주세요.",
   PHONE_KAKAO_ACCOUNT_EXISTS: "해당 휴대폰 번호로 이미 등록된 카카오 계정이 있어요.",
   KAKAO_ID_ALREADY_EXISTS: "이미 사용 중인 카카오 계정이에요.",
-  KAKAO_OAUTH_TOKEN_EXCHANGE_FAILED: "카카오 OAuth 토큰 교환 실패",
+  KAKAO_OAUTH_TOKEN_EXCHANGE_FAILED: "카카오 로그인을 마치지 못했어요. 다시 로그인해 주세요.",
   PHONE_APPLE_ACCOUNT_EXISTS: "해당 휴대폰 번호로 이미 등록된 애플 계정이 있어요.",
   APPLE_ID_ALREADY_EXISTS: "이미 사용 중인 애플 계정이에요.",
-  APPLE_OAUTH_TOKEN_EXCHANGE_FAILED: "애플 OAuth 토큰 교환 실패",
+  APPLE_OAUTH_TOKEN_EXCHANGE_FAILED: "애플 로그인을 마치지 못했어요. 다시 로그인해 주세요.",
   PHONE_NAVER_ACCOUNT_EXISTS: "해당 휴대폰 번호로 이미 등록된 네이버 계정이 있어요.",
   NAVER_ID_ALREADY_EXISTS: "이미 사용 중인 네이버 계정이에요.",
-  NAVER_OAUTH_TOKEN_EXCHANGE_FAILED: "네이버 OAuth 토큰 교환 실패",
+  NAVER_OAUTH_TOKEN_EXCHANGE_FAILED: "네이버 로그인을 마치지 못했어요. 다시 로그인해 주세요.",
   /** 소셜 회원가입 가입표(registerToken)가 없거나 만료·변조·다른 용도일 때 (400 — 401은 액세스·리프레시 토큰 전용) */
   REGISTER_TICKET_INVALID: "가입 시간이 지났어요. 다시 로그인해 주세요.",
   /** 앱스토어/플레이스토어 심사용 로그인 — 코드 불일치 또는 미설정(비활성화) */
