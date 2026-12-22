@@ -423,7 +423,7 @@ jobs:
                 echo "2. PostgreSQL 재시작:"
                 echo "   sudo systemctl restart postgresql"
                 echo ""
-                echo "3. 자세한 내용은 docs/infra/aws/EC2_Route53_S3_CloudFront.md 3.3단계를 참고하세요."
+                echo "3. 자세한 내용: docs/infra/aws/(검증)EC2_Route53_S3_CloudFront.md 3.3"
                 echo ""
                 rollback_deployment
               fi
