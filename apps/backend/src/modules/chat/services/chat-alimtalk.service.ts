@@ -87,7 +87,8 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
     const ids = await this.candidateIds("CONSUMER", now);
     if (ids.length === 0) return 0;
     const rows = await this.prisma.chatThread.findMany({
-      where: { id: { in: ids }, consumer: { withdrawnAt: null } },
+      // 손님이 차단한 방은 알리지 않는다(차단 직전에 들어온 글, 12-22 검토)
+      where: { id: { in: ids }, consumer: { withdrawnAt: null }, blockedByConsumerAt: null },
       select: {
         id: true,
         consumerId: true,
@@ -158,6 +159,8 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
         },
         // 탈퇴한 손님 방은 글이 지워졌는데 사장님에게 "새 문의"(M-15)가 가던 것(11-16 검토)
         consumer: { withdrawnAt: null },
+        // 사장님이 차단한 손님 방은 알리지 않는다(차단 직전에 들어온 글, 12-22 검토)
+        blockedByShopAt: null,
       },
       select: {
         id: true,

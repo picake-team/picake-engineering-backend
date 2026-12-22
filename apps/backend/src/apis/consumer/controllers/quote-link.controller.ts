@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
@@ -30,6 +31,7 @@ import {
   QuoteLinkViewDto,
 } from "@apps/backend/modules/quote-request/dto/quote.dto";
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
+import { QuoteLinkUploadGuard } from "@apps/backend/modules/quote-request/guards/quote-link-upload.guard";
 
 /**
  * 견적 링크(기획 I-46 SC-19) — 입점 전 가게 사장님이 가입 없이 견적을 보내고, 손님과 대화한다.
@@ -86,6 +88,8 @@ export class ConsumerQuoteLinkController {
   @Post("photos")
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  // 링크 확인을 파일 받기 전에(가드는 인터셉터보다 먼저 돈다)
+  @UseGuards(QuoteLinkUploadGuard)
   @UseInterceptors(
     FileInterceptor("file", { limits: { fileSize: UPLOAD_CONSTANTS.MAX_FILE_SIZE } }),
   )
@@ -98,7 +102,7 @@ export class ConsumerQuoteLinkController {
     @Param("token") token: string,
     @UploadedFile() file: { originalname: string; mimetype: string; buffer: Buffer } | undefined,
   ) {
-    await this.quoteService.assertLinkCanUpload(token);
+    // 링크가 사진을 받을 수 있는지는 QuoteLinkUploadGuard가 파일을 받기 전에 확인했다
     if (!file) throw new BadRequestException(UPLOAD_ERROR_MESSAGES.FILE_NOT_UPLOADED);
     const fileUrl = await this.uploadService.uploadFile({
       originalname: file.originalname,

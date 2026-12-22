@@ -20,6 +20,7 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { isAllowedUploadUrl } from "@apps/backend/modules/upload/utils/upload-url.util";
 import { ChatService } from "@apps/backend/modules/chat/services/chat.service";
+import { CHAT_ERROR_MESSAGES } from "@apps/backend/modules/chat/constants/chat.constants";
 import type {
   ChatMessagesDto,
   ChatMessagesQueryDto,
@@ -339,6 +340,15 @@ export class QuoteService {
       throw new BadRequestException(
         r.chosenTargetId ? QUOTE_ERROR_MESSAGES.ALREADY_CHOSEN : QUOTE_ERROR_MESSAGES.NOT_ACCEPTING,
       );
+    }
+    // 손님이 이 가게를 차단했으면 가게는 견적을 보내거나 고칠 수 없다(P-81, 채팅처럼 "지금은 메시지를 보낼 수 없어요."만,
+    // 12-22 검토). 운영자 입력은 막지 않는다
+    if (
+      source !== QuoteSource.ADMIN &&
+      t.shopId &&
+      (await this.chat.consumerBlockedShop(r.consumerId, t.shopId))
+    ) {
+      throw new BadRequestException(CHAT_ERROR_MESSAGES.CANNOT_SEND);
     }
     // 사진 칸이 없는 화면(운영자 대신 고치기)이 고치면 가게가 붙인 사진을 그대로 둔다(연락할 곳과 같게, 11-18 검토)
     const photoUrls = dto.photoUrls ?? t.quote?.photoUrls ?? [];

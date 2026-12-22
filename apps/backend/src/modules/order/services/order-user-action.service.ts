@@ -162,6 +162,15 @@ export class OrderUserActionService {
 
     const beforeCancel = order.orderStatus as OrderStatus;
     if (!ORDER_PRE_PAYMENT_WINDOW_STATUSES.has(beforeCancel)) {
+      // 입금 마감으로 이미 취소된 주문에 "입금했어요"로 취소 — 환불 계좌를 남기고 운영자에게 알린다(아래 recordLateDepositRefundClaim)
+      if (
+        dto.hasDeposited &&
+        beforeCancel === OrderStatus.CANCEL_COMPLETED &&
+        order.paymentPendingExpiredAt
+      ) {
+        await this.recordLateDepositRefundClaim(orderId, dto);
+        throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+      }
       throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
     }
 
@@ -180,6 +189,18 @@ export class OrderUserActionService {
         refundAccountHolderName: dto.accountHolderName,
       });
       if (!moved) {
+        // 그사이 마감으로 자동 취소됐으면 위와 같이 환불 계좌를 남긴다
+        const latest = await this.prisma.order.findUnique({
+          where: { id: orderId },
+          select: { orderStatus: true, paymentPendingExpiredAt: true },
+        });
+        if (
+          (latest?.orderStatus as OrderStatus | undefined) === OrderStatus.CANCEL_COMPLETED &&
+          latest?.paymentPendingExpiredAt
+        ) {
+          await this.recordLateDepositRefundClaim(orderId, dto);
+          throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+        }
         throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
       }
       this.orderLifecycleHookService.afterOrderStatusTransition({
@@ -331,10 +352,39 @@ export class OrderUserActionService {
       data: { depositorName },
     });
     if (count === 1) {
-      LoggerUtil.log(
-        `[OrderUserAction] 만료 취소된 주문에 입금자명 기록 - orderId: ${orderId}, depositorName: ${depositorName}`,
-      );
+      // 입금자명(대개 실명)은 로그에 남기지 않는다(12-22 검토)
+      LoggerUtil.log(`[OrderUserAction] 만료 취소된 주문에 입금자명 기록 - orderId: ${orderId}`);
       // 처음 남길 때만(여러 번 눌러도 한 번). 입금 마감 자동 취소였는지는 받는 쪽이 본다
+      this.orderLifecycleHookService.afterLatePaymentClaim(orderId);
+    }
+  }
+
+  /**
+   * 입금 마감으로 자동 취소된 주문에 손님이 "입금했어요"로 취소를 보냄 — 마감 직전에 송금하고 환불 계좌를 넣는 사이 마감이 지난 경우.
+   * 취소는 되돌리지 않되 환불 계좌·사유를 남기고 운영자에게 알린다(입금 완료의 입금자명과 같은 처리, 처음 남길 때만).
+   * 전에는 "할 수 없는 작업"으로 끝나 신고도 계좌도 어디에도 남지 않았다(12-22 검토, P-20).
+   */
+  private async recordLateDepositRefundClaim(
+    orderId: string,
+    dto: CancelOrderBeforePaymentRequestDto,
+  ): Promise<void> {
+    const { count } = await this.prisma.order.updateMany({
+      where: {
+        id: orderId,
+        orderStatus: OrderStatus.CANCEL_COMPLETED,
+        refundBankAccountNumber: null,
+      },
+      data: {
+        refundRequestReason: dto.reason,
+        refundBankName: dto.bankName,
+        refundBankAccountNumber: dto.bankAccountNumber,
+        refundAccountHolderName: dto.accountHolderName,
+      },
+    });
+    if (count === 1) {
+      LoggerUtil.log(
+        `[OrderUserAction] 만료 취소된 주문에 입금 신고(환불 계좌) 기록 - orderId: ${orderId}`,
+      );
       this.orderLifecycleHookService.afterLatePaymentClaim(orderId);
     }
   }

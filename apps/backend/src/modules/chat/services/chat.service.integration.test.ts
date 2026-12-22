@@ -623,6 +623,42 @@ describe("채팅 (integration)", () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it("탈퇴한 손님의 신고된 대화는 탈퇴 때 남겼다가 신고 처리 1년 뒤 하루 정리에서 글·사진을 지운다(P-83, 12-22 검토)", async () => {
+    const { chat, cleanup, prisma, consumer, store, seller, deleteFilesByUrl } = await build();
+    await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
+    await chat.agreeRules("SELLER", seller.id, CHAT_RULES_VERSION);
+    const url = photo();
+    const r = await chat.startForConsumer(consumer.id, {
+      storeId: store.id,
+      clientId: cid(),
+      text: "신고된 문의",
+      imageUrls: [url],
+    });
+    const rep = await chat.reportForStore(seller.id, store.id, r.threadId, { reason: "SPAM" });
+    const resolvedAt = new Date("2027-01-10T00:00:00.000Z");
+    await prisma.chatReport.update({
+      where: { id: rep.reportId },
+      data: { status: "RESOLVED", resolvedAt },
+    });
+    // 탈퇴: 신고 처리 1년이 안 돼 남긴다
+    await cleanup.deleteAllForConsumer(consumer.id, new Date("2027-02-01T00:00:00.000Z"));
+    await prisma.consumer.update({ where: { id: consumer.id }, data: { withdrawnAt: new Date() } });
+    expect(await prisma.chatMessage.count({ where: { threadId: r.threadId } })).toBe(1);
+
+    expect(await cleanup.purgeWithdrawnReported(new Date("2027-12-01T00:00:00.000Z"))).toBe(0);
+    expect(await prisma.chatMessage.count({ where: { threadId: r.threadId } })).toBe(1);
+
+    deleteFilesByUrl.mockClear();
+    expect(await cleanup.purgeWithdrawnReported(new Date("2028-01-11T00:00:00.000Z"))).toBe(1);
+    expect(await prisma.chatMessage.count({ where: { threadId: r.threadId } })).toBe(0);
+    expect(deleteFilesByUrl).toHaveBeenCalledWith([url]);
+    // 방은 남아 가게 목록에 "탈퇴한 손님"으로 보인다
+    const thread = await prisma.chatThread.findUniqueOrThrow({ where: { id: r.threadId } });
+    expect(thread.lastMessagePreview).toBe("손님이 탈퇴해 대화가 지워졌어요");
+    // 다음 날 다시 돌아도 지울 것이 없다
+    expect(await cleanup.purgeWithdrawnReported(new Date("2028-01-12T00:00:00.000Z"))).toBe(0);
+  });
+
   it("사장님이 탈퇴해 스토어가 지워져도 손님 쪽 대화는 남고, 손님은 더 못 보낸다", async () => {
     const { chat, prisma, consumer, store } = await build();
     await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
