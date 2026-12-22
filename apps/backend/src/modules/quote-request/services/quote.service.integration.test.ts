@@ -540,6 +540,76 @@ describe("견적 ② (integration)", () => {
     expect(await t.prisma.quote.count({ where: { quoteRequestId: requestId } })).toBe(0);
   });
 
+  it("손님이 차단한 가게: 이름·휴대폰이 가게 화면에서 빠지고, 운영자도 그 가게를 다른 요청에 넣을 수 없다(12-22 둘째 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.prisma.quoteRequest.update({ where: { id: requestId }, data: { shareContact: true } });
+    await t.quotes.sendNewRequestToApps(requestId);
+    expect((await t.quotes.sellerView(t.seller.id, t.store.id, requestId)).customer).not.toBeNull();
+
+    const [thread] = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads;
+    await t.prisma.chatThread.update({
+      where: { id: thread.id },
+      data: { blockedByConsumerAt: new Date() },
+    });
+    expect((await t.quotes.sellerView(t.seller.id, t.store.id, requestId)).customer).toBeNull();
+
+    // 다른 요청(주변 가게)에 운영자가 그 가게를 넣으려 하면 막는다
+    const other = await t.createRequest();
+    await t.prisma.quoteRequestStore.deleteMany({ where: { quoteRequestId: other } });
+    await expect(t.quotes.adminAddTarget(other, { storeId: t.store.id })).rejects.toThrow(
+      "손님이 이 가게를 차단해서 넣을 수 없어요.",
+    );
+  });
+
+  it("손님이 차단한 가게 방에는 요청서 카드를 넣지 않는다(차단 직전 운영자가 넣은 경우 등)", async () => {
+    const t = await build();
+    const first = await t.createRequest();
+    await t.quotes.sendNewRequestToApps(first);
+    const [thread] = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads;
+    await t.prisma.chatThread.update({
+      where: { id: thread.id },
+      data: { blockedByConsumerAt: new Date() },
+    });
+    t.chatNotify.afterQuoteEvent.mockClear();
+
+    const second = await t.createRequest();
+    await t.quotes.sendNewRequestToApps(second);
+
+    expect(
+      await t.prisma.chatMessage.count({
+        where: { threadId: thread.id, kind: "QUOTE_REQUEST", refQuoteRequestId: second },
+      }),
+    ).toBe(0);
+    expect(t.chatNotify.afterQuoteEvent).not.toHaveBeenCalled();
+  });
+
+  it("끝난 요청에는 운영자가 가게를 더하거나 새 견적 링크를 만들 수 없다(12-22 둘째 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.quotes.adminAddTarget(requestId, {
+      kakaoPlaceId: `kp-${Date.now()}-${++seq}`,
+      name: "솜사탕케이크",
+    });
+    const unentered = await t.prisma.quoteRequestStore.findFirstOrThrow({
+      where: { quoteRequestId: requestId, storeId: null },
+    });
+    await t.prisma.quoteRequest.update({
+      where: { id: requestId },
+      data: { deadlineAt: new Date(Date.now() - H) },
+    });
+
+    await expect(
+      t.quotes.adminAddTarget(requestId, {
+        kakaoPlaceId: `kp-${Date.now()}-${++seq}`,
+        name: "늦은케이크",
+      }),
+    ).rejects.toThrow(QUOTE_ERROR_MESSAGES.NOT_ACCEPTING);
+    await expect(t.quotes.adminCreateLink(requestId, unentered.id)).rejects.toThrow(
+      QUOTE_ERROR_MESSAGES.NOT_ACCEPTING,
+    );
+  });
+
   it("마감 배치: 견적이 없으면 마감 알림, 마감 3시간 전 알림톡은 한 번", async () => {
     const t = await build();
     const empty = await t.createRequest({ deadlineInHours: -1 });

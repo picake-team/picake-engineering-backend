@@ -259,7 +259,11 @@ export class QuoteService {
    * 12-15 전 요청은 전체 이름이 없어 "서울 화곡동".
    * 손님 이름·휴대폰은 보낼 때 안내를 보고 보낸 요청(shareContact)에만, 손님 글과 같은 기간 동안 넣는다(운영자 결정 11-13).
    */
-  private forShop(t: TargetWithRequest, now: Date): QuoteRequestForShopDto {
+  private forShop(
+    t: TargetWithRequest,
+    now: Date,
+    consumerBlocked = false,
+  ): QuoteRequestForShopDto {
     const r = t.quoteRequest;
     const state = this.stateOf(r, t, now);
     // 끝난 요청의 손님 글·사진은 보내지 않는다(처리방침 보유 기간, 화면만 가리지 않고 서버에서)
@@ -281,7 +285,8 @@ export class QuoteService {
       // 사진과 같이 가린다(사진이 없으면 그 사진의 정보도 없다)
       photoDetails: visible ? readPhotoDetails(r.photoDetails, r.photoUrls.length) : [],
       contentHidden: !visible,
-      customer: visible ? shopVisibleCustomer(r) : null,
+      // 손님이 이 가게를 차단했으면 이름·휴대폰은 보내지 않는다(차단 = 연락을 끊음, 12-22 검토)
+      customer: visible && !consumerBlocked ? shopVisibleCustomer(r) : null,
       state,
       // 어려워요로 답한 가게도 마감 전엔 견적으로 바꿀 수 있지만, 그사이 견적이 다 모였으면 보낼 수 없다
       canEdit:
@@ -498,8 +503,11 @@ export class QuoteService {
     const r = t.quoteRequest;
     const chatOpenUntil = t.quote ? linkChatOpenUntil(r, t.id) : null;
     const threadId = t.shopId ? await this.chat.threadIdFor(r.consumerId, t.shopId) : null;
+    const consumerBlocked = t.shopId
+      ? await this.chat.consumerBlockedShop(r.consumerId, t.shopId)
+      : false;
     return {
-      ...this.forShop(t, now),
+      ...this.forShop(t, now, consumerBlocked),
       showEntryGuide: !t.storeId,
       threadId,
       chatOpen: !!threadId && !!chatOpenUntil && chatOpenUntil.getTime() > now.getTime(),
@@ -565,7 +573,10 @@ export class QuoteService {
     requestId: string,
   ): Promise<QuoteRequestForShopDto> {
     const t = await this.targetForSeller(sellerId, storeId, requestId);
-    return this.forShop(t, new Date());
+    const consumerBlocked = t.shopId
+      ? await this.chat.consumerBlockedShop(t.quoteRequest.consumerId, t.shopId)
+      : false;
+    return this.forShop(t, new Date(), consumerBlocked);
   }
 
   async sellerSubmit(
@@ -910,11 +921,25 @@ export class QuoteService {
   ): Promise<AdminQuoteSectionDto> {
     const r = await this.prisma.quoteRequest.findUnique({
       where: { id: requestId },
-      select: { id: true, onlyDesignatedStores: true, stores: { select: { sortOrder: true } } },
+      select: {
+        id: true,
+        consumerId: true,
+        onlyDesignatedStores: true,
+        status: true,
+        chosenTargetId: true,
+        chosenAt: true,
+        closedAt: true,
+        deadlineAt: true,
+        stores: { select: { sortOrder: true } },
+      },
     });
     if (!r) throw new NotFoundException(QUOTE_REQUEST_ERROR_MESSAGES.NOT_FOUND);
     if (r.onlyDesignatedStores)
       throw new BadRequestException(QUOTE_ERROR_MESSAGES.ONLY_STORE_REQUEST);
+    // 끝난 요청(마감·닫힘·고름)에는 더하지 않는다 — 더하면 가게에 링크·견적 요청이 나가는데 답할 수 없었다(12-22 검토)
+    if (!isAccepting(r, new Date())) {
+      throw new BadRequestException(QUOTE_ERROR_MESSAGES.NOT_ACCEPTING);
+    }
     const name = dto.name?.trim();
     let data: Prisma.QuoteRequestStoreUncheckedCreateInput;
     const sortOrder = Math.max(-1, ...r.stores.map((s) => s.sortOrder)) + 1;
@@ -933,6 +958,17 @@ export class QuoteService {
         },
       });
       if (!s) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.STORE_NOT_FOUND);
+      // 손님이 채팅에서 차단한 가게는 넣지 않는다(손님이 직접 넣을 때와 같게, 12-22 검토)
+      const blocked = await this.prisma.chatThread.count({
+        where: {
+          consumerId: r.consumerId,
+          blockedByConsumerAt: { not: null },
+          shop: { storeId: s.id },
+        },
+      });
+      if (blocked > 0) {
+        throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.ADMIN_BLOCKED_STORE);
+      }
       data = {
         quoteRequestId: r.id,
         addedBy: QuoteRequestStoreAddedBy.ADMIN,
@@ -981,6 +1017,10 @@ export class QuoteService {
     if (t.storeId) throw new BadRequestException(QUOTE_ERROR_MESSAGES.NOT_UNENTERED);
     let token = t.linkToken;
     if (!token) {
+      // 끝난 요청에는 새 링크를 만들지 않는다(가게가 열어도 답할 수 없다). 이미 있는 링크는 그대로 보여 준다(12-22 검토)
+      if (!isAccepting(t.quoteRequest, new Date())) {
+        throw new BadRequestException(QUOTE_ERROR_MESSAGES.NOT_ACCEPTING);
+      }
       token = randomBytes(QUOTE_LIMITS.LINK_TOKEN_BYTES).toString("base64url");
       await this.prisma.quoteRequestStore.update({
         where: { id: t.id },
