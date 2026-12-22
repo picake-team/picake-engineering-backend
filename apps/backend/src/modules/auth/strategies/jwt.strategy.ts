@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { JsonWebTokenError, TokenExpiredError } from "jsonwebtoken";
 import { PassportStrategy } from "@nestjs/passport";
 import { Strategy } from "passport-jwt";
@@ -30,7 +30,7 @@ import { parseActAsAllowedAdmins } from "@apps/backend/modules/act-as/utils/act-
  * 발급 페이로드는 {@link JwtUtil} 기준 `sub`, `aud`, `type`(access|refresh|totp_pending|totp_setup_pending) 및 `iat`/`exp` 이다.
  * 역할·권한을 JWT에 넣지 않고, 필요한 필드는 매 요청 DB 조회로 맞춘다.
  *
- * 실패 시 `UnauthorizedException`(메시지는 `AUTH_ERROR_MESSAGES` 참고).
+ * 실패 시 `UnauthorizedException`(메시지는 `AUTH_ERROR_MESSAGES` 참고). DB 오류처럼 토큰과 무관하면 `ServiceUnavailableException`.
  */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -131,13 +131,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       LoggerUtil.log(
         `JWT 검증 실패: 알 수 없는 에러 - error: ${error instanceof Error ? error.message : String(error)}`,
       );
-      // DB 오류처럼 토큰과 무관한 실패도 401로 돌려주므로(4xx는 Sentry에 안 감) 원인이 묻히지 않게 여기서 남긴다.
+      // DB 오류처럼 토큰과 무관한 실패는 503 — 401로 주면 웹이 멀쩡한 로그인을 지워, DB가 몇 초 끊긴 사이 화면을 켜 둔
+      // 손님·사장님이 모두 로그아웃됐다(12-23 검토). 503은 Sentry에 가지 않으므로(점검 모드와 같은 코드) 여기서 남긴다.
       // 장애 중에는 모든 요청이 여기로 오므로 1분에 한 번만 보낸다
       SentryUtil.captureExceptionThrottled("auth-jwt-validate-unexpected", 60_000, error, "error", {
         module: "auth-jwt",
         operation: "validate",
       });
-      throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_INVALID);
+      throw new ServiceUnavailableException(AUTH_ERROR_MESSAGES.AUTH_TEMPORARILY_UNAVAILABLE);
     }
   }
 
@@ -183,18 +184,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     };
   }
 
-  /** `aud === admin`: Admin 계정 존재·활성 여부 확인 */
+  /** `aud === admin`: Admin 계정 존재·활성·승인 여부 확인(로그인·대신 입력과 같은 조건 — 승인을 거두면 받아 둔 출입증도 바로 막힌다) */
   private async validateAdmin(payload: JwtVerifiedPayload): Promise<AuthenticatedUser> {
     const admin = await this.prisma.admin.findUnique({
       where: { id: payload.sub },
-      select: { id: true, username: true, isActive: true },
+      select: { id: true, username: true, isActive: true, approvalStatus: true },
     });
 
     if (!admin) {
       LoggerUtil.log(`JWT 검증 실패: admin 없음 - id: ${payload.sub}`);
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_ACCOUNT_NOT_FOUND);
     }
-    if (!admin.isActive) {
+    if (!admin.isActive || admin.approvalStatus !== "APPROVED") {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_ACCOUNT_INACTIVE);
     }
 

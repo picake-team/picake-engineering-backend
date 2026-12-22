@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Request,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -28,6 +29,7 @@ import {
   StartActAsSessionResponseDto,
 } from "@apps/backend/modules/act-as/dto/act-as.dto";
 import { ActAsSessionService } from "@apps/backend/modules/act-as/services/act-as-session.service";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 운영자가 가게 대신 입력하기(기획 I-41) — 관리자 스토어 상세의 "이 가게로 들어가기"와 "대리 입력 기록".
@@ -71,6 +73,7 @@ export class AdminActAsSessionController {
   }
 
   @Get("stores/:storeId/act-as-sessions")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 이 가게 대리 입력 기록",
@@ -84,6 +87,7 @@ export class AdminActAsSessionController {
   }
 
   @Get("act-as-sessions/:id/actions")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 세션 안의 요청 기록",

@@ -70,6 +70,7 @@ import {
   formatPickup,
 } from "@apps/backend/modules/quote-request/utils/quote-request-label.util";
 import { readPhotoDetails } from "@apps/backend/modules/quote-request/utils/quote-photo-detail.util";
+import { isAnyShopBlockedByConsumer } from "@apps/backend/modules/quote-request/utils/blocked-shop.util";
 import { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
 import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 import { findCustomerOrderableStoreIds } from "@apps/backend/modules/product/utils/customer-sales-status.util";
@@ -800,6 +801,8 @@ export class QuoteService {
     consumerId: string,
     requestId: string,
     quoteId: string,
+    /** 손님이 본 합계(예전 화면은 보내지 않음) */
+    expectedTotal?: number,
   ): Promise<ChooseQuoteResponseDto> {
     const now = new Date();
     const r = await this.prisma.quoteRequest.findFirst({
@@ -823,6 +826,11 @@ export class QuoteService {
     if (!canChoose(r, target.id, now, stalled)) {
       throw new BadRequestException(QUOTE_ERROR_MESSAGES.CANNOT_CHOOSE);
     }
+    // 화면을 띄워 둔 사이 가게가 금액을 고쳤으면 옛 금액을 보고 고르지 않게(예약하기와 같은 확인, 12-23 검토)
+    const total = quoteTotal(target.quote!.unitPrice, r.quantity);
+    if (expectedTotal !== undefined && expectedTotal !== total) {
+      throw new BadRequestException(QUOTE_ERROR_MESSAGES.CHOOSE_PRICE_CHANGED);
+    }
     // 동시에 두 번 누르거나 그사이 마감되면 하나만 반영
     const { count } = await this.prisma.quoteRequest.updateMany({
       where: {
@@ -843,7 +851,6 @@ export class QuoteService {
     if (count === 0) throw new ConflictException(QUOTE_ERROR_MESSAGES.CANNOT_CHOOSE);
 
     const storeName = this.storeName(target);
-    const total = quoteTotal(target.quote!.unitPrice, r.quantity);
     // 고르기는 위에서 이미 저장됐다. 채팅 카드가 실패해도 "고르지 못했어요"가 뜨지 않게 하고,
     // 운영 알림·요청서 카드 정리는 그대로 한다(11-18 검토: 실패하면 손님은 실패로 보고 알림도 빠졌다)
     let threadId: string | null = null;
@@ -975,14 +982,7 @@ export class QuoteService {
       });
       if (!s) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.STORE_NOT_FOUND);
       // 손님이 채팅에서 차단한 가게는 넣지 않는다(손님이 직접 넣을 때와 같게, 12-22 검토)
-      const blocked = await this.prisma.chatThread.count({
-        where: {
-          consumerId: r.consumerId,
-          blockedByConsumerAt: { not: null },
-          shop: { storeId: s.id },
-        },
-      });
-      if (blocked > 0) {
+      if (await isAnyShopBlockedByConsumer(this.prisma, r.consumerId, { storeIds: [s.id] })) {
         throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.ADMIN_BLOCKED_STORE);
       }
       data = {
@@ -998,6 +998,14 @@ export class QuoteService {
       };
     } else {
       if (!name) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.STORE_TARGET_INVALID);
+      if (
+        dto.kakaoPlaceId &&
+        (await isAnyShopBlockedByConsumer(this.prisma, r.consumerId, {
+          kakaoPlaceIds: [dto.kakaoPlaceId],
+        }))
+      ) {
+        throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.ADMIN_BLOCKED_STORE);
+      }
       data = {
         quoteRequestId: r.id,
         addedBy: QuoteRequestStoreAddedBy.ADMIN,
@@ -1036,6 +1044,15 @@ export class QuoteService {
       // 끝난 요청에는 새 링크를 만들지 않는다(가게가 열어도 답할 수 없다). 이미 있는 링크는 그대로 보여 준다(12-22 검토)
       if (!isAccepting(t.quoteRequest, new Date())) {
         throw new BadRequestException(QUOTE_ERROR_MESSAGES.NOT_ACCEPTING);
+      }
+      // 손님이 차단한 가게에 링크를 보내면 사장님이 금액까지 적고 "지금은 메시지를 보낼 수 없어요."로 끝난다(12-23 검토)
+      if (
+        t.kakaoPlaceId &&
+        (await isAnyShopBlockedByConsumer(this.prisma, t.quoteRequest.consumerId, {
+          kakaoPlaceIds: [t.kakaoPlaceId],
+        }))
+      ) {
+        throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.ADMIN_BLOCKED_STORE);
       }
       token = randomBytes(QUOTE_LIMITS.LINK_TOKEN_BYTES).toString("base64url");
       await this.prisma.quoteRequestStore.update({

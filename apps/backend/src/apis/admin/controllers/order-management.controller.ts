@@ -61,6 +61,7 @@ export class AdminOrderManagementController {
   }
 
   @Get("orders/:id")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 주문 상세 조회",

@@ -9,6 +9,7 @@ import {
   Patch,
   Query,
   Request,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiExtraModels } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
@@ -28,6 +29,7 @@ import {
   AdminConfigResponseDto,
   UpdateAdminConfigDto,
 } from "@apps/backend/modules/admin-management/dto/admin-management-config.dto";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 관리자 계정 관리 컨트롤러
@@ -58,6 +60,7 @@ export class AdminManagementController {
   }
 
   @Get("config")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 관리자 가입 설정 조회" })
   @SwaggerResponse(200, { dataDto: AdminConfigResponseDto })
@@ -84,6 +87,7 @@ export class AdminManagementController {
   }
 
   @Get("requests")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 관리자 가입 신청 내역 조회 (PENDING 상태)" })
   @SwaggerResponse(200, { dataDto: AdminAccountListResponseDto })
@@ -110,6 +114,7 @@ export class AdminManagementController {
   }
 
   @Get("accounts")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 관리자 계정 목록 조회",

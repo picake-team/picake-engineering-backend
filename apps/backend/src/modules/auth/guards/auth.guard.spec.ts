@@ -1,4 +1,9 @@
-import { ExecutionContext, ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import {
+  ExecutionContext,
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -78,6 +83,20 @@ describe("AuthGuard.handleRequest", () => {
         buildContext({ authorization: "Bearer bad-token" }),
       ),
     ).toThrow(UnauthorizedException);
+  });
+
+  it("계정을 확인하지 못한 오류(DB 끊김 등)는 401이 아니라 503 — 웹이 로그인을 지우지 않게(12-23 검토)", () => {
+    const guard = buildGuard({ isPublic: false });
+    const withToken = buildContext({ authorization: "Bearer ok-token" });
+
+    // JWT 전략이 던진 503은 그대로
+    const fromStrategy = new ServiceUnavailableException("잠시");
+    expect(() => guard.handleRequest(fromStrategy, null, null, withToken)).toThrow(fromStrategy);
+    // 관리자 API 키를 보다 난 DB 오류도 "키가 틀렸다"고 하지 않는다
+    const byKey = buildContext({ "x-admin-api-key": "key" });
+    expect(() =>
+      guard.handleRequest(new Error("Can't reach database server"), null, null, byKey),
+    ).toThrow(ServiceUnavailableException);
   });
 
   it("허용되지 않은 audience면 ForbiddenException을 던진다", () => {

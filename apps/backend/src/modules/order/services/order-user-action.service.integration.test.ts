@@ -171,14 +171,14 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
 
     await expect(
       service.cancelBeforePayment(order.id, order.consumerId, deposited),
-    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED_CLAIM_SAVED);
     // 다시 보내도 계좌를 덮어쓰거나 두 번 알리지 않는다
     await expect(
       service.cancelBeforePayment(order.id, order.consumerId, {
         ...deposited,
         bankAccountNumber: "999-999-999999",
       }),
-    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED_CLAIM_SAVED);
 
     const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
@@ -189,6 +189,39 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     expect(saved.refundRequestReason).toBe("이미 입금했어요");
     expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
     expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledWith(order.id);
+  });
+
+  it("계좌를 적는 사이 마감이 지나 화면이 환불 요청으로 보내도 신고와 계좌가 남고, 가게가 취소한 주문은 그대로 막는다(12-23 검토)", async () => {
+    const account = {
+      reason: "이미 입금했어요",
+      bankName: StoreBankName.KB_KOOKMIN,
+      bankAccountNumber: "110-302-1234567",
+      accountHolderName: "홍길동",
+    };
+    const { prisma, order } = await setupOrder({
+      orderStatus: OrderStatus.PAYMENT_PENDING,
+      paymentPendingAt: new Date(Date.now() - 60 * 60 * 1000),
+      paymentPendingDeadlineAt: new Date(Date.now() - 1000), // 이미 만료됨
+    });
+    const { service, lifecycleHook } = buildUserActionService();
+
+    // 화면은 다시 읽은 주문이 입금대기가 아니면 cancel-before-payment 대신 request-refund를 부른다
+    await expect(service.requestRefund(order.id, order.consumerId, account)).rejects.toThrow(
+      ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED_CLAIM_SAVED,
+    );
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
+    expect(saved.refundBankAccountNumber).toBe("110-302-1234567");
+    expect(saved.refundRequestReason).toBe("이미 입금했어요");
+    expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
+
+    const byStore = await setupOrder({ orderStatus: OrderStatus.CANCEL_COMPLETED });
+    await expect(
+      service.requestRefund(byStore.order.id, byStore.order.consumerId, account),
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
+    const untouched = await prisma.order.findUniqueOrThrow({ where: { id: byStore.order.id } });
+    expect(untouched.refundBankAccountNumber).toBeNull();
+    expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
   });
 
   it("가게가 취소한 주문에 '입금했어요' 취소를 보내면 예전처럼 막히고 계좌를 남기지 않는다(마감 취소만 받음)", async () => {

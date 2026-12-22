@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Param, Query } from "@nestjs/common";
+import { Controller, Get, HttpCode, HttpStatus, Param, Query, UseGuards } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiExtraModels } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
@@ -14,6 +14,7 @@ import {
   AdminStoreEntryRequestListResponseDto,
 } from "@apps/backend/modules/store-entry-request/dto/store-entry-request-admin.dto";
 import { StoreEntryRequestService } from "@apps/backend/modules/store-entry-request/store-entry-request.service";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 입점 요청 관리 컨트롤러 (관리자)
@@ -44,6 +45,7 @@ export class AdminStoreEntryRequestManagementController {
   }
 
   @Get("requests/:id")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 입점 요청 상세 조회",

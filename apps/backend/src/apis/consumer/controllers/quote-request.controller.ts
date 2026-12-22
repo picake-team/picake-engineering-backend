@@ -148,7 +148,7 @@ export class ConsumerQuoteRequestController {
     @Body() dto: ChooseQuoteDto,
     @Request() req: { user: JwtVerifiedPayload },
   ) {
-    return await this.quoteService.choose(req.user.sub, id, dto.quoteId);
+    return await this.quoteService.choose(req.user.sub, id, dto.quoteId, dto.expectedTotal);
   }
 
   @Post(":id/reservation")

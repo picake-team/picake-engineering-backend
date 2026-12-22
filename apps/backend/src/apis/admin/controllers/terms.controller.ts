@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
@@ -24,6 +25,7 @@ import {
 } from "@apps/backend/modules/terms/dto/terms.dto";
 import { TERMS_ERROR_MESSAGES } from "@apps/backend/modules/terms/constants/terms.constants";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 관리자 약관 관리 컨트롤러
@@ -92,6 +94,7 @@ export class AdminTermsController {
   }
 
   @Patch(":id/activate")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 약관 버전 활성화",

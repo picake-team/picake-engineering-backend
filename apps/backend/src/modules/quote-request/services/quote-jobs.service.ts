@@ -38,6 +38,13 @@ export async function eachBatch<T extends { id: string }>(
   }
 }
 
+/** 운영 알림이 실패했을 때 다시 보내 보는 동안(알릴 때부터). 주문 미확인 알림이 6시간까지만 다시 보는 것과 같다 */
+const OPS_RETRY_WINDOW_MS = 6 * MS_HOUR;
+
+function isPastRetryWindow(since: Date | null | undefined, dueAfterMs: number, now: Date): boolean {
+  return !since || now.getTime() - (since.getTime() + dueAfterMs) > OPS_RETRY_WINDOW_MS;
+}
+
 /**
  * 견적 요청 시간 일(기획 I-46 ②) — 5분마다, 켜질 때도 한 번(하루에 여러 번 배포해도 놓치지 않게).
  * ① 마감 시각이 지난 요청을 마감으로 바꾸고, 견적이 하나도 없었으면 손님에게 알린다
@@ -190,8 +197,18 @@ export class QuoteJobsService implements OnModuleInit, OnModuleDestroy {
             target.quoteRequestId,
             th.shop.name,
           );
-          // 디스코드가 끝내 받지 못하면 표시를 되돌려 다음 차례에 다시 보낸다(먼저 적어 두는 것은 겹쳐 돌 때 두 번 가지 않게, 12-23)
+          // 디스코드가 끝내 받지 못하면 표시를 되돌려 다음 차례에 다시 보낸다(먼저 적어 두는 것은 겹쳐 돌 때 두 번 가지 않게, 12-23).
+          // 알릴 때가 6시간 지났으면 그만둔다(웹후크가 지워지면 5분마다 끝없이 되풀이하던 것)
           if (sent === false) {
+            if (
+              isPastRetryWindow(
+                th.lastMessageAt,
+                QUOTE_LIMITS.UNENTERED_NO_REPLY_MINUTES * 60 * 1000,
+                now,
+              )
+            ) {
+              return;
+            }
             await this.prisma.chatThread.update({
               where: { id: th.id },
               data: { opsAlertedAt: th.opsAlertedAt },
@@ -218,7 +235,7 @@ export class QuoteJobsService implements OnModuleInit, OnModuleDestroy {
             chosenAt: { lte: new Date(now.getTime() - QUOTE_LIMITS.STALL_HOURS * MS_HOUR) },
             deadlineAt: { gt: now },
           },
-          select: { id: true, consumerId: true, chosenTargetId: true },
+          select: { id: true, consumerId: true, chosenTargetId: true, chosenAt: true },
           orderBy: { id: "asc" },
           take: BATCH,
         }),
@@ -258,8 +275,12 @@ export class QuoteJobsService implements OnModuleInit, OnModuleDestroy {
           r.id,
           target.store?.name ?? target.name,
         );
-        // 디스코드가 끝내 받지 못하면 표시를 되돌려 다음 차례에 다시 보낸다(12-23)
+        // 디스코드가 끝내 받지 못하면 표시를 되돌려 다음 차례에 다시 보낸다(12-23, 알릴 때가 6시간 지났으면 그만)
         if (sent === false) {
+          const waitingSince = [r.chosenAt, thread?.lastConsumerMessageAt]
+            .filter((d): d is Date => !!d)
+            .sort((x, y) => y.getTime() - x.getTime())[0];
+          if (isPastRetryWindow(waitingSince, QUOTE_LIMITS.STALL_HOURS * MS_HOUR, now)) return;
           await this.prisma.quoteRequest.update({
             where: { id: r.id },
             data: { stallAlertedAt: null },

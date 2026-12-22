@@ -138,6 +138,14 @@ export class ChooseQuoteDto {
   @IsString()
   @MaxLength(50)
   quoteId!: string;
+
+  @ApiPropertyOptional({
+    description: "손님이 화면에서 본 합계. 그사이 가게가 견적을 고쳐 다르면 400(다시 확인)",
+    example: 52000,
+  })
+  @IsOptional()
+  @IsInt()
+  expectedTotal?: number;
 }
 
 // ───────────────────────── 응답 ─────────────────────────

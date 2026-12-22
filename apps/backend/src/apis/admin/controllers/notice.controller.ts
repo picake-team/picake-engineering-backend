@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
@@ -21,6 +22,7 @@ import {
   NoticeListResponseDto,
   UpdateNoticeDto,
 } from "@apps/backend/modules/notice/dto/notice.dto";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 관리자 공지사항 관리 컨트롤러
@@ -63,6 +65,7 @@ export class AdminNoticeController {
   }
 
   @Delete(":id")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 공지사항 삭제" })
   @SwaggerResponse(200, { dataExample: { success: true } })
