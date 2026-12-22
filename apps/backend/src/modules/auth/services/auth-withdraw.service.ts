@@ -48,6 +48,23 @@ import { UploadService } from "@apps/backend/modules/upload/upload.service";
 import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
 import { ChatCleanupService } from "@apps/backend/modules/chat/services/chat-cleanup.service";
 import { ManualOrderService } from "@apps/backend/modules/manual-order/services/manual-order.service";
+/**
+ * 탈퇴를 저장한 뒤 바깥 일(연결 끊기·프로필 사진 지우기)을 기다리는 최대 시간. 애플 해지(최대 30초)나 S3가 느리면
+ * 탈퇴는 끝났는데 화면(10초에 끊음)에는 "회원탈퇴 실패"가 떴다(12-23 검토). 넘으면 응답하고 일은 뒤에서 마친다
+ */
+export const AFTER_WITHDRAWAL_WAIT_MS = 3000;
+
+async function waitAtMost(task: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    task,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 @Injectable()
 export class AuthWithdrawService {
   constructor(
@@ -270,27 +287,37 @@ export class AuthWithdrawService {
    */
   private async deleteProfileImageFile(audience: AudienceConst, url: string | null): Promise<void> {
     if (!url) return;
-    try {
-      await this.uploadService.deleteFilesByUrl([url]);
-    } catch (error) {
-      LoggerUtil.log(`탈퇴 뒤 프로필 사진 지우기 실패(탈퇴는 완료): audience=${audience}`);
-      SentryUtil.captureException(error, "warning", {
-        module: "auth-withdraw",
-        step: "profile-image",
-      });
-    }
+    const task = (async () => {
+      try {
+        await this.uploadService.deleteFilesByUrl([url]);
+      } catch (error) {
+        LoggerUtil.log(`탈퇴 뒤 프로필 사진 지우기 실패(탈퇴는 완료): audience=${audience}`);
+        SentryUtil.captureException(error, "warning", {
+          module: "auth-withdraw",
+          step: "profile-image",
+        });
+      }
+    })();
+    await waitAtMost(task, AFTER_WITHDRAWAL_WAIT_MS);
   }
 
+  /**
+   * 탈퇴를 저장한 뒤의 바깥 일(애플 해지·카카오·네이버 연결 끊기). 실패해도 탈퇴는 끝난 상태로 두고,
+   * 오래 걸리면 `AFTER_WITHDRAWAL_WAIT_MS`만 기다린 뒤 응답하고 나머지는 뒤에서 마친다.
+   */
   private async afterWithdrawal(audience: AudienceConst, run: () => Promise<void>): Promise<void> {
-    try {
-      await run();
-    } catch (error) {
-      LoggerUtil.log(`탈퇴 뒤 연결 끊기 실패(탈퇴는 완료): audience=${audience}`);
-      SentryUtil.captureException(error, "warning", {
-        module: "auth-withdraw",
-        step: "after-withdrawal",
-      });
-    }
+    const task = (async () => {
+      try {
+        await run();
+      } catch (error) {
+        LoggerUtil.log(`탈퇴 뒤 연결 끊기 실패(탈퇴는 완료): audience=${audience}`);
+        SentryUtil.captureException(error, "warning", {
+          module: "auth-withdraw",
+          step: "after-withdrawal",
+        });
+      }
+    })();
+    await waitAtMost(task, AFTER_WITHDRAWAL_WAIT_MS);
   }
 
   /**

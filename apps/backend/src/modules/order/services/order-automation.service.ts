@@ -146,6 +146,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
           paymentPendingDeadlineAt: order.paymentPendingDeadlineAt,
           paymentFinalReminderSentAt: order.paymentFinalReminderSentAt,
           now,
+          sendInBackground: true,
         });
         await this.trySendPaymentReminder({
           orderId,
@@ -153,6 +154,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
           paymentPendingDeadlineAt: order.paymentPendingDeadlineAt,
           paymentReminderSentAt: order.paymentReminderSentAt,
           now,
+          sendInBackground: true,
         });
       }
       return false;
@@ -174,6 +176,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
         pickupDate: order.pickupDate,
         pickupReminderSentAt: order.pickupReminderSentAt,
         now,
+        sendInBackground: true,
       });
 
       if (isPickupPendingDue(order.pickupDate, now)) {
@@ -460,6 +463,9 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
     pickupDate: Date;
     pickupReminderSentAt: Date | null;
     now: Date;
+    /** 손님·사장님이 화면을 열 때(sync)는 보내기(FCM·알림톡)를 기다리지 않는다 — 바깥이 느리면 목록·상세가 같이 늦어져서(12-23).
+     *  보내는 함수는 안에서 오류를 잡으므로 기다리지 않아도 된다. 배치는 차례로 보내려고 기다린다 */
+    sendInBackground?: boolean;
   }): Promise<void> {
     const { orderId, createdAt, pickupDate, pickupReminderSentAt, now } = params;
     if (pickupReminderSentAt) return;
@@ -476,7 +482,8 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
     });
     if (count !== 1) return;
 
-    await this.notificationOrderDispatchService.handlePickupReminder(orderId);
+    const send = this.notificationOrderDispatchService.handlePickupReminder(orderId);
+    if (!params.sendInBackground) await send;
   }
 
   /**
@@ -490,6 +497,9 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
     paymentPendingDeadlineAt: Date;
     paymentReminderSentAt: Date | null;
     now: Date;
+    /** 손님·사장님이 화면을 열 때(sync)는 보내기(FCM·알림톡)를 기다리지 않는다 — 바깥이 느리면 목록·상세가 같이 늦어져서(12-23).
+     *  보내는 함수는 안에서 오류를 잡으므로 기다리지 않아도 된다. 배치는 차례로 보내려고 기다린다 */
+    sendInBackground?: boolean;
   }): Promise<void> {
     const { orderId, paymentPendingAt, paymentPendingDeadlineAt, paymentReminderSentAt, now } =
       params;
@@ -507,7 +517,8 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
     });
     if (count !== 1) return;
 
-    await this.notificationOrderDispatchService.handlePaymentReminder(orderId);
+    const send = this.notificationOrderDispatchService.handlePaymentReminder(orderId);
+    if (!params.sendInBackground) await send;
   }
 
   /**
@@ -523,6 +534,9 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
     paymentPendingDeadlineAt: Date;
     paymentFinalReminderSentAt: Date | null;
     now: Date;
+    /** 손님·사장님이 화면을 열 때(sync)는 보내기(FCM·알림톡)를 기다리지 않는다 — 바깥이 느리면 목록·상세가 같이 늦어져서(12-23).
+     *  보내는 함수는 안에서 오류를 잡으므로 기다리지 않아도 된다. 배치는 차례로 보내려고 기다린다 */
+    sendInBackground?: boolean;
   }): Promise<void> {
     const { orderId, paymentPendingAt, paymentPendingDeadlineAt, paymentFinalReminderSentAt, now } =
       params;
@@ -540,6 +554,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
     });
     if (count !== 1) return;
 
-    await this.notificationOrderDispatchService.handlePaymentFinalReminder(orderId);
+    const send = this.notificationOrderDispatchService.handlePaymentFinalReminder(orderId);
+    if (!params.sendInBackground) await send;
   }
 }

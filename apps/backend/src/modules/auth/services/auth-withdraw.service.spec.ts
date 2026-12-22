@@ -19,7 +19,7 @@ import { AuthAppleOauthService } from "@apps/backend/modules/auth/services/auth-
 import { AuthKakaoOauthService } from "@apps/backend/modules/auth/services/auth-kakao-oauth.service";
 import { AuthNaverOauthService } from "@apps/backend/modules/auth/services/auth-naver-oauth.service";
 
-import { AuthWithdrawService } from "./auth-withdraw.service";
+import { AFTER_WITHDRAWAL_WAIT_MS, AuthWithdrawService } from "./auth-withdraw.service";
 import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
 import { ChatCleanupService } from "@apps/backend/modules/chat/services/chat-cleanup.service";
 import { ManualOrderService } from "@apps/backend/modules/manual-order/services/manual-order.service";
@@ -241,6 +241,37 @@ describe("AuthWithdrawService.withdraw", () => {
         }),
       });
       expect(authAppleOauthServiceMock.revokeToken).not.toHaveBeenCalled();
+    });
+
+    it("애플 해지가 오래 걸려도 3초만 기다리고 탈퇴 응답을 준다(화면이 10초에 끊어 '탈퇴 실패'로 보이던 것, 12-23)", async () => {
+      vi.useFakeTimers();
+      try {
+        prismaMock.consumer.findUnique.mockResolvedValue({
+          id: "consumer-1",
+          withdrawnAt: null,
+          profileImageUrl: "https://cdn.example.com/uploads/me.jpg",
+          appleRefreshToken: "encrypted-refresh-token",
+        } as any);
+        authAppleOauthServiceMock.revokeToken.mockReturnValueOnce(new Promise(() => undefined));
+        uploadMock.deleteFilesByUrl.mockReturnValueOnce(new Promise(() => undefined));
+
+        let finished = false;
+        const withdrawing = service
+          .withdraw(AUDIENCE.CONSUMER, "consumer-1", "탈퇴 사유")
+          .then(() => {
+            finished = true;
+          });
+        await vi.advanceTimersByTimeAsync(AFTER_WITHDRAWAL_WAIT_MS * 2);
+        await withdrawing;
+
+        expect(finished).toBe(true);
+        expect(prismaMock.consumer.update).toHaveBeenCalled();
+        expect(authAppleOauthServiceMock.revokeToken).toHaveBeenCalledWith(
+          "encrypted-refresh-token",
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("Apple refresh_token이 저장되어 있으면 탈퇴 시 revoke를 호출한다 (Apple 가이드라인 5.1.1(v))", async () => {

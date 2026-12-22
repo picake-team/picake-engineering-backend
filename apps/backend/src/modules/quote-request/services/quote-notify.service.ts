@@ -108,8 +108,9 @@ export class QuoteNotifyService {
     }
   }
 
-  async ops(kind: QuoteOpsAlertKind, requestId: string, storeName: string): Promise<void> {
-    await this.opsAlert.notifyQuote({ kind, requestId, storeName, at: new Date() });
+  /** 운영 디스코드 알림. 보냈으면 true, 끝내 못 보냈으면 false(던지지 않음 — 다시 볼 일은 부르는 쪽이 false를 보고 다음 차례에) */
+  async ops(kind: QuoteOpsAlertKind, requestId: string, storeName: string): Promise<boolean> {
+    return this.opsAlert.notifyQuote({ kind, requestId, storeName, at: new Date() });
   }
 
   private loadRequest(requestId: string) {

@@ -17,6 +17,7 @@ import {
   PRODUCT_ERROR_MESSAGES,
 } from "@apps/backend/modules/product/constants/product.constants";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
+import { applyCustomerSalesStatus } from "@apps/backend/modules/product/utils/customer-sales-status.util";
 import { ProductMapperUtil } from "@apps/backend/modules/product/utils/product-mapper.util";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
@@ -475,7 +476,11 @@ export class ProductListService {
       );
     }
 
-    const data = products;
+    // 가게를 정해 연 목록(정지된 가게도 링크로 열림)은 손님 목록 조건을 건너뛰므로, 예약을 받지 않는 가게 상품은
+    // 상품 상세처럼 판매중지로 보인다(P-91 — 카드는 "판매 중"인데 상세에서야 판매중지가 되던 것, 12-23)
+    const data = onlyListedStores
+      ? products
+      : await applyCustomerSalesStatus(this.prisma, products);
     const meta = calculatePaginationMeta(page, limit, totalItems);
 
     return { data, meta };
