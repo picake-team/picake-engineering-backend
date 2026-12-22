@@ -16,8 +16,8 @@ export class ConsumerOrderFcmPushService {
 
   /**
    * 구매자의 등록된 FCM 토큰에 주문 푸시를 발송합니다.
-   * Flutter `RemoteMessage.data`로 orderId·type이 전달되어,
-   * Flutter 앱에서 알림 탭 시 주문 상세 화면으로 이동할 수 있습니다.
+   * data에 orderId·type이 실리고, 앱은 알림을 누르면 `data.path`가 없을 때 `/order/{orderId}`를 엽니다
+   * (앱 레포 `docs/bridge-contract.md`).
    */
   async sendOrderPush(params: SendConsumerOrderPushParams): Promise<void> {
     await this.consumerFcmPushService.sendToConsumer({

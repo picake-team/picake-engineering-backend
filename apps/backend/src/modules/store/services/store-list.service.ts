@@ -500,19 +500,21 @@ export class StoreListService {
     return where;
   }
 
-  private buildStoreOrderBy(
-    sortBy: StoreSortBy,
-  ): Prisma.StoreOrderByWithRelationInput | Prisma.StoreOrderByWithRelationInput[] {
+  /**
+   * 같은 값끼리도 늘 같은 순서(마지막에 id). 저장 수가 같은 가게가 한 쪽(20곳)을 넘으면 DB가 질의마다 순서를 달리 줘
+   * 다음 쪽에 앞 쪽 가게가 또 오고 어떤 가게는 끝까지 안 나왔다(12-23)
+   */
+  private buildStoreOrderBy(sortBy: StoreSortBy): Prisma.StoreOrderByWithRelationInput[] {
     switch (sortBy) {
       case StoreSortBy.POPULAR:
-        return { likeCount: "desc" };
+        return [{ likeCount: "desc" }, { createdAt: "desc" }, { id: "asc" }];
       case StoreSortBy.LATEST:
       default:
-        return { createdAt: "desc" };
+        return [{ createdAt: "desc" }, { id: "asc" }];
     }
   }
 
-  /** 필터에 맞는 스토어 id 목록을 평균 별점 내림차순으로 페이지네이션 */
+  /** 필터에 맞는 스토어 id 목록을 평균 별점 내림차순(같으면 후기 많은 순 — 손님 웹이 화면에서 줄 세우던 것과 같게)으로 페이지네이션 */
   private async getStoreIdsOrderedByRating(
     storeIds: string[],
     page: number,
@@ -528,7 +530,7 @@ export class StoreListService {
         LEFT JOIN product_reviews pr ON pr.product_id = p.id AND pr.deleted_at IS NULL
         WHERE s.id IN (${Prisma.join(storeIds)})
         GROUP BY s.id, s.created_at
-        ORDER BY COALESCE(AVG(pr.rating), 0) DESC, s.created_at DESC
+        ORDER BY COALESCE(AVG(pr.rating), 0) DESC, COUNT(pr.id) DESC, s.created_at DESC, s.id ASC
         LIMIT ${limit}
         OFFSET ${skip}
       `,
@@ -565,7 +567,8 @@ export class StoreListService {
               )
             )
           ) ASC NULLS LAST,
-          s.created_at DESC
+          s.created_at DESC,
+          s.id ASC
         LIMIT ${limit}
         OFFSET ${skip}
       `,

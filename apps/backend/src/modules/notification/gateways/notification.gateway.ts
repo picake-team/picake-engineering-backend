@@ -36,11 +36,12 @@ export interface ChatUpdatedSocketPayload {
  * 실시간 알림 (namespace `/notifications`)
  * - SELLER: `seller_notification` (판매자 웹)
  * - USER: `user_order_notification` (사용자 웹 주문 알림)
- * 채팅(`/`)과 네임스페이스를 분리합니다.
+ * - 둘 다: `chat_updated` (채팅 새 글 신호 — 채팅 전용 소켓은 따로 없음)
+ * 계정의 모든 알림을 보내므로 판매자 웹이 지금 연 스토어 것만 고릅니다.
  */
 @Injectable()
 @WebSocketGateway({
-  namespace: "/notifications", // 네임스페이스 설정 (동일 계정의 채팅(`/`)과 분리)
+  namespace: "/notifications",
   // HTTP(main.ts)와 동일하게 CORS_ORIGIN allowlist 정책을 사용합니다.
   cors: createWebSocketCorsOptions(),
   path: "/socket.io/", // Socket.IO 엔드포인트 경로 명시 (배포 환경에서 WebSocket 연결 문제 해결)
