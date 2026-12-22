@@ -252,6 +252,22 @@ describe("견적 요청 (integration)", () => {
     expect(await prisma.quoteRequest.count()).toBe(0);
   });
 
+  it("채팅에서 차단한 가게는 물어볼 가게로 넣을 수 없다(그 가게는 견적을 보낼 수 없어서, 12-22 둘째 검토)", async () => {
+    const { prisma, write } = build();
+    const consumer = await createTestConsumer(prisma);
+    const seller = await createTestSeller(prisma);
+    const store = await createTestStore(prisma, seller.id, { name: "구름베이커리" });
+    const shop = await prisma.shop.create({ data: { storeId: store.id, name: store.name } });
+    await prisma.chatThread.create({
+      data: { consumerId: consumer.id, shopId: shop.id, blockedByConsumerAt: new Date() },
+    });
+
+    await expect(
+      write.createForConsumer(consumer.id, baseDto({ stores: [{ storeId: store.id }] }), NOW),
+    ).rejects.toThrow("차단한 가게에는 견적을 요청할 수 없어요.");
+    expect(await prisma.quoteRequest.count({ where: { consumerId: consumer.id } })).toBe(0);
+  });
+
   it("진행 중인 요청은 5개까지", async () => {
     const { prisma, write } = build();
     const consumer = await createTestConsumer(prisma);

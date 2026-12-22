@@ -23,6 +23,8 @@ import { StoreListService } from "@apps/backend/modules/store/services/store-lis
 import type { TermsService } from "@apps/backend/modules/terms/terms.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
+  createTestConsumer,
+  createTestOrder,
   createTestProduct,
   createTestSeller,
   createTestStore,
@@ -156,6 +158,49 @@ describe("AuthSellerReviewLoginService (integration)", () => {
     expect(
       withPhoto.every((order) => order.productImages[0] === "https://example.com/cake.jpg"),
     ).toBe(true);
+  });
+
+  it("다른 손님(손님 앱 심사관)이 이 가게에 방금 넣은 예약은 다시 로그인해도 남기고, 하루 지난 것만 지운다(12-22 검토)", async () => {
+    const prisma = getTestPrisma();
+    const { service } = buildService();
+    await service.sellerReviewLogin({ code: TEST_CODE });
+    const before = await reviewData();
+    const store = before.stores[0]!;
+    const product = before.products[0]!;
+
+    const reviewer = await createTestConsumer(prisma);
+    const fresh = await createTestOrder(prisma, {
+      consumerId: reviewer.id,
+      productId: product.id,
+      storeId: store.id,
+    });
+    const stale = await createTestOrder(
+      prisma,
+      { consumerId: reviewer.id, productId: product.id, storeId: store.id },
+      { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+    );
+    const freshNotice = await prisma.userNotification.create({
+      data: {
+        sellerId: before.seller!.id,
+        appSurface: "SELLER_WEB",
+        category: "ORDER",
+        storeId: store.id,
+        orderId: fresh.id,
+        title: "새 예약신청",
+        body: "손님 예약",
+      },
+    });
+
+    await service.sellerReviewLogin({ code: TEST_CODE });
+    const after = await reviewData();
+
+    expect(after.orders.some((o) => o.id === fresh.id)).toBe(true);
+    expect(after.orders.some((o) => o.id === stale.id)).toBe(false);
+    // 예시 주문 8건은 다시 만들어지고, 남긴 예약의 알림도 남는다
+    expect(after.orders.filter((o) => o.consumerId !== reviewer.id)).toHaveLength(8);
+    expect(
+      await prisma.userNotification.findUnique({ where: { id: freshNotice.id } }),
+    ).not.toBeNull();
   });
 
   it("예시 대화(기획 I-11): 손님 글로 끝나는 방 하나를 만들고, 심사관이 답하거나 차단해도 다시 로그인하면 처음 모양", async () => {

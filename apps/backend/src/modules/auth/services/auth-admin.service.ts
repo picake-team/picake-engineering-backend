@@ -26,16 +26,32 @@ import {
   AdminTotpVerifyLoginRequestDto,
 } from "@apps/backend/modules/auth/dto/auth-admin.dto";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
+import { ActAsOtpGuard } from "@apps/backend/modules/act-as/utils/act-as-otp-guard.util";
+import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
+
+/**
+ * 없는 아이디도 비밀번호 비교를 한 번 해서, 응답 시간으로 있는 아이디를 가려내지 못하게 한다(12-22 검토).
+ * 아무 데도 쓰지 않는 무작위 글자의 해시다(ADMIN_BCRYPT_SALT_ROUNDS와 같은 비용 12).
+ */
+const TIMING_DUMMY_PASSWORD_HASH = "$2b$12$/DQ1rCVOUA2hIgO9V6l0POzQpRF0OIzswXGJBhZOF2v31ziQlZcRi";
 
 /**
  * 관리자 인증 서비스 (회원가입·로그인·TOTP)
  */
 @Injectable()
 export class AuthAdminService {
+  /**
+   * 로그인 2단계 OTP 지키기(12-22 검토) — 가게 대신 입력 OTP와 같은 규칙: 관리자마다 15분 안에 5번 틀리면 15분 막고
+   * (막힐 때 운영 알림 한 번), 한 번 쓴 코드는 90초 동안 다시 받지 않는다. 전에는 접속 주소마다 분당 10번만 막아
+   * 비밀번호를 아는 사람이 주소를 바꿔 가며 코드를 맞힐 수 있었다.
+   */
+  private readonly loginOtpGuard = new ActAsOtpGuard();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtUtil: JwtUtil,
     private readonly adminConfigService: AdminConfigService,
+    private readonly opsAlert: OpsAlertService,
   ) {}
 
   /**
@@ -71,12 +87,12 @@ export class AuthAdminService {
    */
   async login(dto: AdminLoginRequestDto) {
     const admin = await this.prisma.admin.findUnique({ where: { username: dto.username } });
-    if (!admin || !admin.isActive) {
-      throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ADMIN_LOGIN_INVALID_CREDENTIALS);
-    }
-
-    const passwordMatch = await bcrypt.compare(dto.password, admin.passwordHash);
-    if (!passwordMatch) {
+    // 없는 아이디·꺼진 계정도 비교를 한 번 한다(응답 시간이 같게)
+    const passwordMatch = await bcrypt.compare(
+      dto.password,
+      admin?.passwordHash ?? TIMING_DUMMY_PASSWORD_HASH,
+    );
+    if (!admin || !admin.isActive || !passwordMatch) {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ADMIN_LOGIN_INVALID_CREDENTIALS);
     }
 
@@ -127,6 +143,7 @@ export class AuthAdminService {
       where: { id: payload.sub },
       select: {
         id: true,
+        username: true,
         isActive: true,
         approvalStatus: true,
         isTotpEnabled: true,
@@ -142,6 +159,8 @@ export class AuthAdminService {
       throw new ForbiddenException(AUTH_ERROR_MESSAGES.ADMIN_NOT_APPROVED);
     }
 
+    // 막힌 동안은 맞는 코드도 받지 않는다
+    this.loginOtpGuard.assertNotLocked(admin.id);
     const isValid = speakeasy.totp.verify({
       secret: admin.totpSecret,
       encoding: "base32",
@@ -150,8 +169,18 @@ export class AuthAdminService {
     });
 
     if (!isValid) {
+      const locked = this.loginOtpGuard.recordFailure(admin.id);
+      if (locked) {
+        void this.opsAlert.notifyAdminLoginOtpLocked({
+          adminUsername: admin.username,
+          failures: locked.failures,
+          lockedUntil: locked.until,
+        });
+      }
       throw new BadRequestException(AUTH_ERROR_MESSAGES.OTP_CODE_INVALID);
     }
+    // 같은 코드로 두 번 들어가지 않게(코드는 앞뒤 30초까지 맞아 90초쯤 다시 쓸 수 있었음)
+    this.loginOtpGuard.consume(admin.id, dto.totpCode);
 
     return await this.jwtUtil.generateTokenPair({ sub: admin.id, aud: AUDIENCE.ADMIN });
   }

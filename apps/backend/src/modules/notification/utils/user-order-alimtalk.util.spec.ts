@@ -21,6 +21,7 @@ vi.mock(
         ...actual.USER_ORDER_ALIMTALK_TEMPLATE_IDS,
         CANCEL_REFUND_PENDING_BY_ADMIN: "TEST_ADMIN_REVERT",
         PICKUP_COMPLETED: "TEST_PICKUP_COMPLETED",
+        CONFIRMED: "TEST_CONFIRMED",
       },
     };
   },
@@ -104,6 +105,28 @@ describe("픽업 완료 알림톡(M-05 후기 유도)", () => {
 
   it("견적으로 만든 예약(상품 없음)은 후기를 받지 않아 보내지 않는다", () => {
     expect(toPickupCompleted({ ...order, productId: null })).toBeNull();
+  });
+});
+
+describe("예약 확정 알림톡(M-03, 12-22 검토)", () => {
+  // order의 픽업은 2026-12-15 14:00(한국)
+  const toConfirmed = (now: Date) =>
+    buildUserOrderAlimtalkPayload(
+      {
+        fromStatus: OrderStatus.PAYMENT_COMPLETED,
+        toStatus: OrderStatus.CONFIRMED,
+        source: ORDER_STATUS_TRANSITION_SOURCE.SELLER_STATUS_UPDATE,
+      } as never,
+      order,
+      now,
+    );
+
+  it("픽업 전에 확정하면 보낸다", () => {
+    expect(toConfirmed(new Date("2026-12-14T05:00:00.000Z"))?.templateId).toBe("TEST_CONFIRMED");
+  });
+
+  it("픽업이 지난 뒤 확정하면 보내지 않는다(손님이 이미 받아 감 — '픽업 전날 안내'가 뒤늦게 가던 것)", () => {
+    expect(toConfirmed(new Date("2026-12-16T05:00:00.000Z"))).toBeNull();
   });
 });
 

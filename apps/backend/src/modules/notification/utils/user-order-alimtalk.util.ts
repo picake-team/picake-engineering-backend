@@ -162,6 +162,7 @@ export function buildPaymentReminderAlimtalkPayload(
 export function buildUserOrderAlimtalkPayload(
   payload: Pick<OrderStatusTransitionPayload, "fromStatus" | "toStatus" | "source">,
   order: UserOrderAlimtalkOrderInfo,
+  now: Date = new Date(),
 ): UserOrderAlimtalkPayload | null {
   const base = buildCommonVariables(order);
   if (!base) return null;
@@ -203,6 +204,9 @@ export function buildUserOrderAlimtalkPayload(
 
     // 템플릿3 예약확정 (판매자 확정)
     case OrderStatus.CONFIRMED: {
+      // 픽업이 이미 지났으면 보내지 않는다 — 입금완료를 확정하지 않은 채 손님이 받아 간 뒤 정리로 누르면
+      // "예약이 확정되었습니다 … 픽업 전날 안내"가 뒤늦게 갔다(P-07이 지난 예약신청 확인을 막은 까닭과 같음, 12-22 검토)
+      if (order.pickupDate && order.pickupDate.getTime() <= now.getTime()) return null;
       return emit(T.CONFIRMED, {
         ...base,
         "#{결제금액}": 결제금액,

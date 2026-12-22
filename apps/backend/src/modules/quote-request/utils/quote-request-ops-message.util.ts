@@ -34,6 +34,9 @@ export function buildNewQuoteRequestDiscordMessage(
   const summary = buildSummary(
     {
       ...row,
+      // 맛 메모는 손님이 쓴 글이라 넣지 않는다(설명·요청 사항과 같게, SC-45). 11-14부터 요청서가 묻지 않지만
+      // 서버는 아직 받아서, 옛 화면·직접 보낸 요청의 글이 "케이크" 칸에 그대로 실렸다(12-22 검토)
+      flavorNote: null,
       areaName: row.areaName ? plain(row.areaName) : null,
       areaSido: row.areaSido ? plain(row.areaSido) : null,
       areaFullName: row.areaFullName ? plain(row.areaFullName) : null,

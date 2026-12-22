@@ -87,6 +87,20 @@ export class QuoteRequestWriteService {
     if (area.onlyDesignatedStores && stores.length !== 1) {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.ONLY_STORE_NEEDS_ONE);
     }
+    // 채팅에서 차단한 가게는 넣지 않는다 — 그 가게는 견적을 보낼 수 없는데(P-81) 요청서·연락처만 가던 것(12-22 검토)
+    const storeIds = stores.map((s) => s.storeId).filter((id): id is string => !!id);
+    if (
+      storeIds.length > 0 &&
+      (await this.prisma.chatThread.count({
+        where: {
+          consumerId,
+          blockedByConsumerAt: { not: null },
+          shop: { storeId: { in: storeIds } },
+        },
+      })) > 0
+    ) {
+      throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.BLOCKED_STORE);
+    }
 
     const openCount = await this.prisma.quoteRequest.count({
       where: { consumerId, ...ongoingWhere(now) },
