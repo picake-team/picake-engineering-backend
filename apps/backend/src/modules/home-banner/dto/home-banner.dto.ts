@@ -85,7 +85,11 @@ export class CreateHomeBannerDto {
 
   @ApiPropertyOptional({ example: "https://picakes.com/event" })
   @IsOptional()
-  @IsUrl({}, { message: "올바른 URL 형식이 아닙니다." })
+  // https://가 없으면 손님 웹이 앱 안 경로로 읽어 없는 페이지로 갔다(12-23) — 앞까지 적은 주소만 받는다
+  @IsUrl(
+    { require_protocol: true, protocols: ["http", "https"] },
+    { message: "올바른 URL 형식이 아닙니다. https://로 시작하는 주소로 넣어 주세요." },
+  )
   @MaxLength(2048)
   linkUrl?: string;
 
@@ -123,7 +127,11 @@ export class UpdateHomeBannerDto {
 
   @ApiPropertyOptional({ example: "https://picakes.com/event", nullable: true })
   @IsOptional()
-  @IsUrl({}, { message: "올바른 URL 형식이 아닙니다." })
+  // https://가 없으면 손님 웹이 앱 안 경로로 읽어 없는 페이지로 갔다(12-23) — 앞까지 적은 주소만 받는다
+  @IsUrl(
+    { require_protocol: true, protocols: ["http", "https"] },
+    { message: "올바른 URL 형식이 아닙니다. https://로 시작하는 주소로 넣어 주세요." },
+  )
   @MaxLength(2048)
   linkUrl?: string | null;
 

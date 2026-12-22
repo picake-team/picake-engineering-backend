@@ -116,7 +116,9 @@ export class UpdateProductRequestDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_OPTIONS)
+  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_OPTIONS, {
+    message: `추가 옵션은 최대 ${CUSTOM_OPTION_LIMITS.MAX_OPTIONS}개까지 등록할 수 있어요.`,
+  })
   @ValidateNested({ each: true })
   @Type(() => CustomOptionDto)
   customOptions?: CustomOptionDto[];

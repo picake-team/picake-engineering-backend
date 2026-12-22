@@ -62,7 +62,7 @@ const USER_ORDER_NOTIFICATION_SELECT = {
  * 구매자 알림 발송 흐름:
  *   1. DB 저장 (UserNotification)
  *   2. Socket.IO 실시간 발송 → 앱 내 WebView가 포그라운드인 경우 즉시 수신
- *   3. FCM 푸시 발송       → 앱이 백그라운드이거나 종료된 경우 Flutter가 시스템 알림으로 표시
+ *   3. FCM 푸시 발송       → 앱이 백그라운드이거나 종료된 경우 휴대폰이 시스템 알림으로 표시
  *   4. 카카오 알림톡 발송   → 앱 미설치·미접속 사용자에게도 도달 (등록된 템플릿이 있는 상태만)
  */
 @Injectable()
@@ -324,7 +324,7 @@ export class NotificationOrderDispatchService {
    * 구매자에게 USER_WEB 주문 알림을 발송합니다.
    *
    * - Socket.IO: 앱 내 WebView가 포그라운드일 때 즉시 수신
-   * - FCM 푸시: 앱이 백그라운드·종료 상태일 때 Flutter가 시스템 알림으로 표시
+   * - FCM 푸시: 앱이 백그라운드·종료 상태일 때 휴대폰이 시스템 알림으로 표시
    * - 카카오 알림톡: 앱 미설치·미접속 사용자에게도 도달 (등록된 템플릿이 있는 상태만)
    */
   private async dispatchUserOrderNotification(

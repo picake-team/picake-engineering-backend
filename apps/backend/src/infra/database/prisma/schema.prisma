@@ -1344,7 +1344,7 @@ model ConsumerNotificationPreference {
   @@map("consumer_notification_preferences")
 }
 
-/// 판매자 앱(Flutter, 기획 I-48) FCM 토큰 (판매자 단위, 디바이스/설치 단위 1토큰). 구매자 토큰과 같은 규칙
+/// 판매자 앱(기획 I-48) FCM 토큰 (판매자 단위, 디바이스/설치 단위 1토큰). 구매자 토큰과 같은 규칙
 model SellerFcmToken {
   id        String   @id @default(cuid())
   sellerId  String   @map("seller_id")
@@ -1360,7 +1360,7 @@ model SellerFcmToken {
   @@map("seller_fcm_tokens")
 }
 
-/// 구매자 앱(Flutter) FCM 토큰 (구매자 단위, 디바이스/설치 단위 1토큰)
+/// 구매자 앱 FCM 토큰 (구매자 단위, 디바이스/설치 단위 1토큰)
 model ConsumerFcmToken {
   id         String   @id @default(cuid())
   consumerId String   @map("consumer_id")

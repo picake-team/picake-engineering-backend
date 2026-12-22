@@ -126,6 +126,12 @@ export class SearchTrendService implements OnModuleInit {
         mergeNormalizedTrends(parts),
         endDate,
       );
+      if (result.items.length === 0 && this.cache && this.cache.result.items.length > 0) {
+        // 답은 왔는데 순위가 비면(데이터랩 값이 늦거나 빔) 있던 순위를 지우지 않고 실패처럼 30분 뒤 다시(12-23)
+        this.lastFailureAt = now.getTime();
+        LoggerUtil.log("요즘 뜨는 검색어: 받은 순위가 비어 지난 목록 유지");
+        return;
+      }
       this.cache = {
         result,
         fetchedAt: now.getTime(),

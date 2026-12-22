@@ -18,7 +18,7 @@ export const SELLER_TEST_PUSH_COPY = {
 } as const;
 
 /**
- * 판매자 앱(Flutter, 기획 I-48) 대상 FCM 푸시.
+ * 판매자 앱(기획 I-48) 대상 FCM 푸시.
  *
  * 푸시 `data.path`는 판매자 웹 경로입니다. 앱은 띄우는 주소 뒤에 path를 붙여 그 화면을 엽니다.
  * 알림 종류가 늘어도 path만 달라지므로 앱을 고칠 필요가 없습니다.
