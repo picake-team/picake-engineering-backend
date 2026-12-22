@@ -55,14 +55,22 @@ export class AdminAccountService {
       throw new BadRequestException(ADMIN_MANAGEMENT_ERROR_MESSAGES.APPROVAL_ALREADY_PROCESSED);
     }
 
+    // 아직 기다리는 중일 때만 바꾼다. 두 관리자(두 탭)가 거의 같이 승인·거절을 누르면 둘 다 위 확인을 지나
+    // 나중 것이 덮었다 — 거절한 화면엔 "거절됨"인데 실제로는 승인된 관리자가 생길 수 있었다(12-22 검토)
     const now = new Date();
-    return this.prisma.admin.update({
-      where: { id: adminId },
+    const { count } = await this.prisma.admin.updateMany({
+      where: { id: adminId, approvalStatus: "PENDING" },
       data: {
         approvalStatus: dto.approvalStatus,
         approvedAt: dto.approvalStatus === "APPROVED" ? now : null,
         rejectedAt: dto.approvalStatus === "REJECTED" ? now : null,
       },
+    });
+    if (count !== 1) {
+      throw new BadRequestException(ADMIN_MANAGEMENT_ERROR_MESSAGES.APPROVAL_ALREADY_PROCESSED);
+    }
+    return this.prisma.admin.findUniqueOrThrow({
+      where: { id: adminId },
       select: ADMIN_ACCOUNT_SELECT,
     });
   }
