@@ -6,7 +6,11 @@ export const REVIEW_ERROR_MESSAGES = {
   REVIEW_QUOTE_ORDER: "견적으로 만든 예약은 아직 후기를 쓸 수 없어요.",
   REVIEW_ALREADY_WRITTEN: "해당 주문에 대한 후기가 이미 등록되어 있어요.",
   REVIEW_REVOKED_CANNOT_REWRITE: "삭제한 후기는 동일 주문으로 다시 작성할 수 없어요.",
+  REVIEW_CONTENT_TOO_LONG: "후기는 2,000자까지 쓸 수 있어요.",
 } as const;
+
+/** 후기 글 최대 글자 수 — 손님 웹 후기 칸 maxLength와 같다 */
+export const REVIEW_CONTENT_MAX_LENGTH = 2000;
 
 export const REVIEW_SUCCESS_MESSAGES = {
   REVIEW_DELETED: "후기가 삭제됐어요.",

@@ -8,9 +8,11 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
 import { PaginationMetaResponseDto } from "@apps/backend/common/dto/pagination-response.dto";
@@ -63,6 +65,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Post("requests/:id/stores")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 가게 추가(SC-46 ⑤)",
@@ -76,6 +79,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Post("requests/:id/stores/:targetId/link")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 그 가게만의 견적 링크 만들기(SC-46 ⑥)" })
   @SwaggerAuthResponses()
@@ -84,6 +88,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Put("requests/:id/stores/:targetId/quote")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 대신 적기(SC-46 ⑦)",
@@ -101,6 +106,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Post("requests/:id/stores/:targetId/decline")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 대신 적기 — 어려워요" })
   @SwaggerAuthResponses()
@@ -114,6 +120,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Post("requests/:id/chosen-notified")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 고른 입점 전 가게에 알렸어요(SC-46 ⑧)" })
   @SwaggerAuthResponses()
@@ -123,6 +130,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Post("requests/:id/close")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) 요청 마감하기(SC-46 ⑨, 장난·받을 수 없는 요청)" })
   @SwaggerAuthResponses()

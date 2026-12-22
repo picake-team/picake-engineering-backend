@@ -10,6 +10,10 @@ import {
   Min,
   ArrayMaxSize,
 } from "class-validator";
+import {
+  REVIEW_CONTENT_MAX_LENGTH,
+  REVIEW_ERROR_MESSAGES,
+} from "@apps/backend/modules/review/constants/review.constants";
 
 /**
  * 마이페이지 — 픽업 완료 주문 기준 후기 작성 요청 DTO
@@ -37,11 +41,11 @@ export class CreateMyReviewRequestDto {
   @ApiProperty({
     description: "후기 내용",
     example: "정말 맛있었어요! 다음에도 주문할게요.",
-    maxLength: 2000,
+    maxLength: REVIEW_CONTENT_MAX_LENGTH,
   })
   @IsNotEmpty()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(REVIEW_CONTENT_MAX_LENGTH, { message: REVIEW_ERROR_MESSAGES.REVIEW_CONTENT_TOO_LONG })
   content: string;
 
   @ApiPropertyOptional({

@@ -301,7 +301,11 @@ Sentry에서 태그: `responseId: 1706004000000-error-uuid-hex`
    - 서비스에서 직접 `SentryUtil.captureException()` 호출
    - 예: DB 연결 실패, WebSocket 연결 에러, 알림 발송 실패(`notification-order-dispatch.service.ts`의 픽업/재입금 안내 발송 등)
 
-4. **401로 돌려주지만 남겨야 하는 에러**
+4. **Nest 예외가 아닌데 4xx인 에러** (2026-12-23)
+   - 요청 본문이 JSON 한도(기본 100kb)를 넘으면 body-parser가 Nest 예외가 아닌 `type: "entity.too.large"` 오류를 낸다. 그대로 두면 500·빈 글이 되고 Sentry에 `error`로 쌓였다 → 공통 오류 응답(`localizeKnownException`)이 413 "보내는 내용이 너무 커요…"로 바꿔 보내고 Sentry에는 보내지 않는다
+   - 업로드 파일이 10MB를 넘을 때 multer의 영어 "File too large"(413)도 같은 곳에서 "파일이 너무 커요. 10MB 이하로 올려 주세요."로 바꾼다(웹은 영어 글을 보이지 않고 "일시적인 오류"만 보였다)
+
+5. **401로 돌려주지만 남겨야 하는 에러**
    - 로그인 확인(`jwt.strategy.ts`) 중 DB 오류처럼 토큰과 무관한 실패는 401로 응답해 위 2번 규칙으로는 안 남는다 → `SentryUtil.captureExceptionThrottled`로 남긴다
    - 장애 중에는 모든 요청이 여기로 오므로 같은 key는 1분에 한 번만 보낸다(무료 플랜 한도 보호)
 

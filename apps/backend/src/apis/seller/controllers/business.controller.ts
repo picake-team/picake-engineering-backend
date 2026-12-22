@@ -1,5 +1,7 @@
 import { Controller, Post, Body, Get, Query, HttpCode, HttpStatus } from "@nestjs/common";
 import { ApiTags, ApiOperation } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
+import { ThrottleMessage } from "@apps/backend/common/decorators/throttle-message.decorator";
 import { BusinessService } from "@apps/backend/modules/business/business.service";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
@@ -14,6 +16,8 @@ import {
   NTS_API_ERROR_MESSAGES,
   KFTC_API_ERROR_MESSAGES,
   BUSINESS_ERROR_MESSAGES,
+  BUSINESS_CHECK_THROTTLE,
+  BUSINESS_CHECK_TOO_FAST,
 } from "@apps/backend/modules/business/constants/business.contants";
 
 /**
@@ -31,6 +35,9 @@ export class SellerBusinessController {
    */
   @Post("validate")
   @HttpCode(HttpStatus.OK)
+  // 국세청·공정위 공공데이터 API는 하루 한도를 같이 쓴다 — 한 사람이 다 쓰면 그날 다른 사장님 가게 만들기가 멈춘다(12-23 검토)
+  @Throttle({ default: BUSINESS_CHECK_THROTTLE })
+  @ThrottleMessage(BUSINESS_CHECK_TOO_FAST)
   @ApiOperation({
     summary: "(로그인 필요) 사업자등록번호 진위확인하여 정상 영업 상태인지 확인",
     description:
@@ -68,6 +75,8 @@ export class SellerBusinessController {
    */
   @Get("online-trading-company/detail")
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: BUSINESS_CHECK_THROTTLE })
+  @ThrottleMessage(BUSINESS_CHECK_TOO_FAST)
   @ApiOperation({
     summary: "(로그인 필요) 통신판매사업자 등록상세 조회하여 정상 영업 상태인지 확인",
     description:

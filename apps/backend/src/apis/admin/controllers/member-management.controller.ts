@@ -1,6 +1,17 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiExtraModels } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
 import { PaginationMetaResponseDto } from "@apps/backend/common/dto/pagination-response.dto";
@@ -38,6 +49,7 @@ export class AdminMemberManagementController {
   constructor(private readonly memberManagementService: MemberManagementService) {}
 
   @Get("consumers")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 구매자 목록 조회",
@@ -51,6 +63,7 @@ export class AdminMemberManagementController {
   }
 
   @Patch("consumers/:id/active")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 구매자 계정 활성/비활성 변경",
@@ -70,6 +83,7 @@ export class AdminMemberManagementController {
   }
 
   @Get("sellers")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 판매자 목록 조회",
@@ -84,6 +98,7 @@ export class AdminMemberManagementController {
   }
 
   @Patch("sellers/:id/active")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 판매자 계정 활성/비활성 변경",

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
+import { BODY_TOO_LARGE_MESSAGE } from "@apps/backend/common/interceptors/error-response.interceptor";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
 import { JwtUtil } from "@apps/backend/modules/auth/utils/jwt.util";
@@ -122,11 +123,12 @@ describe("POST /v1/consumer/quote-requests/photo-read (e2e)", () => {
         .set("Content-Type", "application/json")
         .send(JSON.stringify(body));
     // 작은 본문은 파서를 지나 인증에서 막히고(401), 큰 본문은 기본 파서가 인증보다 먼저 막는다.
-    // 기본 파서의 한도 오류는 Nest 예외가 아니어서 공통 오류 응답이 500으로 내보낸다(이 작업 전부터의 동작)
+    // 기본 파서의 한도 오류는 Nest 예외가 아니어서 예전엔 500·빈 글이었다 → 공통 오류 응답이 413 한국어로(12-23)
     expect((await send({ pad: "a" })).status).toBe(401);
     const big = await send({ pad: "a".repeat(200 * 1024) });
-    expect(big.status).toBe(500);
+    expect(big.status).toBe(413);
     expect(big.body.success).toBe(false);
+    expect(big.body.data.message).toBe(BODY_TOO_LARGE_MESSAGE);
   });
 
   it("큰 JSON은 POST 그 경로 하나만: 앞부분만 같은 경로·다른 메서드는 기본 한도(100kb)", async () => {
@@ -140,9 +142,10 @@ describe("POST /v1/consumer/quote-requests/photo-read (e2e)", () => {
     ];
     for (const make of cases) {
       const res = await make().set("Content-Type", "application/json").send(body);
-      // 큰 사진 경로였다면 읽은 뒤 없는 경로(404)가 됐을 것. 기본 파서가 먼저 막는다(위와 같은 500)
-      expect(res.status).toBe(500);
+      // 큰 사진 경로였다면 읽은 뒤 없는 경로(404)가 됐을 것. 기본 파서가 먼저 막는다(위와 같은 413)
+      expect(res.status).toBe(413);
       expect(res.body.success).toBe(false);
+      expect(res.body.data.message).toBe(BODY_TOO_LARGE_MESSAGE);
     }
   });
 

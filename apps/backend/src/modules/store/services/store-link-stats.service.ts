@@ -4,7 +4,10 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { OrderEntrySource } from "@apps/backend/infra/database/prisma/generated/client";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
-import { STORE_ERROR_MESSAGES } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  CUSTOMER_VIEWABLE_STORE_WHERE,
+  STORE_ERROR_MESSAGES,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { StoreOwnershipUtil } from "@apps/backend/modules/store/utils/store-ownership.util";
 import { StoreLinkStatsResponseDto } from "@apps/backend/modules/store/dto/store-link-stats.dto";
 
@@ -62,10 +65,13 @@ export class StoreLinkStatsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** 링크로 들어온 기기를 남긴다. 같은 기기는 가게마다 한 줄이고 마지막 방문 시각만 바꾼다 */
+  /**
+   * 링크로 들어온 기기를 남긴다. 같은 기기는 가게마다 한 줄이고 마지막 방문 시각만 바꾼다.
+   * 손님이 열 수 있는 가게만 센다 — 예시·탈퇴 가게는 가게 화면이 없는 가게라 방문이 생길 수 없다(12-23 검토: 로그인 없이 부를 수 있어 숫자만 쌓였다)
+   */
   async recordVisit(storeId: string, visitorKey: string): Promise<void> {
-    const store = await this.prisma.store.findUnique({
-      where: { id: storeId },
+    const store = await this.prisma.store.findFirst({
+      where: { id: storeId, ...CUSTOMER_VIEWABLE_STORE_WHERE },
       select: { id: true },
     });
     if (!store) throw new NotFoundException(STORE_ERROR_MESSAGES.NOT_FOUND);
