@@ -16,7 +16,10 @@ import { buildProductKeywordOrConditions } from "@apps/backend/modules/product/u
 import { StoreMapperUtil } from "@apps/backend/modules/store/utils/store-mapper.util";
 import { ProductResponseDto } from "@apps/backend/modules/product/dto/product-detail.dto";
 import { StoreResponseDto } from "@apps/backend/modules/store/dto/store-detail.dto";
-import { StoreSortBy } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  CUSTOMER_VIEWABLE_STORE_WHERE,
+  StoreSortBy,
+} from "@apps/backend/modules/store/constants/store.constants";
 import {
   parseRegionsParam,
   buildStoreWhereInputForRegions,
@@ -64,15 +67,19 @@ export class LikeUserListService {
       maxPrice,
       productCategoryTypes,
     });
-    const storeWhere: Prisma.StoreWhereInput =
-      Object.keys(productFilterWhere).length > 0
-        ? { AND: [baseStoreWhere, productFilterWhere] }
-        : baseStoreWhere;
+    // 탈퇴한 사장님 가게·예시 스토어는 눌러도 없는 가게라 목록에서 뺀다(가게 화면과 같게)
+    const storeWhere: Prisma.StoreWhereInput = {
+      AND: [
+        CUSTOMER_VIEWABLE_STORE_WHERE,
+        baseStoreWhere,
+        ...(Object.keys(productFilterWhere).length > 0 ? [productFilterWhere] : []),
+      ],
+    };
     const orderBy = this.buildStoreOrderByForRelation(sortBy ?? StoreSortBy.LATEST);
 
     const where: Prisma.StoreLikeWhereInput = {
       consumerId: userId,
-      ...(Object.keys(storeWhere).length > 0 ? { store: storeWhere } : {}),
+      store: storeWhere,
     };
 
     const totalItems = await this.prisma.storeLike.count({ where });

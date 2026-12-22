@@ -273,6 +273,32 @@ export function buildActAsOtpLockedMessage(alert: ActAsOtpLockedAlert, ctx: OpsA
   });
 }
 
+export interface PhoneVerificationBudgetAlert {
+  lastHour: number;
+  lastDay: number;
+  hourlyMax: number;
+  dailyMax: number;
+  at: Date;
+}
+
+/** 인증번호 문자가 서버 전체 한도에 닿아 막음(번호를 바꿔 가며 보내는 남용 막기, 12-22) */
+export function buildPhoneVerificationBudgetMessage(
+  alert: PhoneVerificationBudgetAlert,
+  ctx: OpsAlertContext,
+) {
+  return embed(ctx, {
+    title: "⚠️ 인증번호 문자가 한도에 닿아 잠시 막았어요",
+    hint: "막힌 동안은 새 가입·번호 인증이 안 돼요. 가입이 몰린 게 아니면 번호를 바꿔 가며 문자를 보내는 남용일 수 있어요. 한도는 서버 `PHONE_VERIFICATION_GLOBAL_*`",
+    fields: [
+      { name: "1시간", value: `${alert.lastHour}건 (한도 ${alert.hourlyMax})` },
+      { name: "24시간", value: `${alert.lastDay}건 (한도 ${alert.dailyMax})` },
+    ],
+    footer: "인증번호 문자",
+    at: alert.at,
+    color: "urgent",
+  });
+}
+
 export interface ActAsStartedAlert {
   storeId: string;
   storeName: string;

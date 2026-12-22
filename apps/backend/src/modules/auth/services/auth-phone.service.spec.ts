@@ -4,8 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockDeep } from "vitest-mock-extended";
 
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
-import { AUTH_ERROR_MESSAGES } from "@apps/backend/modules/auth/constants/auth.constants";
+import {
+  AUTH_ERROR_MESSAGES,
+  PHONE_VERIFICATION_GLOBAL_DAILY_MAX,
+  PHONE_VERIFICATION_GLOBAL_HOURLY_MAX,
+} from "@apps/backend/modules/auth/constants/auth.constants";
 import { AuthSmsService } from "@apps/backend/modules/auth/services/auth-sms.service";
+import type { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 
 import { AuthPhoneService } from "./auth-phone.service";
 
@@ -14,6 +19,7 @@ describe("AuthPhoneService 문자 인증 남용 막기", () => {
   const prismaMock = mockDeep<PrismaService>();
   const smsMock = { sendVerificationCode: vi.fn() };
   const configMock = { get: vi.fn(() => "production") } as unknown as ConfigService;
+  const opsAlertMock = { notifyPhoneVerificationBudget: vi.fn() };
   const phone = "01012345678";
   const dto = { phone, audience: "consumer", purpose: "registration" } as never;
   let service: AuthPhoneService;
@@ -23,9 +29,16 @@ describe("AuthPhoneService 문자 인증 남용 막기", () => {
     prismaMock.phoneVerification.findMany.mockReset();
     prismaMock.phoneVerification.findFirst.mockReset();
     prismaMock.phoneVerification.update.mockReset();
+    prismaMock.phoneVerification.count.mockReset();
+    prismaMock.phoneVerification.count.mockResolvedValue(0);
     prismaMock.$transaction.mockImplementation(((fn: (tx: PrismaService) => Promise<unknown>) =>
       fn(prismaMock)) as never);
-    service = new AuthPhoneService(prismaMock, smsMock as unknown as AuthSmsService, configMock);
+    service = new AuthPhoneService(
+      prismaMock,
+      smsMock as unknown as AuthSmsService,
+      configMock,
+      opsAlertMock as unknown as OpsAlertService,
+    );
   });
 
   const sent = (agoMs: number, purpose = "consumer:registration") => ({
@@ -47,6 +60,33 @@ describe("AuthPhoneService 문자 인증 남용 막기", () => {
     );
     await expect(service.sendVerificationCode(dto)).rejects.toThrow(
       AUTH_ERROR_MESSAGES.PHONE_VERIFICATION_DAILY_LIMIT,
+    );
+    expect(smsMock.sendVerificationCode).not.toHaveBeenCalled();
+  });
+
+  it("서버 전체 1시간 한도에 닿으면 어느 번호로도 보내지 않고 운영 채널에 알린다(12-22)", async () => {
+    prismaMock.phoneVerification.findMany.mockResolvedValue([] as never);
+    // 첫 count = 1시간, 둘째 = 24시간
+    prismaMock.phoneVerification.count
+      .mockResolvedValueOnce(PHONE_VERIFICATION_GLOBAL_HOURLY_MAX)
+      .mockResolvedValueOnce(PHONE_VERIFICATION_GLOBAL_HOURLY_MAX);
+    await expect(service.sendVerificationCode(dto)).rejects.toThrow(
+      AUTH_ERROR_MESSAGES.PHONE_VERIFICATION_SERVER_BUSY,
+    );
+    expect(smsMock.sendVerificationCode).not.toHaveBeenCalled();
+    expect(prismaMock.phoneVerification.create).not.toHaveBeenCalled();
+    expect(opsAlertMock.notifyPhoneVerificationBudget).toHaveBeenCalledWith(
+      expect.objectContaining({ lastHour: PHONE_VERIFICATION_GLOBAL_HOURLY_MAX }),
+    );
+  });
+
+  it("서버 전체 24시간 한도도 같다", async () => {
+    prismaMock.phoneVerification.findMany.mockResolvedValue([] as never);
+    prismaMock.phoneVerification.count
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(PHONE_VERIFICATION_GLOBAL_DAILY_MAX);
+    await expect(service.sendVerificationCode(dto)).rejects.toThrow(
+      AUTH_ERROR_MESSAGES.PHONE_VERIFICATION_SERVER_BUSY,
     );
     expect(smsMock.sendVerificationCode).not.toHaveBeenCalled();
   });

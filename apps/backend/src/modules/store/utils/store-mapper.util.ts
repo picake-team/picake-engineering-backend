@@ -87,7 +87,9 @@ export class StoreMapperUtil {
       }
       productsByStoreId.get(product.storeId)!.push(product.id);
       const firstImage = product.images?.[0];
-      if (firstImage) {
+      // 가게 카드 사진 줄은 손님에게 보이는 상품만(숨긴 상품 — 운영자가 대신 넣고 사장님이 아직 안 본 것, 주문이 있어
+      // 지우지 못해 숨긴 것 — 사진이 가게 카드·공유 그림에 나가던 것, 12-22 검토). 손님 상품 목록과 같은 조건
+      if (firstImage && product.visibilityStatus === EnableStatus.ENABLE) {
         productRepresentativeImage.set(product.id, firstImage);
       }
       if (
@@ -163,7 +165,8 @@ export class StoreMapperUtil {
 
       return {
         id: store.id,
-        userId: store.sellerId,
+        // 사장님 id는 사장님 본인 화면만(손님 화면은 쓰지 않음, 12-22 검토)
+        ...(options.sellerView ? { userId: store.sellerId } : {}),
         isDemo: isDemoStoreBusinessNo(store.businessNo),
         // 사업자 정보 원본(사업자등록번호·대표자·개업일·업태·종목 등)은 사장님 본인 화면만. 손님 화면은 쓰지 않고
         // 판매자 개인정보 처리방침 제4조(구매자에게 제공하는 항목)에도 없다(개인정보 최소 제공, hq 법무 LG-01 2026-12-21)
@@ -188,7 +191,8 @@ export class StoreMapperUtil {
         // 픽업장소
         address: store.address ?? "",
         roadAddress: store.roadAddress ?? "",
-        detailAddress: store.detailAddress ?? "",
+        // 상세 주소(동·호수)는 사장님 본인 화면만. 손님은 예약한 뒤 주문 화면에서 본다(주문 응답, 12-22 검토)
+        ...(options.sellerView ? { detailAddress: store.detailAddress ?? "" } : {}),
         zonecode: store.zonecode ?? "",
         latitude: store.latitude ?? 0,
         longitude: store.longitude ?? 0,

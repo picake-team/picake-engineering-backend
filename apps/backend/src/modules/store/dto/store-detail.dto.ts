@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional, OmitType } from "@nestjs/swagger";
 import {
   SWAGGER_EXAMPLES,
   StoreBankName,
@@ -48,18 +48,26 @@ export class StoreProductRepresentativeImageDto {
 /**
  * 스토어 응답 DTO
  */
-export class StoreResponseDto extends StoreAddressDto {
+export class StoreResponseDto extends OmitType(StoreAddressDto, ["detailAddress"] as const) {
+  @ApiPropertyOptional({
+    description:
+      "상세주소 (예: 101호, 지하 1층) — 사장님 본인 응답만. 손님은 예약한 뒤 주문 응답의 pickupDetailAddress로 본다",
+    example: SWAGGER_EXAMPLES.DETAIL_ADDRESS,
+  })
+  detailAddress?: string;
+
   @ApiProperty({
     description: "스토어 ID",
     example: SWAGGER_EXAMPLES.ID,
   })
   id: string;
 
-  @ApiProperty({
-    description: "사용자 ID",
+  @ApiPropertyOptional({
+    description:
+      "사장님 ID — 사장님 본인 응답만(손님 응답에는 없음). 상세주소(detailAddress)도 사장님 본인 응답만",
     example: USER_SWAGGER_EXAMPLES.CONSUMER_DATA.id,
   })
-  userId: string;
+  userId?: string;
 
   @ApiPropertyOptional({
     description: "스토어 로고 이미지 URL",

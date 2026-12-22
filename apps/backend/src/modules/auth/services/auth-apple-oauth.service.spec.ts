@@ -15,6 +15,7 @@ import { TermsService } from "@apps/backend/modules/terms/terms.service";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 
 import { AuthAppleOauthService } from "./auth-apple-oauth.service";
+import { ExternalApiErrorUtil } from "@apps/backend/common/utils/external-api-error.util";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { ConflictException } from "@nestjs/common";
 
@@ -169,9 +170,13 @@ describe("AuthAppleOauthService.consumerAppleLoginWithCode", () => {
         registerToken: "test-register-ticket",
       }),
     });
-    // 가입표에는 서버가 애플에 확인한 값만 담는다(손님용)
+    // 가입표에는 서버가 애플에 확인한 값만 담는다(손님용). 갱신 토큰은 암호문으로 담아 가입 때 저장(탈퇴 때 끊기, 12-22)
     expect(jwtUtilMock.generateRegisterTicket).toHaveBeenCalledWith(
-      expect.objectContaining({ aud: "consumer", provider: "apple" }),
+      expect.objectContaining({
+        aud: "consumer",
+        provider: "apple",
+        providerRefreshToken: "encrypted:apple-refresh-token",
+      }),
     );
   });
 
@@ -312,6 +317,7 @@ describe("AuthAppleOauthService — 판매자(2026-11-26, 판매자 앱 심사 4
     jwtUtilMock.verifyRegisterTicket.mockResolvedValue({
       providerId: "apple-seller-1",
       email: "s@privaterelay.appleid.com",
+      providerRefreshToken: "enc:apple-refresh",
     });
     phoneMock.checkPhoneVerificationStatus.mockResolvedValue(true);
     const values: Record<string, string> = {
@@ -386,6 +392,7 @@ describe("AuthAppleOauthService — 판매자(2026-11-26, 판매자 앱 심사 4
       provider: "apple",
       providerId: "apple-seller-1",
       email: "s@privaterelay.appleid.com",
+      providerRefreshToken: "enc:apple-refresh",
     });
   });
 
@@ -435,6 +442,8 @@ describe("AuthAppleOauthService — 판매자(2026-11-26, 판매자 앱 심사 4
       phone: "01033334444",
       isPhoneVerified: true,
       sellerVerificationStatus: "REGISTERED",
+      // 가입 응답 토큰으로 바로 로그인하므로 가입 때 저장해야 30일 안에 탈퇴해도 애플 연결을 끊는다(12-22)
+      appleRefreshToken: "enc:apple-refresh",
     });
     expect(data.ageConfirmedAt).toBeInstanceOf(Date);
     expect(termsMock.recordSellerAgreementsInTransaction).toHaveBeenCalledWith(
@@ -445,6 +454,40 @@ describe("AuthAppleOauthService — 판매자(2026-11-26, 판매자 앱 심사 4
     expect(opsAlertMock.notifyNewSeller).toHaveBeenCalledWith(
       expect.objectContaining({ id: "new-seller", method: "APPLE" }),
     );
+  });
+
+  it("가입: 갱신 토큰이 없는 가입표(배포 전에 받은 것)면 빈 값으로 두고 가입은 된다", async () => {
+    jwtUtilMock.verifyRegisterTicket.mockResolvedValue({
+      providerId: "apple-seller-1",
+      email: "s@privaterelay.appleid.com",
+    });
+    prismaMock.seller.findUnique.mockResolvedValue(null);
+    prismaMock.seller.findFirst.mockResolvedValue(null);
+    prismaMock.seller.create.mockResolvedValue({ id: "s3", createdAt: new Date() } as any);
+    await service.sellerAppleRegisterWithPhone(registerDto);
+    expect(prismaMock.seller.create.mock.calls[0][0].data).toMatchObject({
+      appleRefreshToken: null,
+    });
+  });
+
+  it("탈퇴 끊기: 애플이 200이 아니면(4xx는 던지지 않음) 실패로 남긴다, 200이면 남기지 않는다", async () => {
+    const report = vi.spyOn(ExternalApiErrorUtil, "reportFailure").mockImplementation(() => {});
+    httpClientMock.post.mockResolvedValueOnce({ status: 400, data: { error: "invalid_grant" } });
+    await service.revokeToken("enc:apple-refresh");
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: "revoke",
+        httpStatus: 400,
+        providerError: "invalid_grant",
+      }),
+      expect.any(Error),
+    );
+
+    report.mockClear();
+    httpClientMock.post.mockResolvedValueOnce({ status: 200, data: "" });
+    await service.revokeToken("enc:apple-refresh");
+    expect(report).not.toHaveBeenCalled();
+    report.mockRestore();
   });
 
   it("가입: 만 14세 확인을 안 보내면(1단계) 막지 않고 빈 값으로 둔다", async () => {

@@ -47,9 +47,11 @@ describe("후기 응답 — 공개 후기에는 주문(예약자 개인정보)�
     const res = ReviewMapperUtil.mapToReviewResponse(review as never);
 
     expect(res.order).toBeNull();
-    expect(res.orderId).toBe("order-1");
+    // 쓴 손님의 회원 ID·주문 ID도 공개 후기에는 싣지 않는다(12-22 검토 — 닉네임·프로필 사진만)
+    expect(res).not.toHaveProperty("userId");
+    expect(res).not.toHaveProperty("orderId");
     const json = JSON.stringify(res);
-    for (const secret of ["01012345678", "김예약", "김입금", "1002123456789"]) {
+    for (const secret of ["01012345678", "김예약", "김입금", "1002123456789", "consumer-1"]) {
       expect(json).not.toContain(secret);
     }
   });
@@ -63,12 +65,14 @@ describe("후기 응답 — 공개 후기에는 주문(예약자 개인정보)�
     expect(spy).toHaveBeenCalledWith(order);
     expect(res.order).toBe(mapped);
     expect(res.productName).toBe("주문 때 상품명");
+    expect(res.userId).toBe("consumer-1");
+    expect(res.orderId).toBe("order-1");
   });
 
   it("공개 후기 목록 쿼리는 주문을 읽어 오지 않는다", async () => {
     const prisma = mockDeep<PrismaService>();
     prisma.product.findUnique.mockResolvedValue({ id: "product-1" } as never);
-    prisma.store.findUnique.mockResolvedValue({ id: "store-1" } as never);
+    prisma.store.findFirst.mockResolvedValue({ id: "store-1" } as never);
     prisma.productReview.count.mockResolvedValue(0);
     prisma.productReview.findMany.mockResolvedValue([]);
     const service = new ReviewListService(prisma);

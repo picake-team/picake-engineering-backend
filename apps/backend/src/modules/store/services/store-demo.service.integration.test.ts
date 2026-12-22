@@ -198,7 +198,10 @@ describe("StoreDemoService (integration)", () => {
 
     expect(removed).toEqual({ ids: [demoId], chatPhotoUrls: [photoUrl] });
     expect(await prisma.store.findUnique({ where: { id: demoId } })).toBeNull();
-    expect((await prisma.product.findUnique({ where: { id: own.id } }))!.storeId).toBe(real.id);
+    const moved = (await prisma.product.findUnique({ where: { id: own.id } }))!;
+    expect(moved.storeId).toBe(real.id);
+    // 시험 삼아 올린 상품이 새 스토어에서 바로 손님에게 보이지 않게 숨김으로 옮긴다(사장님이 켬, 12-22 운영자)
+    expect(moved.visibilityStatus).toBe("DISABLE");
     expect((await prisma.manualOrder.findUnique({ where: { id: manual.id } }))!.storeId).toBe(
       real.id,
     );

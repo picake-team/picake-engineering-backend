@@ -66,6 +66,8 @@ export class SellerStoreNoticeService {
     bankName: string | null;
     bankAccountNumber: string;
     changedAt?: Date;
+    /** 예시 가게(예시 스토어·심사용 가게)는 앱 안 알림만 — 휴대폰 알림을 보내지 않는다(기획 I-117, 12-22 검토) */
+    sampleStore?: boolean;
   }): Promise<void> {
     try {
       const copy = buildBankAccountChangedCopy({
@@ -80,6 +82,7 @@ export class SellerStoreNoticeService {
         body: copy.body,
       });
       this.gateway.emitSellerNotification(params.sellerId, item);
+      if (params.sampleStore) return;
       const storeCount = await this.prisma.store.count({ where: { sellerId: params.sellerId } });
       await this.sellerPush.sendToSeller({
         sellerId: params.sellerId,

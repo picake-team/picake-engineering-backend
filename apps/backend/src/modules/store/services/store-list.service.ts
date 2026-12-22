@@ -25,6 +25,7 @@ import {
 } from "@apps/backend/modules/store/utils/region-filter.util";
 import {
   CUSTOMER_LISTED_STORE_WHERE,
+  CUSTOMER_VIEWABLE_STORE_WHERE,
   STORE_REGION_DEPTHS,
 } from "@apps/backend/modules/store/constants/store.constants";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
@@ -161,8 +162,9 @@ export class StoreListService {
    * 로그인한 경우 해당 스토어의 좋아요 여부(isLiked)를 반환합니다.
    */
   async getStoreByIdForUser(storeId: string, user?: JwtVerifiedPayload) {
-    const store = await this.prisma.store.findUnique({
-      where: { id: storeId },
+    // 탈퇴한 사장님 가게·예시 스토어는 없는 가게(정지는 지금처럼 열림)
+    const store = await this.prisma.store.findFirst({
+      where: { id: storeId, ...CUSTOMER_VIEWABLE_STORE_WHERE },
     });
 
     if (!store) {

@@ -18,6 +18,11 @@ import {
   PAYMENT_REMINDER_LEAD_MS,
 } from "@apps/backend/modules/order/utils/order-datetime.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import {
+  isSampleStoreBusinessNo,
+  NOT_SAMPLE_STORE_WHERE,
+  SAMPLE_STORE_BUSINESS_NOS,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
 import { NotificationOrderDispatchService } from "@apps/backend/modules/notification/services/notification-order-dispatch.service";
@@ -27,7 +32,9 @@ import {
 } from "@apps/backend/modules/order/types/order-lifecycle.types";
 
 /**
- * 입금대기 만료, 확인하지 않은 예약신청 만료, 픽업 시각 도달 자동 전환, 픽업 24시간 전 안내 등 주문 자동화
+ * 입금대기 만료, 확인하지 않은 예약신청 만료, 픽업 시각 도달 자동 전환, 픽업 24시간 전 안내 등 주문 자동화.
+ * 예시 가게(예시 스토어·심사용 가게)의 예시 주문은 돌리지 않는다 — 시간이 지나면 예시 주문이 자동 취소·픽업 대기로 바뀌고
+ * 사장님 앱 안에 "자동 취소" 알림이 생겨, 하루 뒤 돌아온 사장님이 둘러볼 예시가 사라지던 것(기획 I-117, 12-22 검토)
  */
 @Injectable()
 export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
@@ -62,8 +69,11 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
    * 픽업 규칙: 예약확정 상태에서 픽업 시각이 도달했거나 지난 주문을 픽업대기로 전환합니다.
    */
   async syncOrderLifecycleById(orderId: string): Promise<void> {
-    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { store: { select: { businessNo: true } } },
+    });
+    if (!order || isSampleStoreBusinessNo(order.store.businessNo)) {
       return;
     }
     await this.syncLoadedOrder(order);
@@ -82,8 +92,21 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
           o.pickupDate),
     );
     if (targets.length === 0) return false;
-    const changed = await Promise.all(targets.map((o) => this.syncLoadedOrder(o)));
+    const sampleStoreIds = await this.sampleStoreIdsAmong(targets.map((o) => o.storeId));
+    const live = targets.filter((o) => !sampleStoreIds.has(o.storeId));
+    if (live.length === 0) return false;
+    const changed = await Promise.all(live.map((o) => this.syncLoadedOrder(o)));
     return changed.some(Boolean);
+  }
+
+  /** 주문 줄의 가게 중 예시 가게(자동화에서 뺌) */
+  private async sampleStoreIdsAmong(storeIds: string[]): Promise<Set<string>> {
+    const unique = [...new Set(storeIds)];
+    const rows = await this.prisma.store.findMany({
+      where: { id: { in: unique }, businessNo: { in: SAMPLE_STORE_BUSINESS_NOS } },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
   }
 
   /** 주문 줄 하나에 자동화 규칙을 적용하고, 상태를 바꿨으면 true */
@@ -187,6 +210,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
         where: {
           orderStatus: OrderStatus.PAYMENT_PENDING,
           OR: [{ paymentPendingDeadlineAt: { lte: now } }, { paymentPendingDeadlineAt: null }],
+          store: NOT_SAMPLE_STORE_WHERE,
         },
         select: {
           id: true,
@@ -226,6 +250,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
           where: {
             orderStatus: OrderStatus.RESERVATION_REQUESTED,
             pickupDate: { lte: now },
+            store: NOT_SAMPLE_STORE_WHERE,
           },
           select: { id: true, pickupDate: true },
         });
@@ -261,6 +286,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
             gt: now,
             lte: paymentReminderWindowEnd,
           },
+          store: NOT_SAMPLE_STORE_WHERE,
         },
         select: {
           id: true,
@@ -292,6 +318,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
             gt: now,
             lte: paymentFinalWindowEnd,
           },
+          store: NOT_SAMPLE_STORE_WHERE,
         },
         select: {
           id: true,
@@ -322,6 +349,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
             gt: now,
             lte: reminderWindowEnd,
           },
+          store: NOT_SAMPLE_STORE_WHERE,
         },
         select: {
           id: true,
@@ -347,6 +375,7 @@ export class OrderAutomationService implements OnModuleInit, OnModuleDestroy {
         where: {
           orderStatus: OrderStatus.CONFIRMED,
           pickupDate: { lte: now },
+          store: NOT_SAMPLE_STORE_WHERE,
         },
         select: { id: true, pickupDate: true },
       });

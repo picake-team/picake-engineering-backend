@@ -59,6 +59,16 @@ export const CUSTOMER_ORDERABLE_STORE_WHERE: Prisma.StoreWhereInput = {
   seller: { isActive: true },
 };
 
+/**
+ * 손님이 가게 주소(링크)로 열 수 있는 가게 — 가게 화면·피드·가게 후기·좋아요한 가게 목록. 탈퇴한 사장님 가게와 예시 스토어는
+ * 없는 가게로 본다(12-22 운영자: 탈퇴는 "없는 가게", 정지는 지금처럼 열림 — 풀릴 수 있어서). 심사용 가게는 링크로 연
+ * 상품에서 가게로 가는 심사를 위해 그대로 둔다(`CUSTOMER_ORDERABLE_STORE_WHERE`와 같은 이유).
+ */
+export const CUSTOMER_VIEWABLE_STORE_WHERE: Prisma.StoreWhereInput = {
+  businessNo: { not: DEMO_STORE_BUSINESS_NO },
+  seller: { withdrawnAt: null },
+};
+
 /** 스토어 설명 최대 글자 수 (P-46). 네이버 플레이스 소개글 한도와 같다 */
 export const STORE_DESCRIPTION_MAX_LENGTH = 2000;
 
