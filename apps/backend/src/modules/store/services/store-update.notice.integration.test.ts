@@ -97,6 +97,26 @@ describe("스토어 수정 — 정산 계좌가 바뀌면 사장님 알림 (inte
     expect(await t.notifications.countUnreadSellerWebForStore(t.seller.id, t.store.id)).toBe(0);
   });
 
+  it("예시 스토어에서 계좌를 바꾸면 앱 안 알림만 남기고 휴대폰 알림은 보내지 않는다(기획 I-117, 12-22)", async () => {
+    const t = await setup();
+    const demo = await createTestStore(t.prisma, t.seller.id, {
+      name: "예시 스토어",
+      businessNo: "DEMO-STORE",
+      bankName: "KAKAO_BANK",
+      bankAccountNumber: "0000-00-0000000",
+      accountHolderName: "예시",
+    });
+    await t.service.updateStoreForSeller(
+      demo.id,
+      t.dto({ bankName: "TOSS_BANK" as never, bankAccountNumber: "1000-9876-5432" }),
+      t.user,
+    );
+    await vi.waitFor(() => expect(t.gateway.emitSellerNotification).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(t.push.sendToSeller).not.toHaveBeenCalled();
+    expect(await t.notifications.countUnreadSellerWebForStore(t.seller.id, demo.id)).toBe(1);
+  });
+
   it("계좌가 그대로면(이름·설명만 바꿈) 알리지 않는다", async () => {
     const t = await setup();
     await t.service.updateStoreForSeller(t.store.id, t.dto({ description: "새 소개" }), t.user);

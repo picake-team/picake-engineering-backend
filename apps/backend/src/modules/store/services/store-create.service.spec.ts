@@ -121,7 +121,8 @@ describe("StoreCreateService 통신판매업 정보(선택)", () => {
       id: "store-1",
     });
     expect(txProductMock.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { storeId: "store-1" } }),
+      // 시험 삼아 올린 상품은 숨김으로 옮긴다(12-22 운영자)
+      expect.objectContaining({ data: { storeId: "store-1", visibilityStatus: "DISABLE" } }),
     );
     expect(txManualOrderMock.updateMany).toHaveBeenCalledWith({
       where: { storeId: { in: ["demo-1"] } },

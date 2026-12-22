@@ -140,7 +140,8 @@ export class ProductMapperUtil {
       // 픽업장소
       pickupAddress: store.address ?? "",
       pickupRoadAddress: store.roadAddress ?? "",
-      pickupDetailAddress: store.detailAddress ?? "",
+      // 상세 주소(동·호수)는 판매자 응답만. 손님은 예약한 뒤 주문 화면에서 본다(주문 응답, 12-22 검토)
+      ...(audience === "seller" ? { pickupDetailAddress: store.detailAddress ?? "" } : {}),
       pickupZonecode: store.zonecode ?? "",
       pickupLatitude: store.latitude ?? 0,
       pickupLongitude: store.longitude ?? 0,

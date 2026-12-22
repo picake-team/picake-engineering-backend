@@ -2,7 +2,10 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { GetReviewsRequestDto } from "@apps/backend/modules/review/dto/review-list.dto";
 import { ReviewSortBy } from "@apps/backend/modules/review/constants/review.constants";
-import { STORE_ERROR_MESSAGES } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  CUSTOMER_VIEWABLE_STORE_WHERE,
+  STORE_ERROR_MESSAGES,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
@@ -74,8 +77,9 @@ export class ReviewListService {
   async getStoreReviewsForUser(storeId: string, query: GetReviewsRequestDto) {
     const { page, limit, sortBy } = query;
 
-    const store = await this.prisma.store.findUnique({
-      where: { id: storeId },
+    // 탈퇴한 사장님 가게·예시 스토어는 없는 가게(가게 화면과 같게)
+    const store = await this.prisma.store.findFirst({
+      where: { id: storeId, ...CUSTOMER_VIEWABLE_STORE_WHERE },
       select: { id: true },
     });
 

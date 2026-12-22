@@ -27,10 +27,15 @@ import {
   OpsAlertThrottle,
   type OrderAutoCancelReason,
   type OrderOpsAlert,
+  buildPhoneVerificationBudgetMessage,
+  type PhoneVerificationBudgetAlert,
 } from "@apps/backend/modules/ops-alert/ops-alert-message.util";
 
 /** 같은 템플릿 알림톡 실패는 10분에 한 번만 알린다(나머지는 세었다가 창이 끝날 때 한 번) */
 export const ALIMTALK_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+
+/** 인증번호 문자 한도 알림은 막는 동안 한 시간에 한 번 */
+const PHONE_BUDGET_ALERT_INTERVAL_MS = 60 * 60 * 1000;
 
 /** 디스코드에 보내는 횟수(처음 + 한 번 더) */
 const SEND_ATTEMPTS = 2;
@@ -67,6 +72,7 @@ export class OpsAlertService implements OnModuleDestroy {
   private readonly alimtalkThrottle = new OpsAlertThrottle(ALIMTALK_FAILURE_WINDOW_MS);
   private readonly alimtalkLastFailure = new Map<string, { purpose: string; reason: string }>();
   private readonly alimtalkFlushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private phoneBudgetAlertedAt: number | null = null;
   /** 다시 보내기 전 기다림(시험에서 줄임) */
   retryDelayMs = OPS_ALERT_RETRY_DELAY_MS;
 
@@ -186,6 +192,21 @@ export class OpsAlertService implements OnModuleDestroy {
 
   notifyActAsStarted(alert: ActAsStartedAlert): Promise<boolean> {
     return this.send("act-as-started", (ctx) => buildActAsStartedMessage(alert, ctx));
+  }
+
+  /** 인증번호 문자 서버 한도에 닿음. 막는 동안 요청마다 부르므로 한 시간에 한 번만 보낸다(던지지 않음) */
+  notifyPhoneVerificationBudget(alert: PhoneVerificationBudgetAlert): void {
+    const now = alert.at.getTime();
+    if (
+      this.phoneBudgetAlertedAt !== null &&
+      now - this.phoneBudgetAlertedAt < PHONE_BUDGET_ALERT_INTERVAL_MS
+    ) {
+      return;
+    }
+    this.phoneBudgetAlertedAt = now;
+    void this.send("phone-verification-budget", (ctx) =>
+      buildPhoneVerificationBudgetMessage(alert, ctx),
+    );
   }
 
   notifyQuote(alert: QuoteOpsAlert): Promise<boolean> {

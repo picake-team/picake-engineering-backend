@@ -77,12 +77,14 @@ export class AdminAuthController {
   @Auth({
     isPublic: false,
     audiences: [AUDIENCE.ADMIN],
-    jwtTypes: [TOKEN_TYPES.ACCESS, TOKEN_TYPES.TOTP_SETUP_PENDING],
+    // 처음 OTP를 등록하는 임시 토큰으로만. 로그인 토큰으로도 되면 토큰이 샜을 때 OTP를 남의 앱으로 바꿔
+    // 진짜 관리자를 막을 수 있었다(관리자 웹은 임시 토큰만 씀, 11-17 보안 점검 → 12-22 고침)
+    jwtTypes: [TOKEN_TYPES.TOTP_SETUP_PENDING],
   })
   @ApiOperation({
     summary: "Google OTP 설정 시작",
     description:
-      "액세스 토큰(이미 로그인됨) 또는 `totp_setup_pending` 임시 토큰(최초 OTP 등록 중)으로 호출 가능.",
+      "`totp_setup_pending` 임시 토큰(로그인 1단계에서 OTP 미등록일 때 받음)으로만 호출.",
   })
   @SwaggerResponse(200, {
     dataExample: { secret: "JBSWY3DPEHPK3PXP", otpauthUrl: "otpauth://totp/..." },
@@ -97,12 +99,12 @@ export class AdminAuthController {
   @Auth({
     isPublic: false,
     audiences: [AUDIENCE.ADMIN],
-    jwtTypes: [TOKEN_TYPES.ACCESS, TOKEN_TYPES.TOTP_SETUP_PENDING],
+    jwtTypes: [TOKEN_TYPES.TOTP_SETUP_PENDING],
   })
   @ApiOperation({
     summary: "Google OTP 활성화",
     description:
-      "액세스 토큰 또는 `totp_setup_pending` 임시 토큰으로 호출. 앱에서 받은 6자리 코드로 검증 후 `isTotpEnabled` 가 true 가 됨.",
+      "`totp_setup_pending` 임시 토큰으로만 호출. 앱에서 받은 6자리 코드로 검증 후 `isTotpEnabled` 가 true 가 됨.",
   })
   @SwaggerResponse(200, {
     dataExample: { message: AUTH_SUCCESS_MESSAGES.ADMIN_TOTP_ENABLED },

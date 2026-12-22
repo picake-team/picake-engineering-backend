@@ -184,4 +184,53 @@ describe("확인하지 않은 예약신청 자동 취소 (integration)", () => {
     const row = await prisma.consumer.findUnique({ where: { id: consumer.id } });
     expect(row?.withdrawnAt).toBeInstanceOf(Date);
   });
+
+  it("예시 가게(예시 스토어·심사용 가게)의 예시 주문은 배치·즉시 처리 모두 그대로 둔다(기획 I-117, 12-22)", async () => {
+    const { prisma, automation, afterOrderStatusTransition } = await setup();
+    const HOUR = 60 * 60 * 1000;
+    const results: Record<string, string> = {};
+    for (const businessNo of ["DEMO-STORE", "REVIEW-STORE"]) {
+      const seller = await createTestSeller(prisma);
+      const store = await createTestStore(prisma, seller.id, { businessNo });
+      const product = await createTestProduct(prisma, store.id);
+      const consumer = await createTestConsumer(prisma);
+      const refs = { consumerId: consumer.id, productId: product.id, storeId: store.id };
+      // 실제 가게였다면 모두 바뀌었을 주문: 픽업 날이 지난 예약신청·픽업 시각이 지난 예약확정·입금 마감이 지난 입금대기
+      const request = await createTestOrder(prisma, refs, {
+        orderStatus: OrderStatus.RESERVATION_REQUESTED,
+        pickupDate: at(-3 * DAY),
+      });
+      const confirmed = await createTestOrder(prisma, refs, {
+        orderStatus: OrderStatus.CONFIRMED,
+        pickupDate: at(-DAY),
+      });
+      const payment = await createTestOrder(prisma, refs, {
+        orderStatus: OrderStatus.PAYMENT_PENDING,
+        paymentPendingAt: at(-13 * HOUR),
+        paymentPendingDeadlineAt: at(-HOUR),
+        pickupDate: at(2 * DAY),
+      });
+
+      await automation.runBatchTransitions();
+      await automation.syncOrderLifecycleById(request.id);
+      await automation.syncOrderLifecycleById(payment.id);
+      const loaded = await prisma.order.findMany({ where: { storeId: store.id } });
+      expect(await automation.syncLoadedOrders(loaded)).toBe(false);
+
+      for (const o of [request, confirmed, payment]) {
+        const row = await prisma.order.findUniqueOrThrow({ where: { id: o.id } });
+        results[`${businessNo}:${o.orderStatus}`] = row.orderStatus;
+      }
+    }
+
+    expect(results).toEqual({
+      "DEMO-STORE:RESERVATION_REQUESTED": OrderStatus.RESERVATION_REQUESTED,
+      "DEMO-STORE:CONFIRMED": OrderStatus.CONFIRMED,
+      "DEMO-STORE:PAYMENT_PENDING": OrderStatus.PAYMENT_PENDING,
+      "REVIEW-STORE:RESERVATION_REQUESTED": OrderStatus.RESERVATION_REQUESTED,
+      "REVIEW-STORE:CONFIRMED": OrderStatus.CONFIRMED,
+      "REVIEW-STORE:PAYMENT_PENDING": OrderStatus.PAYMENT_PENDING,
+    });
+    expect(afterOrderStatusTransition).not.toHaveBeenCalled();
+  });
 });

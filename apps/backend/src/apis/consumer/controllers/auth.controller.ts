@@ -255,7 +255,6 @@ export class ConsumerAuthController {
   @SwaggerResponse(200, {
     dataExample: {
       loginType: "google",
-      loginId: SWAGGER_EXAMPLES.CONSUMER_DATA.googleId,
       loginEmail: SWAGGER_EXAMPLES.CONSUMER_DATA.googleEmail,
     },
   })

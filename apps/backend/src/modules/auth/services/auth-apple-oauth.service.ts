@@ -254,21 +254,39 @@ export class AuthAppleOauthService {
     });
   }
 
+  /** 가입표에 담을 갱신 토큰 암호문. 암호화에 실패해도 가입은 막지 않는다(그 계정은 다음 애플 로그인 때 저장) */
+  private encryptRefreshTokenForTicket(refreshToken: string): string | undefined {
+    try {
+      return this.tokenEncryptionUtil.encrypt(refreshToken);
+    } catch (error) {
+      ExternalApiErrorUtil.reportFailure(
+        { provider: "apple", module: "auth-apple-oauth", operation: "encrypt-refresh-token" },
+        error,
+      );
+      return undefined;
+    }
+  }
+
   /**
    * 가입이 필요할 때(400 PHONE_VERIFICATION_REQUIRED) 화면에 줄 응답.
    * 서버가 애플에 직접 확인한 ID·이메일을 가입표(registerToken, 30분)에 담는다 — 가입 API는 이 가입표로만 가입시킨다.
    * 소셜 ID·이메일은 응답 본문에 따로 주지 않는다(서명한 가입표 안에만 — 서명이라 화면이 읽을 수는 있지만 고칠 수 없다).
+   * 갱신 토큰(refresh_token)은 암호화한 값만 담아 가입 때 저장한다(네이버와 같음) — 가입 응답 토큰으로 바로 로그인하므로
+   * "가입 뒤 첫 로그인 때 저장"을 기다리면 30일 안에 탈퇴한 계정은 애플 연결을 끊지 못했다(5.1.1(v), 12-22 검토).
    */
   private async buildRegisterRequiredError(
     aud: AudienceConst,
     appleId: string,
     appleEmail: string,
+    refreshToken: string,
   ): Promise<BadRequestException> {
+    const providerRefreshToken = this.encryptRefreshTokenForTicket(refreshToken);
     const registerToken = await this.jwtUtil.generateRegisterTicket({
       aud,
       provider: "apple",
       providerId: appleId,
       email: appleEmail,
+      ...(providerRefreshToken ? { providerRefreshToken } : {}),
     });
     return new BadRequestException({
       message: AUTH_ERROR_MESSAGES.PHONE_VERIFICATION_REQUIRED,
@@ -288,7 +306,12 @@ export class AuthAppleOauthService {
     const consumer = await this.prisma.consumer.findUnique({ where: { appleId } });
 
     if (!consumer) {
-      throw await this.buildRegisterRequiredError(AUDIENCE.CONSUMER, appleId, appleEmail);
+      throw await this.buildRegisterRequiredError(
+        AUDIENCE.CONSUMER,
+        appleId,
+        appleEmail,
+        refreshToken,
+      );
     }
 
     if (!consumer.isActive) {
@@ -296,7 +319,12 @@ export class AuthAppleOauthService {
     }
 
     if (!consumer.phone || !consumer.isPhoneVerified) {
-      throw await this.buildRegisterRequiredError(AUDIENCE.CONSUMER, appleId, appleEmail);
+      throw await this.buildRegisterRequiredError(
+        AUDIENCE.CONSUMER,
+        appleId,
+        appleEmail,
+        refreshToken,
+      );
     }
 
     return await this.prisma.$transaction(async (tx) => {
@@ -328,7 +356,12 @@ export class AuthAppleOauthService {
     const seller = await this.prisma.seller.findUnique({ where: { appleId } });
 
     if (!seller) {
-      throw await this.buildRegisterRequiredError(AUDIENCE.SELLER, appleId, appleEmail);
+      throw await this.buildRegisterRequiredError(
+        AUDIENCE.SELLER,
+        appleId,
+        appleEmail,
+        refreshToken,
+      );
     }
 
     if (!seller.isActive) {
@@ -336,7 +369,12 @@ export class AuthAppleOauthService {
     }
 
     if (!seller.phone || !seller.isPhoneVerified) {
-      throw await this.buildRegisterRequiredError(AUDIENCE.SELLER, appleId, appleEmail);
+      throw await this.buildRegisterRequiredError(
+        AUDIENCE.SELLER,
+        appleId,
+        appleEmail,
+        refreshToken,
+      );
     }
 
     return await this.prisma.$transaction(async (tx) => {
@@ -359,16 +397,20 @@ export class AuthAppleOauthService {
   /**
    * 애플 회원가입(구매자) — 휴대폰 `APPLE_REGISTRATION` 인증 완료 후에만 진행.
    * 로그인과 별개 호출이라 여기서도 code 교환을 다시 하지 않고, 로그인 때 서버가 확인한 `appleId`·`appleEmail`이 든
-   * 가입표(registerToken)로만 가입한다 — `refresh_token`은 가입 완료 후 최초 로그인 시 저장됩니다.
+   * 가입표(registerToken)로만 가입한다 — `refresh_token`은 가입표에 담아 둔 암호문을 가입할 때 저장한다(탈퇴 때 끊기).
    * @throws ConflictException 이미 다른 애플과 연결된 번호 / 동일 번호 비애플 계정 / 이미 존재하는 appleId
    */
   async consumerAppleRegisterWithPhone(appleRegisterDto: AppleRegisterRequestDto) {
     const { phone, name, agreedToTerms, agreedToPrivacy, agreedToThirdParty, agreedToAge14 } =
       appleRegisterDto;
-    const { providerId: appleId, email: appleEmail } = await this.jwtUtil.verifyRegisterTicket(
-      appleRegisterDto.registerToken,
-      { aud: AUDIENCE.CONSUMER, provider: "apple" },
-    );
+    const {
+      providerId: appleId,
+      email: appleEmail,
+      providerRefreshToken,
+    } = await this.jwtUtil.verifyRegisterTicket(appleRegisterDto.registerToken, {
+      aud: AUDIENCE.CONSUMER,
+      provider: "apple",
+    });
     const trimmedName = name.trim();
     const normalizedPhone = PhoneUtil.normalizePhone(phone);
 
@@ -413,6 +455,7 @@ export class AuthAppleOauthService {
           data: {
             appleId,
             appleEmail,
+            appleRefreshToken: providerRefreshToken ?? null,
             phone: normalizedPhone,
             name: trimmedName,
             nickname: buildInitialNickname(),
@@ -442,14 +485,18 @@ export class AuthAppleOauthService {
   /**
    * 애플 회원가입(판매자) — 휴대폰 `APPLE_REGISTRATION`(audience seller) 인증 완료 후에만.
    * 손님 가입과 같은 순서이고, 판매자 약관(이용약관·처리방침)·새 사장님 알림(기획 I-56)은 구글 판매자 가입과 같다.
-   * `refresh_token`은 손님과 같이 가입 뒤 첫 로그인 때 저장된다(가입 API는 code 교환을 다시 하지 않음).
+   * `refresh_token`은 손님과 같이 가입표에 담아 둔 암호문을 가입할 때 저장한다(가입 API는 code 교환을 다시 하지 않음).
    */
   async sellerAppleRegisterWithPhone(dto: SellerAppleRegisterRequestDto) {
     const { phone, name, agreedToTerms, agreedToPrivacy, agreedToAge14 } = dto;
-    const { providerId: appleId, email: appleEmail } = await this.jwtUtil.verifyRegisterTicket(
-      dto.registerToken,
-      { aud: AUDIENCE.SELLER, provider: "apple" },
-    );
+    const {
+      providerId: appleId,
+      email: appleEmail,
+      providerRefreshToken,
+    } = await this.jwtUtil.verifyRegisterTicket(dto.registerToken, {
+      aud: AUDIENCE.SELLER,
+      provider: "apple",
+    });
     const trimmedName = name.trim();
     const normalizedPhone = PhoneUtil.normalizePhone(phone);
 
@@ -493,6 +540,7 @@ export class AuthAppleOauthService {
           data: {
             appleId,
             appleEmail,
+            appleRefreshToken: providerRefreshToken ?? null,
             phone: normalizedPhone,
             name: trimmedName,
             nickname: buildInitialNickname(),
@@ -540,7 +588,7 @@ export class AuthAppleOauthService {
   async revokeToken(encryptedRefreshToken: string): Promise<void> {
     try {
       const refreshToken = this.tokenEncryptionUtil.decrypt(encryptedRefreshToken);
-      await this.httpClient.post(
+      const res = await this.httpClient.post(
         `${APPLE_ISSUER}/auth/revoke`,
         new URLSearchParams({
           client_id: this.clientId,
@@ -550,6 +598,20 @@ export class AuthAppleOauthService {
         }),
         { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
       );
+      // httpClient는 4xx에 던지지 않는다(validateStatus < 500) — 애플이 400(invalid_client·invalid_grant)을 줘도
+      // 조용히 지나가 끊겼는지 몰랐다(12-22 검토). 성공은 200뿐
+      if (res.status !== 200) {
+        const failure = {
+          provider: "apple",
+          module: "auth-apple-oauth",
+          operation: "revoke",
+          ...ExternalApiErrorUtil.fromResponseBody(res.data, res.status),
+        };
+        ExternalApiErrorUtil.reportFailure(
+          failure,
+          ExternalApiErrorUtil.createFailureError(failure, `http_${res.status}`),
+        );
+      }
     } catch (error: any) {
       const failure = {
         provider: "apple",

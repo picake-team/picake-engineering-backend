@@ -8,7 +8,10 @@ import { UpdateStoreRequestDto } from "@apps/backend/modules/store/dto/store-upd
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import { StoreOwnershipUtil } from "@apps/backend/modules/store/utils/store-ownership.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
-import { StoreBankName } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  isSampleStoreBusinessNo,
+  StoreBankName,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { sanitizeRefundCancellationPolicyForDb } from "@apps/backend/modules/store/utils/store-refund-cancellation-policy.util";
 import { ACT_AS_ERROR_MESSAGES } from "@apps/backend/modules/act-as/constants/act-as.constants";
@@ -156,6 +159,7 @@ export class StoreUpdateService {
           storeName: updatedStore.name,
           bankName: updatedStore.bankName,
           bankAccountNumber: updatedStore.bankAccountNumber,
+          sampleStore: isSampleStoreBusinessNo(updatedStore.businessNo),
         });
       }
 
