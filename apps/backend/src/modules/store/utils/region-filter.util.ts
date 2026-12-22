@@ -1,4 +1,5 @@
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
+import { STORE_REGION_DEPTHS } from "@apps/backend/modules/store/constants/store.constants";
 
 /** 전지역을 의미하는 값 (regions 파라미터 단독 또는 2depth) */
 const ALL_REGION_VALUE = "전지역";
@@ -45,39 +46,76 @@ export function parseRegionsParam(regions?: string | null): ParsedRegionPair[] |
   return pairs.length > 0 ? pairs : null;
 }
 
-/** 주소(address 또는 roadAddress)에 단일 검색어가 포함되는 Prisma 조건 (부분 일치) */
-function addressContainsCondition(term: string): Prisma.StoreWhereInput {
-  const trimmed = term.trim();
+/**
+ * 주소 맨 앞에 올 수 있는 시·도 이름. 우편번호 검색·네이버 주소는 짧은 이름("충북", "강원특별자치도")을 주지만
+ * 긴·옛 이름("충청북도", "강원도")으로 적힌 주소도 같은 시·도로 본다.
+ */
+const SIDO_PREFIXES: Record<string, string[]> = {
+  충북: ["충북", "충청북도"],
+  충남: ["충남", "충청남도"],
+  전북: ["전북", "전라북도"],
+  전남: ["전남", "전라남도"],
+  경북: ["경북", "경상북도"],
+  경남: ["경남", "경상남도"],
+};
+
+/** 시·도 값(동네 표의 이름 또는 찾는 말) → 주소가 시작할 수 있는 이름들 */
+function sidoPrefixes(value: string): string[] {
+  const group = STORE_REGION_DEPTHS.find(
+    (g) =>
+      g.depth1.label === value || (g.depth1.searchKeywords as readonly string[]).includes(value),
+  );
+  if (!group) return [value];
+  const label = group.depth1.label;
+  // 이름("강원")으로 시작하면 긴 이름("강원특별자치도")도 같이 걸린다
+  return [...new Set([label, ...(SIDO_PREFIXES[label] ?? [])])];
+}
+
+/**
+ * 시·도 조건: 주소(address 또는 roadAddress)가 그 시·도로 **시작**할 때만.
+ * 들어 있기만 하면 넣던 때는 "부산 해운대구"가 대구에, "경기 광주시"가 광주광역시에 걸렸다(12-23)
+ */
+function addressStartsWithSidoCondition(values: string[]): Prisma.StoreWhereInput | null {
+  const prefixes = [
+    ...new Set(
+      values
+        .map((v) => v.trim())
+        .filter(Boolean)
+        .flatMap(sidoPrefixes),
+    ),
+  ];
+  if (prefixes.length === 0) return null;
   return {
-    OR: [
-      { address: { contains: trimmed, mode: "insensitive" } },
-      { roadAddress: { contains: trimmed, mode: "insensitive" } },
-    ],
+    OR: prefixes.flatMap((prefix) => [
+      { address: { startsWith: prefix, mode: "insensitive" as const } },
+      { roadAddress: { startsWith: prefix, mode: "insensitive" as const } },
+    ]),
   };
 }
 
 /**
- * 주소(address 또는 roadAddress)에 하나 이상의 검색어가 포함되는 Prisma 조건 (부분 일치)
- * - terms 중 하나라도 포함되면 매칭
- * - terms가 모두 공백이면 null 반환
+ * 시·군·구 조건: 주소에 그 이름이 **낱말로**(앞뒤 띄어쓰기) 들어 있을 때만.
+ * 글자 일부만 맞아도 넣던 때는 "대구 달서구"가 서구에, "인천 남동구"가 동구에, "경기 남양주시"가 양주시에 걸렸다(12-23)
  */
-function buildAddressContainsCondition(terms: string[]): Prisma.StoreWhereInput | null {
-  const normalized = terms.map((term) => term.trim()).filter((term) => term.length > 0);
-
-  if (normalized.length === 0) return null;
-  if (normalized.length === 1) return addressContainsCondition(normalized[0]);
-
+function addressHasWordCondition(terms: string[]): Prisma.StoreWhereInput | null {
+  const words = terms.map((term) => term.trim()).filter(Boolean);
+  if (words.length === 0) return null;
   return {
-    OR: normalized.map((term) => addressContainsCondition(term)),
+    OR: words.flatMap((word) => [
+      { address: { contains: ` ${word} `, mode: "insensitive" as const } },
+      { address: { endsWith: ` ${word}`, mode: "insensitive" as const } },
+      { roadAddress: { contains: ` ${word} `, mode: "insensitive" as const } },
+      { roadAddress: { endsWith: ` ${word}`, mode: "insensitive" as const } },
+    ]),
   };
 }
 
 /** 한 쌍(1depth:2depth)에 해당하는 스토어 조건. 2depth가 "전지역"이면 1depth만 검사 */
 function buildStoreWhereForOneRegionPair(pair: ParsedRegionPair): Prisma.StoreWhereInput {
-  const depth1Condition = buildAddressContainsCondition([pair.depth1]) ?? {};
+  const depth1Condition = addressStartsWithSidoCondition([pair.depth1]) ?? {};
   if (pair.depth2 === ALL_REGION_VALUE) return depth1Condition;
 
-  const depth2Condition = buildAddressContainsCondition([pair.depth2]);
+  const depth2Condition = addressHasWordCondition([pair.depth2]);
   if (!depth2Condition) return depth1Condition;
 
   return {
@@ -107,12 +145,12 @@ export function buildStoreWhereForRegionKeywords(
   depth1Keywords: string[],
   depth2Keywords: string[],
 ): Prisma.StoreWhereInput {
-  const depth1Condition = buildAddressContainsCondition(depth1Keywords) ?? {};
+  const depth1Condition = addressStartsWithSidoCondition(depth1Keywords) ?? {};
   if (depth2Keywords.length === 0) {
     return depth1Condition;
   }
 
-  const depth2Condition = buildAddressContainsCondition(depth2Keywords);
+  const depth2Condition = addressHasWordCondition(depth2Keywords);
   if (!depth2Condition) {
     return depth1Condition;
   }
