@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
 import { OrderAdminActionService } from "@apps/backend/modules/order/services/order-admin-action.service";
 import type { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
-import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  REVIEW_STORE_BUSINESS_NO,
+  StoreBankName,
+} from "@apps/backend/modules/store/constants/store.constants";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
   createTestConsumer,
@@ -74,5 +77,20 @@ describe("OrderAdminActionService.revertToRefundPending (integration)", () => {
       service.revertToRefundPending(order.id, { reason: "잘못 누름" }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(hook.afterOrderStatusTransition).not.toHaveBeenCalled();
+  });
+
+  it("환불 후보 목록: 입금자명이나 환불 계좌를 남긴 주문이 먼저 온다(마감과 겹친 '이미 입금했어요'는 계좌만 남음, 12-23 검토)", async () => {
+    const { prisma, refs, service } = await setup();
+    const canceled = { orderStatus: OrderStatus.CANCEL_COMPLETED };
+    const claim = await createTestOrder(prisma, refs, {
+      ...canceled,
+      refundBankName: StoreBankName.KB_KOOKMIN,
+      refundBankAccountNumber: "110-302-1234567",
+    });
+    const plain = await createTestOrder(prisma, refs, canceled);
+    const named = await createTestOrder(prisma, refs, { ...canceled, depositorName: "홍길동" });
+
+    const { data } = await service.listRefundCandidates({ page: 1, limit: 10 });
+    expect(data.map((order) => order.id)).toEqual([named.id, claim.id, plain.id]);
   });
 });

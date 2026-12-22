@@ -31,6 +31,9 @@ export const ORDER_ERROR_MESSAGES = {
     "픽업 시간이 지난 예약은 확인할 수 없어요. 손님과 날짜를 다시 정하거나 예약을 취소해 주세요.",
   SAME_STATUS: "이미 해당 상태예요.",
   PAYMENT_PENDING_EXPIRED: "입금 가능 시간이 지나 예약이 취소됐어요.",
+  /** 마감 뒤 "입금했어요"로 환불 계좌를 보냄 — 취소는 그대로지만 신고와 계좌는 남겼다는 것까지 알린다(P-20) */
+  PAYMENT_PENDING_EXPIRED_CLAIM_SAVED:
+    "입금 가능 시간이 지나 예약이 취소됐어요. 알려 주신 계좌는 남겨 두었고, 입금이 확인되면 환불해 드려요.",
   INVALID_USER_ORDER_ACTION: "지금 이 주문에 대해 수행할 수 없는 작업이에요.",
   SELLER_CANCEL_REASON_REQUIRED: "예약 취소(취소완료) 시 취소 사유를 입력해 주세요.",
   SELLER_NO_SHOW_REASON_REQUIRED: "노쇼 처리 시 노쇼 사유를 입력해 주세요.",
