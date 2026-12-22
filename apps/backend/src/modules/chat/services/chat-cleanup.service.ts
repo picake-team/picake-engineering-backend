@@ -38,8 +38,14 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     // 켜질 때도 한 번 돈다. 하루 간격만 두면 하루 안에 다시 배포(재시작)될 때마다 한 번도 돌지 않는다
     // (주문 자동 처리·링크 방문 정리와 같은 방식, 2026-11-12 전체 검토)
-    void this.purgeExpired();
-    this.timer = setInterval(() => void this.purgeExpired(), CHAT_RETENTION.INTERVAL_MS);
+    void this.runRetention();
+    this.timer = setInterval(() => void this.runRetention(), CHAT_RETENTION.INTERVAL_MS);
+  }
+
+  /** 하루 한 번: 보관 기간이 지난 방, 탈퇴한 손님의 신고 보관이 끝난 방. 둘 다 던지지 않는다 */
+  private async runRetention(): Promise<void> {
+    await this.purgeExpired();
+    await this.purgeWithdrawnReported();
   }
 
   onModuleDestroy(): void {
@@ -116,7 +122,53 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
       select: { id: true },
     });
     if (threads.length === 0) return { messages: 0, photos: 0 };
-    const threadIds = threads.map((t) => t.id);
+    const { messages, photos, urls } = await this.wipeMessages(threads.map((t) => t.id));
+    LoggerUtil.log(`[ChatCleanup] 탈퇴로 채팅 글 ${messages}개·사진 ${photos}/${urls}장 삭제`);
+    return { messages, photos };
+  }
+
+  /**
+   * 탈퇴한 손님의 신고된 대화는 탈퇴 때 남겨 두었다(P-83 — deleteAllForConsumer). 신고를 처리한 지 1년이 지나면 이때 지운다.
+   * 전에는 보관 기간 정리(purgeExpired)가 마지막 글 뒤 3년인 방만 골라, 탈퇴한 손님 글·사진이 2년 가까이 더 남았다(12-22 검토).
+   * 탈퇴 때 지우다 만 방도 여기서 마저 지운다. 방은 남기고(가게 목록의 "탈퇴한 손님") 글과 사진만. 실패해도 던지지 않는다.
+   * @returns 글을 지운 방 수
+   */
+  async purgeWithdrawnReported(now: Date = new Date()): Promise<number> {
+    try {
+      const reportCutoff = yearsBefore(now, CHAT_RETENTION.YEARS_AFTER_REPORT_RESOLVED);
+      const threads = await this.prisma.chatThread.findMany({
+        where: {
+          consumer: { withdrawnAt: { not: null } },
+          messages: { some: {} },
+          reports: {
+            none: { OR: [{ status: "OPEN" }, { resolvedAt: { gte: reportCutoff } }] },
+          },
+        },
+        select: { id: true },
+        take: CHAT_RETENTION.BATCH,
+      });
+      if (threads.length === 0) return 0;
+      const { messages, photos, urls } = await this.wipeMessages(threads.map((t) => t.id));
+      LoggerUtil.log(
+        `[ChatCleanup] 탈퇴한 손님의 신고 보관이 끝난 방 ${threads.length}개 — 글 ${messages}개·사진 ${photos}/${urls}장 삭제`,
+      );
+      return threads.length;
+    } catch (e) {
+      LoggerUtil.log(
+        `[ChatCleanup] 탈퇴 손님 신고 보관 정리 실패: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      SentryUtil.captureException(e, "warning", {
+        module: "chat",
+        operation: "withdrawn-report-purge-run",
+      });
+      return 0;
+    }
+  }
+
+  /** 방의 글·사진을 지우고 미리보기를 탈퇴 문구로(방은 남긴다). 사진 지우기 실패는 Sentry에만 */
+  private async wipeMessages(
+    threadIds: string[],
+  ): Promise<{ messages: number; photos: number; urls: number }> {
     const rows = await this.prisma.chatMessage.findMany({
       where: { threadId: { in: threadIds } },
       select: { imageUrls: true },
@@ -135,7 +187,6 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
     } catch (e) {
       SentryUtil.captureException(e, "warning", { module: "chat", operation: "withdraw-cleanup" });
     }
-    LoggerUtil.log(`[ChatCleanup] 탈퇴로 채팅 글 ${count}개·사진 ${photos}/${urls.length}장 삭제`);
-    return { messages: count, photos };
+    return { messages: count, photos, urls: urls.length };
   }
 }
