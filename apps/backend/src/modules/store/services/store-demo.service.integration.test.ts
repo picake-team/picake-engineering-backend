@@ -214,6 +214,26 @@ describe("StoreDemoService (integration)", () => {
     expect(await prisma.userNotification.count({ where: { storeId: demoId } })).toBe(0);
   });
 
+  it("예시 스토어에서 만든 달력 내보내기 주소는 새 스토어로 옮긴다(구독한 휴대폰 달력이 끊기지 않게, 12-22 검토)", async () => {
+    const prisma = getTestPrisma();
+    const seller = await createTestSeller(prisma);
+    const { id: demoId } = await new StoreDemoService(prisma).openForSeller(seller.id);
+    await prisma.store.update({
+      where: { id: demoId },
+      data: {
+        calendarFeedToken: "demo-feed-token-1234567890abcdef",
+        calendarFeedShowCustomer: true,
+      },
+    });
+    const real = await createTestStore(prisma, seller.id, { name: "진짜 가게" });
+
+    await prisma.$transaction((tx) => removeDemoStores(tx, seller.id, real.id));
+
+    const after = (await prisma.store.findUnique({ where: { id: real.id } }))!;
+    expect(after.calendarFeedToken).toBe("demo-feed-token-1234567890abcdef");
+    expect(after.calendarFeedShowCustomer).toBe(true);
+  });
+
   it("예시 주문이 진행 중이어도 탈퇴를 막지 않고, 탈퇴하면 예시 스토어를 지운다", async () => {
     const prisma = getTestPrisma();
     const seller = await createTestSeller(prisma);

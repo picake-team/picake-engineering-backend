@@ -112,8 +112,12 @@ export class OrderAdminActionService {
   /**
    * 취소완료 주문을 취소환불대기로 되돌립니다.
    *
-   * 환불 계좌는 비운 채로 전환합니다. 되돌린 뒤 손님이 직접 입력하며, 그 안내는 상태 전이 훅의
-   * 알림으로 나갑니다. 실제 환불 송금은 기존 취소환불대기 플로우에서 판매자가 집행합니다.
+   * 환불 계좌는 건드리지 않습니다. 손님이 남긴 계좌가 있으면(입금 마감과 겹친 "이미 입금했어요", 12-22~) 그대로 쓰고,
+   * 없으면 되돌린 뒤 손님이 직접 입력하며, 그 안내는 상태 전이 훅의 알림으로 나갑니다.
+   * 실제 환불 송금은 기존 취소환불대기 플로우에서 판매자가 집행합니다.
+   *
+   * 후보 목록과 같은 조건만 받습니다(기획 F-46·P-24 "입금했는데 취소된 경우에 한해") — 가게가 확인하지 않아
+   * 자동 취소된 예약신청(입금 안내가 나간 적 없음)과 심사용·예시 가게 주문은 API 키·주소로 id를 넣어도 막는다(12-22 검토).
    */
   async revertToRefundPending(
     orderId: string,
@@ -135,9 +139,14 @@ export class OrderAdminActionService {
       throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_STATUS_TRANSITION);
     }
 
-    // 동시 요청으로 두 번 전환되는 것을 막기 위해 상태를 조건에 포함합니다.
+    // 동시 요청으로 두 번 전환되는 것을 막기 위해 상태를 조건에 포함합니다. 후보 조건도 같이 건다
     const { count } = await this.prisma.order.updateMany({
-      where: { id: orderId, orderStatus: OrderStatus.CANCEL_COMPLETED },
+      where: {
+        id: orderId,
+        orderStatus: OrderStatus.CANCEL_COMPLETED,
+        reservationExpiredAt: null,
+        store: { businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS } },
+      },
       data: {
         orderStatus: OrderStatus.CANCEL_REFUND_PENDING,
         adminRefundRevertReason: dto.reason,
@@ -145,6 +154,9 @@ export class OrderAdminActionService {
       },
     });
     if (count !== 1) {
+      LoggerUtil.log(
+        `[OrderAdminAction] 되돌리기 실패: 그사이 상태가 바뀌었거나 후보가 아님 - orderId: ${orderId}`,
+      );
       throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_STATUS_TRANSITION);
     }
 
@@ -155,9 +167,8 @@ export class OrderAdminActionService {
       source: ORDER_STATUS_TRANSITION_SOURCE.ADMIN_STATUS_UPDATE,
     });
 
-    LoggerUtil.log(
-      `[OrderAdminAction] 취소완료 → 취소환불대기 되돌림 - orderId: ${orderId}, reason: ${dto.reason}`,
-    );
+    // 사유는 남기지 않는다 — "무엇을 근거로 입금을 확인했는지"라 입금자 실명·통장 내역이 들어가기 쉽다(12-22 입금자명과 같게)
+    LoggerUtil.log(`[OrderAdminAction] 취소완료 → 취소환불대기 되돌림 - orderId: ${orderId}`);
     return { id: orderId };
   }
 }

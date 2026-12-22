@@ -36,6 +36,9 @@ const SAMPLE_PRODUCT_SELECT = {
   productNumber: true,
 } as const;
 
+/** 예시 손님이 아닌 주문(손님 앱 심사관 예약 등)은 하루 동안 남긴다 */
+const OTHER_CUSTOMER_ORDER_KEEP_MS = 24 * 60 * 60 * 1000;
+
 /**
  * 판매자 앱(픽케이크 사장님) 심사용 로그인 (I-48, SC-62).
  *
@@ -167,11 +170,27 @@ export class AuthSellerReviewLoginService {
   ): Promise<void> {
     const { now, sellerId, store, consumerId, products } = params;
 
-    // 지운 예시 주문을 가리키는 지난 알림도 함께 지운다(눌러도 열리지 않는 알림이 남지 않게)
+    // 예시 손님의 주문과 하루 지난 주문만 지운다. 이 가게는 손님 앱 심사(상품 링크로 예약)에도 쓰여, 가게의 주문을
+    // 다 지우면 두 앱을 같이 심사할 때 손님 앱 심사관이 방금 넣은 예약이 사라졌다(12-22 검토)
+    const removedIds = (
+      await tx.order.findMany({
+        where: {
+          storeId: store.id,
+          OR: [
+            { consumerId },
+            { createdAt: { lt: new Date(now.getTime() - OTHER_CUSTOMER_ORDER_KEEP_MS) } },
+          ],
+        },
+        select: { id: true },
+      })
+    ).map((o) => o.id);
+    // 지운 주문을 가리키는 지난 알림도 함께 지운다(눌러도 열리지 않는 알림이 남지 않게). 남긴 주문의 알림은 둔다
     await tx.userNotification.deleteMany({
-      where: { OR: [{ sellerId }, { consumerId }] },
+      where: {
+        OR: [{ consumerId }, { orderId: { in: removedIds } }, { sellerId, orderId: null }],
+      },
     });
-    await tx.order.deleteMany({ where: { storeId: store.id } });
+    await tx.order.deleteMany({ where: { id: { in: removedIds } } });
 
     const orders = buildReviewSampleOrders({
       now,

@@ -29,6 +29,8 @@ import {
   type OrderOpsAlert,
   buildPhoneVerificationBudgetMessage,
   type PhoneVerificationBudgetAlert,
+  buildAdminLoginOtpLockedMessage,
+  type AdminLoginOtpLockedAlert,
 } from "@apps/backend/modules/ops-alert/ops-alert-message.util";
 
 /** 같은 템플릿 알림톡 실패는 10분에 한 번만 알린다(나머지는 세었다가 창이 끝날 때 한 번) */
@@ -188,6 +190,13 @@ export class OpsAlertService implements OnModuleDestroy {
   /** 운영자가 가게 대신 입력을 시작함(기획 I-41) */
   notifyActAsOtpLocked(alert: ActAsOtpLockedAlert): Promise<boolean> {
     return this.send("act-as-otp-locked", (ctx) => buildActAsOtpLockedMessage(alert, ctx));
+  }
+
+  /** 관리자 로그인 OTP를 여러 번 틀려 막음(12-22 검토) */
+  notifyAdminLoginOtpLocked(alert: AdminLoginOtpLockedAlert): Promise<boolean> {
+    return this.send("admin-login-otp-locked", (ctx) =>
+      buildAdminLoginOtpLockedMessage(alert, ctx),
+    );
   }
 
   notifyActAsStarted(alert: ActAsStartedAlert): Promise<boolean> {

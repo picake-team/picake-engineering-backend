@@ -50,6 +50,22 @@ export async function removeDemoStores(
       where: { storeId: { in: ids } },
       data: { storeId: moveToStoreId },
     });
+    // 예시 스토어에서 만든 달력 내보내기 주소도 옮긴다 — 휴대폰 달력에 구독해 둔 주소가 스토어를 만들면서 끊기지 않게
+    // (직접 적은 주문을 옮기는 것과 같은 까닭, 12-22 검토). 새 스토어에 주소가 이미 있으면 그대로 둔다
+    const feed = await tx.store.findFirst({
+      where: { id: { in: ids }, calendarFeedToken: { not: null } },
+      select: { id: true, calendarFeedToken: true, calendarFeedShowCustomer: true },
+    });
+    if (feed) {
+      await tx.store.update({ where: { id: feed.id }, data: { calendarFeedToken: null } });
+      await tx.store.updateMany({
+        where: { id: moveToStoreId, calendarFeedToken: null },
+        data: {
+          calendarFeedToken: feed.calendarFeedToken,
+          calendarFeedShowCustomer: feed.calendarFeedShowCustomer,
+        },
+      });
+    }
   }
 
   const messages = await tx.chatMessage.findMany({

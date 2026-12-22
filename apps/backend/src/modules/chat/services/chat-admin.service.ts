@@ -199,9 +199,9 @@ export class ChatAdminService {
     if (!report) throw new NotFoundException(CHAT_ERROR_MESSAGES.REPORT_NOT_FOUND);
     // 이미 처리한 신고를 다시 보내면(응답이 늦어 두 번 누름 등) 처리 결과·처리한 사람이 "0개 가림"으로 덮이던 것(11-15 검토)
     if (report.status !== "OPEN") throw new ConflictException("이미 처리한 신고예요.");
-    let hidden = 0;
+    let ids: string[] = [];
     if (dto.action === "HIDE_MESSAGE") {
-      const ids = dto.messageIds?.length
+      ids = dto.messageIds?.length
         ? [...new Set(dto.messageIds)]
         : report.messageId
           ? [report.messageId]
@@ -209,43 +209,52 @@ export class ChatAdminService {
       if (ids.length === 0) {
         throw new BadRequestException("가릴 메시지를 대화에서 골라 주세요.");
       }
-      // 이 방의 메시지만 가린다(다른 방 id를 넣어도 바뀌지 않음)
-      const r = await this.prisma.chatMessage.updateMany({
-        where: { id: { in: ids }, threadId: report.threadId, hiddenAt: null },
-        data: { hiddenAt: new Date() },
+    }
+    // 신고를 먼저 잡고(열린 것만) 그 안에서 가린다. 두 곳(두 탭)에서 같이 처리하면 예전에는 가리는 쪽이 메시지를 먼저
+    // 가린 뒤 기록 경쟁에서 져 409를 받아, 가려졌는데 기록은 "그대로 둠"·다른 관리자로 남았다(12-22 검토)
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const { count: claimed } = await tx.chatReport.updateMany({
+        where: { id: report.id, status: "OPEN" },
+        data: { status: "RESOLVED", resolvedByAdminId: adminId, resolvedAt: now },
       });
-      hidden = r.count;
-      // 가린 글이 그 방의 마지막 글이면 목록 미리보기에도 남지 않게 바꾼다(손님·사장님 목록 둘 다)
-      if (hidden > 0) {
-        const latest = await this.prisma.chatMessage.findFirst({
-          where: { threadId: report.threadId },
-          orderBy: { createdAt: "desc" },
-          select: { hiddenAt: true },
+      if (claimed === 0) throw new ConflictException("이미 처리한 신고예요.");
+      let hidden = 0;
+      if (dto.action === "HIDE_MESSAGE") {
+        // 이 방의 메시지만 가린다(다른 방 id를 넣어도 바뀌지 않음)
+        const r = await tx.chatMessage.updateMany({
+          where: { id: { in: ids }, threadId: report.threadId, hiddenAt: null },
+          data: { hiddenAt: now },
         });
-        if (latest?.hiddenAt) {
-          await this.prisma.chatThread.update({
-            where: { id: report.threadId },
-            data: { lastMessagePreview: CHAT_HIDDEN_PREVIEW },
+        hidden = r.count;
+        // 가린 글이 그 방의 마지막 글이면 목록 미리보기에도 남지 않게 바꾼다(손님·사장님 목록 둘 다)
+        if (hidden > 0) {
+          const latest = await tx.chatMessage.findFirst({
+            where: { threadId: report.threadId },
+            orderBy: { createdAt: "desc" },
+            select: { hiddenAt: true },
           });
+          if (latest?.hiddenAt) {
+            await tx.chatThread.update({
+              where: { id: report.threadId },
+              data: { lastMessagePreview: CHAT_HIDDEN_PREVIEW },
+            });
+          }
         }
       }
-    }
-    const { count: resolved } = await this.prisma.chatReport.updateMany({
-      where: { id: report.id, status: "OPEN" },
-      data: {
-        status: "RESOLVED",
-        resolution: [
-          dto.action === "HIDE_MESSAGE" ? `메시지 ${hidden}개 가림` : "그대로 둠",
-          dto.note?.trim(),
-        ]
-          .filter(Boolean)
-          .join(" · ")
-          .slice(0, 200),
-        resolvedByAdminId: adminId,
-        resolvedAt: new Date(),
-      },
+      await tx.chatReport.update({
+        where: { id: report.id },
+        data: {
+          resolution: [
+            dto.action === "HIDE_MESSAGE" ? `메시지 ${hidden}개 가림` : "그대로 둠",
+            dto.note?.trim(),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+            .slice(0, 200),
+        },
+      });
     });
-    if (resolved === 0) throw new ConflictException("이미 처리한 신고예요.");
     return this.getReport(adminId, reportId);
   }
 }

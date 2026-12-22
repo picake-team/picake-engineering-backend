@@ -1301,8 +1301,9 @@ export class ChatService {
   }): Promise<string> {
     const thread = await this.findOrCreateThreadFor(input.consumerId, input.shopId, false);
     // 가게가 이 손님을 차단했으면 카드·휴대폰 알림·새 문의 알림톡을 만들지 않는다(P-81 "차단하면 둘 다 보낼 수 없다").
-    // 부른 쪽은 보낸 것으로 적어 다시 보내지 않고 손님 "물어본 곳"도 그대로다 — 차단당한 것을 알리지 않게(12-22 검토)
-    if (thread.blockedByShopAt) return thread.id;
+    // 부른 쪽은 보낸 것으로 적어 다시 보내지 않고 손님 "물어본 곳"도 그대로다 — 차단당한 것을 알리지 않게(12-22 검토).
+    // 손님이 차단한 가게도 넣지 않는다 — 요청을 만들 때 막지만, 운영자가 더한 뒤 차단하는 등 사이에 낀 경우(12-22 둘째 검토)
+    if (thread.blockedByShopAt || thread.blockedByConsumerAt) return thread.id;
     const { row, created } = await this.insertMessage(thread.id, {
       clientId: `quote-request:${input.requestId}`.slice(0, 64),
       sender: "CONSUMER",

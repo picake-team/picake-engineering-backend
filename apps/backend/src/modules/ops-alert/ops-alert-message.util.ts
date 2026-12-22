@@ -273,6 +273,31 @@ export function buildActAsOtpLockedMessage(alert: ActAsOtpLockedAlert, ctx: OpsA
   });
 }
 
+export interface AdminLoginOtpLockedAlert {
+  adminUsername: string;
+  failures: number;
+  lockedUntil: Date;
+}
+
+/**
+ * 관리자 로그인 2단계 OTP를 여러 번 틀려 막음(12-22 검토). 비밀번호는 맞힌 뒤라, 비밀번호가 샜을 수 있다.
+ */
+export function buildAdminLoginOtpLockedMessage(
+  alert: AdminLoginOtpLockedAlert,
+  ctx: OpsAlertContext,
+) {
+  return embed(ctx, {
+    title: "관리자 로그인 인증 코드를 여러 번 틀려 막았어요",
+    hint: `${kstClock(alert.lockedUntil)}까지 막혀요. 내가 한 게 아니면 비밀번호가 샜을 수 있어요 — 관리자 비밀번호를 바꿔 주세요.`,
+    fields: [
+      { name: "관리자", value: `\`${alert.adminUsername.replace(/[^A-Za-z0-9_]/g, "")}\`` },
+      { name: "틀린 횟수", value: String(alert.failures) },
+    ],
+    footer: "관리자 로그인",
+    at: new Date(),
+  });
+}
+
 export interface PhoneVerificationBudgetAlert {
   lastHour: number;
   lastDay: number;

@@ -93,6 +93,11 @@ export const QUOTE_REQUEST_ERROR_MESSAGES = {
   STORE_TARGET_INVALID: "물어볼 가게는 Picake 가게나 지도의 가게 중 하나여야 해요.",
   STORE_NOT_FOUND: "물어볼 가게 중 찾을 수 없는 가게가 있어요.",
   DUPLICATE_STORE: "같은 가게를 두 번 넣었어요.",
+  /** 손님이 채팅에서 차단한 가게(P-81 "차단하면 둘 다 보낼 수 없다" — 가게는 견적을 보낼 수 없다, 12-22 검토) */
+  BLOCKED_STORE:
+    "차단한 가게에는 견적을 요청할 수 없어요. 그 가게와의 채팅에서 차단을 풀고 다시 보내 주세요.",
+  /** 운영자 "가게 추가": 손님이 그 가게를 차단함 */
+  ADMIN_BLOCKED_STORE: "손님이 이 가게를 차단해서 넣을 수 없어요.",
   BUDGET_INVALID: "예산은 1만원부터 10만원까지 1만원 단위로 골라 주세요.",
   TOO_MANY_OPEN: "진행 중인 견적 요청이 많아요. 진행 중인 요청을 닫은 뒤 다시 보내 주세요.",
   NOT_OPEN: "견적을 받는 중인 요청만 닫을 수 있어요.",
