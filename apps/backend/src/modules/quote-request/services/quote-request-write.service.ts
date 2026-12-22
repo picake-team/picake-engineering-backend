@@ -33,6 +33,7 @@ import {
 import { QuoteRequestOpsAlertService } from "@apps/backend/modules/quote-request/services/quote-request-ops-alert.service";
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
 import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
+import { isAnyShopBlockedByConsumer } from "@apps/backend/modules/quote-request/utils/blocked-shop.util";
 
 type StoreSnapshot = Omit<Prisma.QuoteRequestStoreCreateManyQuoteRequestInput, "id" | "createdAt">;
 
@@ -87,17 +88,13 @@ export class QuoteRequestWriteService {
     if (area.onlyDesignatedStores && stores.length !== 1) {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.ONLY_STORE_NEEDS_ONE);
     }
-    // 채팅에서 차단한 가게는 넣지 않는다 — 그 가게는 견적을 보낼 수 없는데(P-81) 요청서·연락처만 가던 것(12-22 검토)
-    const storeIds = stores.map((s) => s.storeId).filter((id): id is string => !!id);
+    // 채팅에서 차단한 가게는 넣지 않는다 — 그 가게는 견적을 보낼 수 없는데(P-81) 요청서·연락처만 가던 것(12-22 검토).
+    // 입점 전 가게(카카오 장소)도 같다 — 같은 장소는 같은 방을 쓴다(12-23 검토)
     if (
-      storeIds.length > 0 &&
-      (await this.prisma.chatThread.count({
-        where: {
-          consumerId,
-          blockedByConsumerAt: { not: null },
-          shop: { storeId: { in: storeIds } },
-        },
-      })) > 0
+      await isAnyShopBlockedByConsumer(this.prisma, consumerId, {
+        storeIds: stores.map((s) => s.storeId).filter((id): id is string => !!id),
+        kakaoPlaceIds: stores.map((s) => s.kakaoPlaceId).filter((id): id is string => !!id),
+      })
     ) {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.BLOCKED_STORE);
     }

@@ -32,6 +32,13 @@ export interface ChatUpdatedSocketPayload {
   muted?: boolean;
 }
 
+/** 출입증이 틀린 것으로 끝난 접속 — 화면은 TOKEN_EXPIRED면 로그인을 다시 확인하고, INVALID_TOKEN이면 다시 붙지 않는다 */
+const TOKEN_ERROR_CODES: Record<string, "TOKEN_EXPIRED" | "INVALID_TOKEN" | undefined> = {
+  TokenExpiredError: "TOKEN_EXPIRED",
+  JsonWebTokenError: "INVALID_TOKEN",
+  NotBeforeError: "INVALID_TOKEN",
+};
+
 /**
  * 실시간 알림 (namespace `/notifications`)
  * - SELLER: `seller_notification` (판매자 웹)
@@ -141,13 +148,19 @@ export class NotificationGateway
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       LoggerUtil.log(`[NotificationGateway] 연결 실패 socketId=${client.id} reason=${message}`);
-      SentryUtil.captureException(e, "warning", {
-        module: "notification-gateway",
-        operation: "handle-connection",
-      });
+      const tokenErrorCode = e instanceof Error ? TOKEN_ERROR_CODES[e.name] : undefined;
+      if (!tokenErrorCode) {
+        // 만료·가짜 토큰은 서버 문제가 아니라서 Sentry에 보내지 않는다(켜 둔 탭이 30초마다 되풀이하거나 누구나 만들 수 있다).
+        // DB 끊김 같은 진짜 오류는 모든 기기가 한꺼번에 다시 붙으므로 1분에 한 번만(12-23 검토)
+        SentryUtil.captureExceptionThrottled("notification-gateway-connect", 60_000, e, "warning", {
+          module: "notification-gateway",
+          operation: "handle-connection",
+        });
+      }
       client.emit("error", {
-        message,
-        code: e instanceof Error && e.name === "TokenExpiredError" ? "TOKEN_EXPIRED" : "AUTH_ERROR",
+        // 서버 안쪽 오류 글(DB 주소 등)은 내보내지 않는다
+        message: tokenErrorCode ? message : "Connection check failed",
+        code: tokenErrorCode ?? "AUTH_ERROR",
       });
       client.disconnect(true);
     }

@@ -102,6 +102,7 @@ import {
   CreateMyReviewRequestDto,
   StoreListResponseDto,
   ProductListResponseDto,
+  RecentViewedProductListResponseDto,
   UpdateMypageProfileRequestDto,
   ConsumerMypageProfileResponseDto,
   ChangePhoneRequestDto,

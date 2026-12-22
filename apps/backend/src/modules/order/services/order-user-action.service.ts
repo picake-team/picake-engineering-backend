@@ -169,7 +169,7 @@ export class OrderUserActionService {
         order.paymentPendingExpiredAt
       ) {
         await this.recordLateDepositRefundClaim(orderId, dto);
-        throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+        throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED_CLAIM_SAVED);
       }
       throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
     }
@@ -199,7 +199,7 @@ export class OrderUserActionService {
           latest?.paymentPendingExpiredAt
         ) {
           await this.recordLateDepositRefundClaim(orderId, dto);
-          throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+          throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED_CLAIM_SAVED);
         }
         throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
       }
@@ -250,6 +250,12 @@ export class OrderUserActionService {
 
     const fromStatus = order.orderStatus as OrderStatus;
     if (!USER_CANCEL_REFUND_REQUEST_SOURCE_STATUSES.has(fromStatus)) {
+      // "입금했어요"를 고르고 환불 계좌를 적는 사이 마감이 지나면, 화면이 주문을 다시 읽다가 자동 취소되고
+      // 상태가 입금대기가 아니라서 이 경로로 온다 — cancelBeforePayment와 같이 신고와 계좌를 남긴다(12-23 검토, P-20)
+      if (fromStatus === OrderStatus.CANCEL_COMPLETED && order.paymentPendingExpiredAt) {
+        await this.recordLateDepositRefundClaim(orderId, dto);
+        throw new BadRequestException(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED_CLAIM_SAVED);
+      }
       throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
     }
 
@@ -366,7 +372,10 @@ export class OrderUserActionService {
    */
   private async recordLateDepositRefundClaim(
     orderId: string,
-    dto: CancelOrderBeforePaymentRequestDto,
+    dto: Pick<
+      CancelOrderBeforePaymentRequestDto,
+      "reason" | "bankName" | "bankAccountNumber" | "accountHolderName"
+    >,
   ): Promise<void> {
     const { count } = await this.prisma.order.updateMany({
       where: {

@@ -4,7 +4,9 @@ import {
   CanActivate,
   UnauthorizedException,
   ForbiddenException,
+  HttpException,
   Optional,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { Observable } from "rxjs";
 import { Reflector } from "@nestjs/core";
@@ -16,6 +18,7 @@ import {
 } from "@apps/backend/modules/auth/constants/auth.constants";
 import { ADMIN_API_KEY_HEADER } from "@apps/backend/modules/admin-api-key/constants/admin-api-key.constants";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { ALLOW_ACT_AS_METADATA_KEY } from "@apps/backend/modules/auth/decorators/allow-act-as.decorator";
 import type { AuthenticatedUser } from "@apps/backend/modules/auth/types/auth.types";
 import { ActAsAuditService } from "@apps/backend/modules/act-as/services/act-as-audit.service";
@@ -91,9 +94,9 @@ export class AuthGuard extends BaseAuthGuard(["jwt", "admin-api-key"]) implement
 
     // OptionalPublic이 아닌 엔드포인트이거나 OptionalPublic이지만 인증 성공한 경우
     if (err || !user) {
-      // 이미 Nest UnauthorizedException으로 올라온 경우는 그대로 전달
-      if (err instanceof UnauthorizedException) {
-        LoggerUtil.log(`인증 실패: UnauthorizedException - message: ${err.message || "unknown"}`);
+      // 이미 Nest 예외(401, 계정을 확인하지 못한 503)로 올라온 경우는 그대로 전달
+      if (err instanceof HttpException) {
+        LoggerUtil.log(`인증 실패: ${err.name} - message: ${err.message || "unknown"}`);
         throw err;
       }
 
@@ -111,6 +114,16 @@ export class AuthGuard extends BaseAuthGuard(["jwt", "admin-api-key"]) implement
       if (errorName === "JsonWebTokenError") {
         LoggerUtil.log(`인증 실패: 잘못된 토큰 - errorName: ${errorName}`);
         throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_INVALID);
+      }
+
+      // 토큰이 틀린 것이 아니라 확인하다 난 오류(관리자 API 키를 보다 DB가 끊김 등). 키·출입증이 틀렸다고 하지 않는다
+      if (err) {
+        LoggerUtil.log(`인증 실패: 확인 중 오류 - errorName: ${errorName || "unknown"}`);
+        SentryUtil.captureExceptionThrottled("auth-guard-unexpected", 60_000, err, "error", {
+          module: "auth-guard",
+          operation: "handleRequest",
+        });
+        throw new ServiceUnavailableException(AUTH_ERROR_MESSAGES.AUTH_TEMPORARILY_UNAVAILABLE);
       }
 
       // 그 외 토큰 누락 등 일반 인증 실패

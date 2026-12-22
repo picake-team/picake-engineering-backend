@@ -84,6 +84,11 @@ export const AUTH_ERROR_MESSAGES = {
   ACCESS_TOKEN_ACCOUNT_INACTIVE: "[ACCESS_TOKEN_INVALID] 비활성화된 계정이에요.",
   /** 운영자 대신 입력(기획 I-41) 세션이 끝났거나 시간이 지났거나 관리자 계정이 꺼졌을 때 */
   ACT_AS_SESSION_ENDED: "[ACCESS_TOKEN_INVALID] 운영자 대신 입력이 끝났어요.",
+  /**
+   * 출입증은 멀쩡한데 서버가 계정을 확인하지 못함(DB가 잠깐 끊김 등, 503).
+   * `[ACCESS_TOKEN_INVALID]`를 붙이지 않는다 — 웹이 그 글자를 보면 저장된 로그인을 지운다
+   */
+  AUTH_TEMPORARILY_UNAVAILABLE: "서버가 잠시 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.",
   /** 로그인·회원가입 시 관리자 비활성 계정 차단 (401 ACCESS_TOKEN_* 와 구분) */
   ACCOUNT_INACTIVE: "비활성화된 계정입니다. 관리자에게 문의해주세요.",
   /* ------------------------------------------------------------------------------------------------------ */

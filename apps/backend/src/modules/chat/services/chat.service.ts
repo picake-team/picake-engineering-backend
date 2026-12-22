@@ -1039,10 +1039,13 @@ export class ChatService {
       },
     });
     const now = new Date();
-    // 가게가 차단한 손님의 견적 요청은 카드가 들어가지 않으므로(postQuoteRequestCard) "견적 요청"에서 뺀다
+    // 어느 쪽이든 차단한 방의 견적 요청은 답할 수 없으므로 "견적 요청"에서 뺀다("답할 채팅"과 같은 조건)
     const blockedConsumerIds = (
       await this.prisma.chatThread.findMany({
-        where: { shop: { storeId }, blockedByShopAt: { not: null } },
+        where: {
+          shop: { storeId },
+          OR: [{ blockedByShopAt: { not: null } }, { blockedByConsumerAt: { not: null } }],
+        },
         select: { consumerId: true },
       })
     ).map((t) => t.consumerId);
@@ -1072,16 +1075,32 @@ export class ChatService {
             ...(blockedConsumerIds.length > 0 ? { consumerId: { notIn: blockedConsumerIds } } : {}),
           },
         },
-        select: { quoteRequest: { select: { _count: { select: { quotes: true } } } } },
+        select: {
+          quoteRequestId: true,
+          quoteRequest: { select: { _count: { select: { quotes: true } } } },
+        },
       }),
     ]);
+    const openRequestIds = quoteTargets
+      .filter((t) => t.quoteRequest._count.quotes < QUOTE_LIMITS.MAX_QUOTES)
+      .map((t) => t.quoteRequestId);
+    // 차단한 동안 온 요청은 "보냄"으로만 적고 카드는 넣지 않는다(postQuoteRequestCard). 차단을 풀어도 방에 열 것이 없으므로
+    // 카드가 실제로 들어간 요청만 센다 — 아니면 마감까지 열 수 없는 "견적 요청 1"이 남는다(12-23 검토)
+    const cards = openRequestIds.length
+      ? await this.prisma.chatMessage.findMany({
+          where: {
+            kind: "QUOTE_REQUEST",
+            refQuoteRequestId: { in: openRequestIds },
+            thread: { shop: { storeId } },
+          },
+          select: { refQuoteRequestId: true },
+        })
+      : [];
     return {
       unreadThreads: rows.filter((r) => isUnreadFor("SHOP", r)).length,
       replyNeeded,
       replyNeededChats,
-      quoteRequests: quoteTargets.filter(
-        (t) => t.quoteRequest._count.quotes < QUOTE_LIMITS.MAX_QUOTES,
-      ).length,
+      quoteRequests: new Set(cards.map((c) => c.refQuoteRequestId)).size,
     };
   }
 

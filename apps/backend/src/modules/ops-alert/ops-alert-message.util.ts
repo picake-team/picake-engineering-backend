@@ -249,6 +249,9 @@ export function buildQuoteOpsMessage(alert: QuoteOpsAlert, ctx: OpsAlertContext)
   });
 }
 
+/** 관리자 비밀번호·OTP를 바꾸는 화면이 없어, 지금 할 수 있는 순서로 적는다(승인할 사람이 남아 있어야 하므로 새 계정이 먼저) */
+const ADMIN_ACCOUNT_REPLACE_HINT = "새 관리자 계정을 만들어 승인한 뒤 이 계정은 탈퇴해 주세요.";
+
 export interface ActAsOtpLockedAlert {
   storeId: string;
   adminUsername: string;
@@ -262,7 +265,7 @@ export interface ActAsOtpLockedAlert {
 export function buildActAsOtpLockedMessage(alert: ActAsOtpLockedAlert, ctx: OpsAlertContext) {
   return embed(ctx, {
     title: "가게 대신 입력 인증 코드를 여러 번 틀려 막았어요",
-    hint: `${kstClock(alert.lockedUntil)}까지 막혀요. 내가 한 게 아니면 관리자 비밀번호를 바꾸고 OTP를 다시 등록해 주세요.`,
+    hint: `${kstClock(alert.lockedUntil)}까지 막혀요. 내가 한 게 아니면 로그인이 샜을 수 있어요 — ${ADMIN_ACCOUNT_REPLACE_HINT}`,
     path: "/seller/stores",
     fields: [
       { name: "관리자", value: `\`${alert.adminUsername.replace(/[^A-Za-z0-9_]/g, "")}\`` },
@@ -288,7 +291,7 @@ export function buildAdminLoginOtpLockedMessage(
 ) {
   return embed(ctx, {
     title: "관리자 로그인 인증 코드를 여러 번 틀려 막았어요",
-    hint: `${kstClock(alert.lockedUntil)}까지 막혀요. 내가 한 게 아니면 비밀번호가 샜을 수 있어요 — 관리자 비밀번호를 바꿔 주세요.`,
+    hint: `${kstClock(alert.lockedUntil)}까지 막혀요. 내가 한 게 아니면 비밀번호가 샜을 수 있어요 — ${ADMIN_ACCOUNT_REPLACE_HINT}`,
     fields: [
       { name: "관리자", value: `\`${alert.adminUsername.replace(/[^A-Za-z0-9_]/g, "")}\`` },
       { name: "틀린 횟수", value: String(alert.failures) },

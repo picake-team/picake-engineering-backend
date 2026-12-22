@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
@@ -21,6 +22,7 @@ import {
   QnaListResponseDto,
   UpdateQnaDto,
 } from "@apps/backend/modules/qna/dto/qna.dto";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 
 /**
  * 관리자 Q&A 관리 컨트롤러
@@ -45,6 +47,7 @@ export class AdminQnaController {
   }
 
   @Post()
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: "(로그인 필요) Q&A 등록" })
   @SwaggerResponse(201, { dataDto: QnaItemResponseDto })
@@ -54,6 +57,7 @@ export class AdminQnaController {
   }
 
   @Patch(":id")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) Q&A 수정" })
   @SwaggerResponse(200, { dataDto: QnaItemResponseDto })
@@ -63,6 +67,7 @@ export class AdminQnaController {
   }
 
   @Delete(":id")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "(로그인 필요) Q&A 삭제" })
   @SwaggerResponse(200, { dataExample: { success: true } })

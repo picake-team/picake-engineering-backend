@@ -40,7 +40,8 @@ export class OrderAdminActionService {
    * 환불 구제가 필요할 수 있는 주문 목록.
    *
    * 취소완료 주문만 대상입니다. 기한 만료 자동 취소 건(`paymentPendingExpiredAt`)이나
-   * 입금자명이 남은 건(`depositorName`)은 실제 입금 가능성이 높아 먼저 보이도록 정렬합니다.
+   * 입금자명(`depositorName`)·환불 계좌(마감과 겹친 "이미 입금했어요", P-20)가 남은 건은 실제 입금 가능성이 높아
+   * 먼저 보이도록 정렬합니다.
    */
   async listRefundCandidates(
     query: AdminRefundCandidateListRequestDto,
@@ -73,9 +74,10 @@ export class OrderAdminActionService {
 
     const orders = await this.prisma.order.findMany({
       where,
-      // 입금 정황이 있는 건(입금자명 → 만료 취소)을 위로 올립니다.
+      // 입금 정황이 있는 건(입금자명 → 환불 계좌만 남긴 입금 신고 → 만료 취소)을 위로 올립니다.
       orderBy: [
         { depositorName: { sort: "desc", nulls: "last" } },
+        { refundBankName: { sort: "desc", nulls: "last" } },
         { paymentPendingExpiredAt: { sort: "desc", nulls: "last" } },
         { createdAt: "desc" },
       ],

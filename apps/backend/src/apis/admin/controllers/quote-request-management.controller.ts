@@ -52,6 +52,7 @@ export class AdminQuoteRequestManagementController {
   ) {}
 
   @Get("requests/:id/quotes")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 가게별 견적 상태(SC-46 ②④)",
@@ -153,6 +154,7 @@ export class AdminQuoteRequestManagementController {
   }
 
   @Get("requests/:id")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 견적 요청 상세",

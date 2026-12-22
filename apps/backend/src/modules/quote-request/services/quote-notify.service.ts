@@ -9,6 +9,7 @@ import {
   FCM_ANDROID_CHANNEL_ID,
   FCM_PUSH_TYPE,
 } from "@apps/backend/modules/fcm/types/fcm-push.types";
+import { NotificationGateway } from "@apps/backend/modules/notification/gateways/notification.gateway";
 import { NotificationService } from "@apps/backend/modules/notification/services/notification.service";
 import { toAlimtalkDomainHost } from "@apps/backend/modules/notification/utils/user-order-alimtalk-link.util";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
@@ -32,7 +33,7 @@ export function buildConsumerQuotePath(requestId: string): string {
 
 /**
  * 견적 알림(기획 I-46 "견적 보기·고르기"):
- * - 손님: 견적이 올 때마다 앱 휴대폰 알림 + 앱 안 알림. 알림톡은 첫 견적 한 번·마감 3시간 전 한 번 더·견적 없이 마감 때만
+ * - 손님: 견적이 올 때마다 앱 휴대폰 알림 + 앱 안 알림(켜 둔 화면에는 소켓 신호). 알림톡은 첫 견적 한 번·마감 3시간 전 한 번 더·견적 없이 마감 때만
  * - 운영자: 디스코드(입점 전 가게를 고름, 입점 전 가게가 답이 없음, 고른 가게가 답이 없음)
  * 알림이 실패해도 견적·고르기는 그대로 둔다 — 이 서비스는 던지지 않는다.
  */
@@ -43,6 +44,7 @@ export class QuoteNotifyService {
     private readonly configService: ConfigService,
     private readonly consumerPush: ConsumerFcmPushService,
     private readonly notificationService: NotificationService,
+    private readonly notificationGateway: NotificationGateway,
     private readonly solapi: SolapiService,
     private readonly opsAlert: OpsAlertService,
   ) {}
@@ -135,12 +137,15 @@ export class QuoteNotifyService {
   }
 
   private async consumerInApp(consumerId: string, requestId: string, title: string, body: string) {
-    await this.notificationService.createUserWebQuoteNotification({
+    const item = await this.notificationService.createUserWebQuoteNotification({
       recipientUserId: consumerId,
       title,
       body,
       quoteRequestId: requestId,
     });
+    // 견적 화면을 띄워 둔 채 기다리면 새 견적·바뀐 금액이 안 보였다(앱은 보고 있는 화면이면 휴대폰 알림도 띄우지 않음) —
+    // 주문 알림과 같은 신호로 화면이 다시 읽게 한다(12-23 검토)
+    this.notificationGateway.emitUserOrderNotification(consumerId, item);
     const pref = await this.prisma.consumerNotificationPreference.findUnique({
       where: {
         consumerId_appSurface: { consumerId, appSurface: NotificationAppSurface.USER_WEB },
