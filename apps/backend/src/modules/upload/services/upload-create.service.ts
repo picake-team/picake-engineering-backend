@@ -119,30 +119,22 @@ export class UploadCreateService {
 
       return fileUrl;
     } catch (error: any) {
-      // S3 관련 에러는 내부 서버 에러로 처리
-      if (error.name === "S3ServiceException" || error.$metadata?.httpStatusCode >= 500) {
-        LoggerUtil.log(`파일 업로드 실패: S3 서버 에러 - error: ${error.message || String(error)}`);
-        SentryUtil.captureException(error, "error", {
-          module: "upload",
-          operation: "s3-put-object",
-        });
-        throw new InternalServerErrorException("파일 업로드 중 서버 오류가 발생했어요.");
-      }
-
-      // 클라이언트 에러는 원본 메시지 유지 (이미 FileValidator에서 로깅됨)
+      // 파일 탓(형식·크기 — FileValidator가 이미 로깅)만 원본 메시지로 400
       if (error.name === "BadRequestException" || error instanceof BadRequestException) {
         throw error;
       }
 
-      // 기타 에러는 일반 메시지
+      // 나머지는 서버 쪽 문제다(S3 5xx·권한 403·연결 끊김·시간 초과·자격 증명). 전에는 S3 5xx만 500이고 나머지는
+      // "파일 형식과 크기를 확인해주세요"(400)로 나가 사용자가 다른 사진으로 헛되이 다시 시도했다(12-22 검토)
+      const s3Status = error.$metadata?.httpStatusCode;
       LoggerUtil.log(
-        `파일 업로드 실패: 알 수 없는 에러 - error: ${error.message || String(error)}`,
+        `파일 업로드 실패: 서버 쪽 에러(${error.name ?? "unknown"}${s3Status ? ` ${s3Status}` : ""}) - error: ${error.message || String(error)}`,
       );
       SentryUtil.captureException(error, "error", {
         module: "upload",
-        operation: "upload-file",
+        operation: s3Status ? "s3-put-object" : "upload-file",
       });
-      throw new BadRequestException("파일 업로드에 실패했습니다. 파일 형식과 크기를 확인해주세요.");
+      throw new InternalServerErrorException("파일 업로드 중 서버 오류가 발생했어요.");
     }
   }
 

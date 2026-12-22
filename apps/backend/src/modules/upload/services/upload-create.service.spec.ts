@@ -3,6 +3,8 @@ import type { ConfigService } from "@nestjs/config";
 
 const s3Constructed: unknown[] = [];
 const s3Sent: Array<{ input: Record<string, unknown> }> = [];
+/** 있으면 S3 send가 이 오류로 실패한다 */
+let s3Failure: unknown = null;
 
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
@@ -10,6 +12,7 @@ vi.mock("@aws-sdk/client-s3", () => ({
       s3Constructed.push(config);
     }
     send = vi.fn(async (command: { input: Record<string, unknown> }) => {
+      if (s3Failure) throw s3Failure;
       s3Sent.push(command);
     });
   },
@@ -113,6 +116,35 @@ describe("UploadCreateService.uploadFile — 사진을 줄여 저장(2026-12-02 
     expect(input.Key).toMatch(/\.gif$/);
     expect(input.ContentType).toBe("image/gif");
     expect(input.Body).toBe(buffer);
+  });
+
+  it("S3가 권한(403)이나 연결 끊김으로 실패하면 '파일 형식과 크기 확인'(400)이 아니라 서버 오류(500)로 알린다(12-22 검토)", async () => {
+    const service = new UploadCreateService(config(base));
+    const buffer = await sharp({
+      create: { width: 20, height: 20, channels: 3, background: "#000000" },
+    })
+      .gif()
+      .toBuffer();
+    const file = { originalname: "a.gif", mimetype: "image/gif", buffer };
+    try {
+      s3Failure = Object.assign(new Error("Access Denied"), {
+        name: "AccessDenied",
+        $metadata: { httpStatusCode: 403 },
+      });
+      await expect(service.uploadFile(file)).rejects.toMatchObject({ status: 500 });
+      s3Failure = Object.assign(new Error("socket hang up"), { name: "TimeoutError" });
+      await expect(service.uploadFile(file)).rejects.toMatchObject({ status: 500 });
+    } finally {
+      s3Failure = null;
+    }
+    // 파일 탓은 그대로 400
+    await expect(
+      service.uploadFile({
+        originalname: "a.gif",
+        mimetype: "image/gif",
+        buffer: Buffer.from("x"),
+      }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   it("확장자만 바꾼다(폴더 이름의 점은 건드리지 않음)", () => {
