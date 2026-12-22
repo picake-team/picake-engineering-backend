@@ -11,6 +11,9 @@ import {
   SendSmsResult,
 } from "@apps/backend/modules/solapi/types/solapi.types";
 
+/** 솔라피 한 번 보내기를 기다리는 최대 시간 */
+export const SOLAPI_SEND_TIMEOUT_MS = 15_000;
+
 /**
  * SOLAPI 메시지 발송 래퍼 (SMS·카카오 알림톡 공통).
  *
@@ -150,7 +153,26 @@ export class SolapiService implements OnModuleInit {
     client: SolapiMessageService,
     message: Parameters<SolapiMessageService["send"]>[0],
   ): Promise<string> {
-    const response = await client.send(message, { showMessageList: true });
+    // SDK fetch에는 시간 제한이 없어(Node 기본 약 300초) 솔라피가 멈추면 문자 인증·알림톡 배치가 몇 분씩 붙잡혔다(12-23 검토).
+    // 끊은 뒤에도 솔라피가 이미 받았으면 나갈 수 있다(그래서 실패로 알려도 손님이 받았을 수 있음)
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `[SolapiService] SOLAPI가 ${SOLAPI_SEND_TIMEOUT_MS / 1000}초 안에 답하지 않았습니다.`,
+            ),
+          ),
+        SOLAPI_SEND_TIMEOUT_MS,
+      );
+    });
+    let response: Awaited<ReturnType<SolapiMessageService["send"]>>;
+    try {
+      response = await Promise.race([client.send(message, { showMessageList: true }), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
     const messageId = response.messageList?.[0]?.messageId;
     if (!messageId) {
       throw new Error("[SolapiService] SOLAPI 메시지 발송 응답에 messageId가 없습니다.");
