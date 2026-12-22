@@ -456,7 +456,7 @@ export function buildOrderUnconfirmedMessage(
  * 자동 취소 이유.
  * - SELLER_UNCONFIRMED: 사장님이 예약신청을 확인하지 않음(픽업 다음 날 9시, 기획 P-07)
  * - PAYMENT_EXPIRED: 입금 마감까지 손님이 입금 완료를 누르지 않음
- * - PAYMENT_CLAIMED_LATE: 손님이 입금 마감 뒤에 입금 완료를 누름(그 순간 취소됐거나, 먼저 취소된 주문에 뒤늦게) —
+ * - PAYMENT_CLAIMED_LATE: 손님이 입금 마감 뒤에 입금 완료를 누르거나 "입금했어요"로 취소를 보냄(그 순간 취소됐거나, 먼저 취소된 주문에 뒤늦게) —
  *   실제로 입금했을 수 있어 더 급하다. 먼저 취소됐으면 PAYMENT_EXPIRED 알림도 그때 갔다
  */
 export type OrderAutoCancelReason =
@@ -479,7 +479,7 @@ const AUTO_CANCEL_TEXT: Record<
     color: "done",
   },
   PAYMENT_CLAIMED_LATE: {
-    title: "↩️ 손님이 입금 마감 뒤에 입금 완료를 눌렀어요(예약은 취소됨)",
+    title: "↩️ 손님이 입금 마감 뒤에 입금했다고 알렸어요(예약은 취소됨)",
     hint: "손님이 실제로 입금했을 수 있어요. 사장님께 통장을 확인해 달라고 하고, 들어왔으면 환불하거나 다시 예약하도록 도와 주세요.",
     color: "urgent",
   },

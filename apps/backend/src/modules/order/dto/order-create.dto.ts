@@ -158,6 +158,7 @@ export class CreateOrderItemDto {
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_IMAGE_COUNT)
   @IsString({ each: true })
   imageUrls?: string[];
 }

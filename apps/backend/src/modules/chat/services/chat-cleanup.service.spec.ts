@@ -10,7 +10,7 @@ import { ChatCleanupService } from "./chat-cleanup.service";
 describe("ChatCleanupService 켜질 때 정리", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("켜지자마자 한 번 돌고, 하루 뒤에 다시 돈다", async () => {
+  it("켜지자마자 한 번 돌고, 하루 뒤에 다시 돈다(보관 기간·탈퇴한 손님 신고 보관, 한 번에 두 가지)", async () => {
     vi.useFakeTimers();
     const prisma = mockDeep<PrismaService>();
     prisma.chatThread.findMany.mockResolvedValue([]);
@@ -18,10 +18,10 @@ describe("ChatCleanupService 켜질 때 정리", () => {
 
     service.onModuleInit();
     await vi.advanceTimersByTimeAsync(0);
-    expect(prisma.chatThread.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.chatThread.findMany).toHaveBeenCalledTimes(2);
 
     await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
-    expect(prisma.chatThread.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.chatThread.findMany).toHaveBeenCalledTimes(4);
     service.onModuleDestroy();
   });
 });

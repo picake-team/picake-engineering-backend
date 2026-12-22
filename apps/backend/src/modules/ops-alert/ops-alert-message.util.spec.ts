@@ -217,7 +217,7 @@ describe("주문 알림(예약 신청·사장님 미확인·자동 취소)", () 
     expect(title("PAYMENT_EXPIRED").description).toContain("손님이 뒤늦게 누르면 따로 알려 드려요");
     // 먼저 취소된 주문에 뒤늦게 누른 때도 맞게(눌러서 취소됐다고 하지 않는다)
     expect(title("PAYMENT_CLAIMED_LATE").title).toBe(
-      "↩️ 손님이 입금 마감 뒤에 입금 완료를 눌렀어요(예약은 취소됨)",
+      "↩️ 손님이 입금 마감 뒤에 입금했다고 알렸어요(예약은 취소됨)",
     );
     expect(title("PAYMENT_CLAIMED_LATE").description).toContain("실제로 입금했을 수 있어요");
     expect(title("PAYMENT_CLAIMED_LATE").color).toBe(0xed4245);

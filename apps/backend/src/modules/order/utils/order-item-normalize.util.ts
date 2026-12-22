@@ -5,6 +5,7 @@ import {
 } from "@apps/backend/modules/order/dto/order-create.dto";
 import { ORDER_ERROR_MESSAGES } from "@apps/backend/modules/order/constants/order.constants";
 import {
+  CUSTOM_OPTION_LIMITS,
   CustomOptionType,
   EnableStatus,
 } from "@apps/backend/modules/product/constants/product.constants";
@@ -271,7 +272,8 @@ function convertLegacyInput(
       orphanSnapshots.push({
         ...LEGACY_IMAGE_OPTION,
         type: CustomOptionType.IMAGE,
-        imageUrls: validateImageUrls(imageUrls, imageUrls.length, "레거시"),
+        // 사진첨부형 옵션과 같은 한도(전에는 보낸 개수가 곧 한도라 끝이 없었다, 12-22 검토)
+        imageUrls: validateImageUrls(imageUrls, CUSTOM_OPTION_LIMITS.MAX_IMAGE_COUNT, "레거시"),
         price: 0,
       });
     }

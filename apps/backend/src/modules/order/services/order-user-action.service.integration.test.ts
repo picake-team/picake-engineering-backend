@@ -154,6 +154,61 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledWith(order.id);
   });
 
+  it("환불 계좌를 넣는 사이 입금 마감이 지나 취소된 주문에 '입금했어요' 취소를 보내면 계좌가 남고 운영자 알림 훅이 한 번만 불린다(12-22 검토)", async () => {
+    const { prisma, order } = await setupOrder({
+      orderStatus: OrderStatus.PAYMENT_PENDING,
+      paymentPendingAt: new Date(Date.now() - 60 * 60 * 1000),
+      paymentPendingDeadlineAt: new Date(Date.now() - 1000), // 이미 만료됨
+    });
+    const { service, lifecycleHook } = buildUserActionService();
+    const deposited = {
+      reason: "이미 입금했어요",
+      hasDeposited: true,
+      bankName: StoreBankName.KB_KOOKMIN,
+      bankAccountNumber: "110-302-1234567",
+      accountHolderName: "홍길동",
+    };
+
+    await expect(
+      service.cancelBeforePayment(order.id, order.consumerId, deposited),
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+    // 다시 보내도 계좌를 덮어쓰거나 두 번 알리지 않는다
+    await expect(
+      service.cancelBeforePayment(order.id, order.consumerId, {
+        ...deposited,
+        bankAccountNumber: "999-999-999999",
+      }),
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.PAYMENT_PENDING_EXPIRED);
+
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
+    expect(saved.paymentPendingExpiredAt).not.toBeNull();
+    expect(saved.refundBankName).toBe(StoreBankName.KB_KOOKMIN);
+    expect(saved.refundBankAccountNumber).toBe("110-302-1234567");
+    expect(saved.refundAccountHolderName).toBe("홍길동");
+    expect(saved.refundRequestReason).toBe("이미 입금했어요");
+    expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
+    expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledWith(order.id);
+  });
+
+  it("가게가 취소한 주문에 '입금했어요' 취소를 보내면 예전처럼 막히고 계좌를 남기지 않는다(마감 취소만 받음)", async () => {
+    const { prisma, order } = await setupOrder({ orderStatus: OrderStatus.CANCEL_COMPLETED });
+    const { service, lifecycleHook } = buildUserActionService();
+
+    await expect(
+      service.cancelBeforePayment(order.id, order.consumerId, {
+        reason: "이미 입금했어요",
+        hasDeposited: true,
+        bankName: StoreBankName.KB_KOOKMIN,
+        bankAccountNumber: "110-302-1234567",
+        accountHolderName: "홍길동",
+      }),
+    ).rejects.toThrow(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
+    const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(saved.refundBankAccountNumber).toBeNull();
+    expect(lifecycleHook.afterLatePaymentClaim).not.toHaveBeenCalled();
+  });
+
   it("사장님이 바꾼 환불 대기에 손님이 계좌를 넣으면 저장되고 사장님 알림 훅이 불린다(고치면 '고쳤어요')", async () => {
     const { prisma, order } = await setupOrder({ orderStatus: OrderStatus.CANCEL_REFUND_PENDING });
     const { service, lifecycleHook } = buildUserActionService();

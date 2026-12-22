@@ -315,6 +315,26 @@ describe("validateAndNormalizeOrderItem - 구버전 요청(letteringMessage·ima
     expect(result.imageUrls).toEqual([UPLOAD_URL]);
   });
 
+  it("사진첨부형 옵션이 없는 상품에 사진을 3장 넘게 보내면 거절한다(12-22 검토 — 전에는 한도가 없었다)", () => {
+    const productWithoutOptions = buildOrderItemNormalizeContext({
+      ...PRODUCT,
+      customOptions: [],
+    });
+    const urls = ["a", "b", "c", "d"].map((n) => `https://cdn.picake.test/uploads/${n}.png`);
+    expect(() =>
+      validateAndNormalizeOrderItem(
+        item({ options: undefined, imageUrls: urls }),
+        productWithoutOptions,
+      ),
+    ).toThrow(BadRequestException);
+    // 3장까지는 레거시 스냅샷으로 보존
+    const ok = validateAndNormalizeOrderItem(
+      item({ options: undefined, imageUrls: urls.slice(0, 3) }),
+      productWithoutOptions,
+    );
+    expect(ok.imageUrls).toEqual(urls.slice(0, 3));
+  });
+
   it("맞는 옵션이 없는 상품이면 레거시 스냅샷으로 보존한다 (구버전 화면은 레터링을 항상 받았음)", () => {
     const productWithoutOptions = buildOrderItemNormalizeContext({
       ...PRODUCT,
