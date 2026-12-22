@@ -499,6 +499,47 @@ describe("견적 ② (integration)", () => {
     );
   });
 
+  it("사장님이 차단한 손님의 새 요청은 카드·휴대폰 알림 없이 보낸 것으로만 적고, 홈 '견적 요청'에서 빠진다(P-81, 12-22 검토)", async () => {
+    const t = await build();
+    const first = await t.createRequest();
+    await t.quotes.sendNewRequestToApps(first);
+    const [thread] = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads;
+    await t.chat.setStoreFlag(t.seller.id, t.store.id, thread.id, "block", true);
+    t.chatNotify.afterQuoteEvent.mockClear();
+
+    const second = await t.createRequest();
+    await t.quotes.sendNewRequestToApps(second);
+
+    expect(t.chatNotify.afterQuoteEvent).not.toHaveBeenCalled();
+    const room = await t.chat.messagesForStore(t.seller.id, t.store.id, thread.id, {});
+    expect(room.messages.map((m) => m.card?.refId)).toEqual([first]);
+    // 다시 보내기 작업이 되풀이하지 않게(차단당한 것도 알리지 않게) 보낸 것으로 적는다
+    const target = await t.prisma.quoteRequestStore.findFirstOrThrow({
+      where: { quoteRequestId: second },
+    });
+    expect(target.sentToAppAt).not.toBeNull();
+    expect(await t.chat.unreadForStore(t.seller.id, t.store.id)).toMatchObject({
+      quoteRequests: 0,
+    });
+  });
+
+  it("손님이 가게를 차단하면 가게는 견적을 보낼 수 없다(채팅처럼 '지금은 메시지를 보낼 수 없어요.', 12-22 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    await t.quotes.sendNewRequestToApps(requestId);
+    const [thread] = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads;
+    await t.prisma.chatThread.update({
+      where: { id: thread.id },
+      data: { blockedByConsumerAt: new Date() },
+    });
+
+    await expect(
+      t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(58000)),
+    ).rejects.toThrow("지금은 메시지를 보낼 수 없어요.");
+    expect(t.notify.quoteArrived).not.toHaveBeenCalled();
+    expect(await t.prisma.quote.count({ where: { quoteRequestId: requestId } })).toBe(0);
+  });
+
   it("마감 배치: 견적이 없으면 마감 알림, 마감 3시간 전 알림톡은 한 번", async () => {
     const t = await build();
     const empty = await t.createRequest({ deadlineInHours: -1 });

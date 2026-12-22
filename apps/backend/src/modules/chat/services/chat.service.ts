@@ -1029,6 +1029,13 @@ export class ChatService {
       },
     });
     const now = new Date();
+    // 가게가 차단한 손님의 견적 요청은 카드가 들어가지 않으므로(postQuoteRequestCard) "견적 요청"에서 뺀다
+    const blockedConsumerIds = (
+      await this.prisma.chatThread.findMany({
+        where: { shop: { storeId }, blockedByShopAt: { not: null } },
+        select: { consumerId: true },
+      })
+    ).map((t) => t.consumerId);
     const [replyNeeded, replyNeededChats, quoteTargets] = await Promise.all([
       this.prisma.chatThread.count({
         where: { shop: { storeId }, ...this.replyNeededWhere(now) },
@@ -1052,6 +1059,7 @@ export class ChatService {
             status: QuoteRequestStatus.OPEN,
             chosenTargetId: null,
             deadlineAt: { gt: now },
+            ...(blockedConsumerIds.length > 0 ? { consumerId: { notIn: blockedConsumerIds } } : {}),
           },
         },
         select: { quoteRequest: { select: { _count: { select: { quotes: true } } } } },
@@ -1292,6 +1300,9 @@ export class ChatService {
     snapshot: CardSnapshot;
   }): Promise<string> {
     const thread = await this.findOrCreateThreadFor(input.consumerId, input.shopId, false);
+    // 가게가 이 손님을 차단했으면 카드·휴대폰 알림·새 문의 알림톡을 만들지 않는다(P-81 "차단하면 둘 다 보낼 수 없다").
+    // 부른 쪽은 보낸 것으로 적어 다시 보내지 않고 손님 "물어본 곳"도 그대로다 — 차단당한 것을 알리지 않게(12-22 검토)
+    if (thread.blockedByShopAt) return thread.id;
     const { row, created } = await this.insertMessage(thread.id, {
       clientId: `quote-request:${input.requestId}`.slice(0, 64),
       sender: "CONSUMER",
@@ -1328,6 +1339,18 @@ export class ChatService {
    * 가게 견적 카드(도착·고침). 손님 목록에 방이 보이기 시작한다.
    * 채팅 알림·안 읽은 수는 만들지 않는다(견적 알림이 따로 가고 "내 견적"에 숫자가 생김, 기획 I-11 "한 일에 알림은 한 번만").
    */
+  /**
+   * 손님이 이 가게를 차단했는가 — 가게가 견적을 보내기 전에 본다(P-81 "차단하면 둘 다 보낼 수 없다"). 전에는 견적 카드가
+   * 차단한 방에 들어가고 "견적이 도착했어요"·고칠 때마다 "견적이 바뀌었어요" 알림이 갔다(12-22 검토)
+   */
+  async consumerBlockedShop(consumerId: string, shopId: string): Promise<boolean> {
+    const thread = await this.prisma.chatThread.findUnique({
+      where: { consumerId_shopId: { consumerId, shopId } },
+      select: { blockedByConsumerAt: true },
+    });
+    return !!thread?.blockedByConsumerAt;
+  }
+
   async postQuoteCard(input: {
     consumerId: string;
     shopId: string;

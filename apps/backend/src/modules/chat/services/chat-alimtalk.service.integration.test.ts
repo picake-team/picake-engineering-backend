@@ -83,6 +83,24 @@ describe("채팅 알림톡 (integration)", () => {
     expect(night.callsFor()).toHaveLength(0);
   });
 
+  it("받는 쪽이 차단한 방은 알리지 않는다(차단 직전에 들어온 글, 12-22 검토)", async () => {
+    const byConsumer = await setup("SHOP");
+    await byConsumer.prisma.chatThread.update({
+      where: { id: byConsumer.thread.id },
+      data: { blockedByConsumerAt: NOON },
+    });
+    await byConsumer.service.runOnce(NOON);
+    expect(byConsumer.callsFor()).toHaveLength(0);
+
+    const byShop = await setup("CONSUMER");
+    await byShop.prisma.chatThread.update({
+      where: { id: byShop.thread.id },
+      data: { blockedByShopAt: NOON },
+    });
+    await byShop.service.runOnce(NOON);
+    expect(byShop.callsFor()).toHaveLength(0);
+  });
+
   it("하루 넘은 글은 보지 않는다(처음 배포할 때 옛 방에 한꺼번에 가지 않게)", async () => {
     const t = await setup("SHOP", 25 * 60);
     await t.service.runOnce(NOON);
