@@ -312,7 +312,15 @@ export class QuoteRequestWriteService {
         })
       : [];
     if (found.length !== storeIds.length) {
-      throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.STORE_NOT_FOUND);
+      // 있는데 예약을 받지 않는 가게(정지·탈퇴·예시)면 P-91 글로, 아예 없는 가게면 찾을 수 없다고
+      const foundIds = new Set(found.map((s) => s.id));
+      const missing = storeIds.filter((id) => !foundIds.has(id));
+      const existing = await this.prisma.store.count({ where: { id: { in: missing } } });
+      throw new BadRequestException(
+        existing === missing.length
+          ? QUOTE_REQUEST_ERROR_MESSAGES.STORE_NOT_ORDERABLE
+          : QUOTE_REQUEST_ERROR_MESSAGES.STORE_NOT_FOUND,
+      );
     }
     const byId = new Map(found.map((s) => [s.id, s]));
 

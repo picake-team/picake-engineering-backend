@@ -185,7 +185,19 @@ export class QuoteJobsService implements OnModuleInit, OnModuleDestroy {
         });
         await this.prisma.chatThread.update({ where: { id: th.id }, data: { opsAlertedAt: now } });
         if (target) {
-          await this.notify.ops("UNENTERED_NO_REPLY", target.quoteRequestId, th.shop.name);
+          const sent = await this.notify.ops(
+            "UNENTERED_NO_REPLY",
+            target.quoteRequestId,
+            th.shop.name,
+          );
+          // 디스코드가 끝내 받지 못하면 표시를 되돌려 다음 차례에 다시 보낸다(먼저 적어 두는 것은 겹쳐 돌 때 두 번 가지 않게, 12-23)
+          if (sent === false) {
+            await this.prisma.chatThread.update({
+              where: { id: th.id },
+              data: { opsAlertedAt: th.opsAlertedAt },
+            });
+            return;
+          }
           alerted += 1;
         }
       },
@@ -241,7 +253,19 @@ export class QuoteJobsService implements OnModuleInit, OnModuleDestroy {
           where: { id: r.id },
           data: { stallAlertedAt: now },
         });
-        await this.notify.ops("CHOSEN_NO_REPLY", r.id, target.store?.name ?? target.name);
+        const sent = await this.notify.ops(
+          "CHOSEN_NO_REPLY",
+          r.id,
+          target.store?.name ?? target.name,
+        );
+        // 디스코드가 끝내 받지 못하면 표시를 되돌려 다음 차례에 다시 보낸다(12-23)
+        if (sent === false) {
+          await this.prisma.quoteRequest.update({
+            where: { id: r.id },
+            data: { stallAlertedAt: null },
+          });
+          return;
+        }
         alerted += 1;
       },
     );

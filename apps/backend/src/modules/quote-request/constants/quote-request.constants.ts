@@ -92,6 +92,8 @@ export const QUOTE_REQUEST_ERROR_MESSAGES = {
   ONLY_STORE_NEEDS_ONE: "'이 가게에만'은 가게 하나를 넣어야 해요.",
   STORE_TARGET_INVALID: "물어볼 가게는 Picake 가게나 지도의 가게 중 하나여야 해요.",
   STORE_NOT_FOUND: "물어볼 가게 중 찾을 수 없는 가게가 있어요.",
+  /** 정지·탈퇴한 사장님 가게·예시 스토어(P-91 — 예약 만들기와 같은 글. 전에는 "찾을 수 없는 가게"로 보였다, 12-23) */
+  STORE_NOT_ORDERABLE: "지금은 이 가게에 예약할 수 없어요.",
   DUPLICATE_STORE: "같은 가게를 두 번 넣었어요.",
   /** 손님이 채팅에서 차단한 가게(P-81 "차단하면 둘 다 보낼 수 없다" — 가게는 견적을 보낼 수 없다, 12-22 검토) */
   BLOCKED_STORE:

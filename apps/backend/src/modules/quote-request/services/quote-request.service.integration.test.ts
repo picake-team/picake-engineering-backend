@@ -252,6 +252,25 @@ describe("견적 요청 (integration)", () => {
     expect(await prisma.quoteRequest.count()).toBe(0);
   });
 
+  it("정지·탈퇴한 사장님 가게는 '지금은 이 가게에 예약할 수 없어요.'로 막고, 없는 가게는 찾을 수 없다고 한다(P-91, 12-23)", async () => {
+    const { prisma, write } = build();
+    const consumer = await createTestConsumer(prisma);
+    const suspended = await createTestSeller(prisma, { isActive: false });
+    const suspendedStore = await createTestStore(prisma, suspended.id, { name: "정지 가게" });
+
+    await expect(
+      write.createForConsumer(
+        consumer.id,
+        baseDto({ stores: [{ storeId: suspendedStore.id }] }),
+        NOW,
+      ),
+    ).rejects.toThrow("지금은 이 가게에 예약할 수 없어요.");
+    await expect(
+      write.createForConsumer(consumer.id, baseDto({ stores: [{ storeId: "없는-가게" }] }), NOW),
+    ).rejects.toThrow("물어볼 가게 중 찾을 수 없는 가게가 있어요.");
+    expect(await prisma.quoteRequest.count({ where: { consumerId: consumer.id } })).toBe(0);
+  });
+
   it("채팅에서 차단한 가게는 물어볼 가게로 넣을 수 없다(그 가게는 견적을 보낼 수 없어서, 12-22 둘째 검토)", async () => {
     const { prisma, write } = build();
     const consumer = await createTestConsumer(prisma);
