@@ -168,3 +168,38 @@ describe("가게 연락처 손님에게 보이기 (integration)", () => {
     }
   });
 });
+
+/** 가게 카드 사진 줄(productRepresentativeImages)은 손님에게 보이는 상품만(12-22 검토) */
+describe("가게 카드 사진 줄 (integration)", () => {
+  it("숨긴 상품 사진은 가게 목록·상세 카드에 나가지 않고, 판매중지는 상품 목록처럼 나간다", async () => {
+    const prisma = getTestPrisma();
+    const service = new StoreListService(prisma, new LikeStoreDetailService(prisma));
+    const store = await createTestStore(prisma, (await createTestSeller(prisma)).id);
+    const visible = await createTestProduct(prisma, store.id, {
+      images: ["https://cdn.test/visible.jpg"],
+    });
+    const soldOut = await createTestProduct(prisma, store.id, {
+      images: ["https://cdn.test/sold-out.jpg"],
+      salesStatus: EnableStatus.DISABLE,
+    });
+    await createTestProduct(prisma, store.id, {
+      images: ["https://cdn.test/hidden.jpg"],
+      visibilityStatus: EnableStatus.DISABLE,
+    });
+
+    const detail = await service.getStoreByIdForUser(store.id);
+    const list = await service.getStoresForUser({ page: 1, limit: 50 } as GetStoresRequestDto);
+    const card = list.data.find((s: { id: string }) => s.id === store.id) as typeof detail;
+
+    for (const res of [detail, card]) {
+      const urls = res.productRepresentativeImages.map((i: { imageUrl: string }) => i.imageUrl);
+      expect(urls.sort()).toEqual([
+        "https://cdn.test/sold-out.jpg",
+        "https://cdn.test/visible.jpg",
+      ]);
+      expect(
+        res.productRepresentativeImages.map((i: { productId: string }) => i.productId).sort(),
+      ).toEqual([visible.id, soldOut.id].sort());
+    }
+  });
+});

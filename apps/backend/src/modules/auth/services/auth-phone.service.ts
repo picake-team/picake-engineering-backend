@@ -7,6 +7,8 @@ import {
   AudienceConst,
   PHONE_VERIFICATION_CODE_EXPIRY_MINUTES,
   PHONE_VERIFICATION_DAILY_MAX,
+  PHONE_VERIFICATION_GLOBAL_DAILY_MAX,
+  PHONE_VERIFICATION_GLOBAL_HOURLY_MAX,
   PHONE_VERIFICATION_MAX_ATTEMPTS,
   PHONE_VERIFICATION_RESEND_COOLDOWN_MS,
   PhoneVerificationPurpose,
@@ -17,10 +19,12 @@ import {
 } from "@apps/backend/modules/auth/dto/auth-phone-verification.dto";
 import { AuthSmsService } from "@apps/backend/modules/auth/services/auth-sms.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 
 /** 인증 완료 후 다음 단계(구글 가입·계정 찾기 등)에 사용할 수 있는 유효 시간 */
 const VERIFIED_PURPOSE_VALID_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** 로그에는 휴대폰 번호를 가려 남긴다(010****1234) */
 const maskPhone = (phone: string) => phone.replace(/^(\d{3})\d+(\d{4})$/, "$1****$2");
@@ -34,6 +38,7 @@ export class AuthPhoneService {
     private readonly prisma: PrismaService,
     private readonly authSmsService: AuthSmsService,
     private readonly configService: ConfigService,
+    private readonly opsAlert: OpsAlertService,
   ) {}
 
   /** 개발 환경 여부 */
@@ -88,6 +93,7 @@ export class AuthPhoneService {
       LoggerUtil.log(`휴대폰 인증번호 하루 한도 - phone: ${maskPhone(normalizedPhone)}`);
       throw new BadRequestException(AUTH_ERROR_MESSAGES.PHONE_VERIFICATION_DAILY_LIMIT);
     }
+    await this.assertServerSendBudget(now);
 
     // 3. 트랜잭션으로 인증 정보 저장 - PhoneVerification 테이블
     await this.prisma.$transaction(
@@ -129,6 +135,36 @@ export class AuthPhoneService {
     }
 
     return { expiresAt };
+  }
+
+  /**
+   * 서버 전체 문자 한도(모든 번호 합침). 보낸 기록마다 줄이 하나라(하루 안 줄은 지우지 않음) 줄 수가 보낸 수다.
+   * 넘으면 보내지 않고 운영 채널에 알린다(알림은 한 시간에 한 번)
+   */
+  private async assertServerSendBudget(now: Date): Promise<void> {
+    const [lastHour, lastDay] = await Promise.all([
+      this.prisma.phoneVerification.count({
+        where: { createdAt: { gte: new Date(now.getTime() - HOUR_MS) } },
+      }),
+      this.prisma.phoneVerification.count({
+        where: { createdAt: { gte: new Date(now.getTime() - DAY_MS) } },
+      }),
+    ]);
+    if (
+      lastHour < PHONE_VERIFICATION_GLOBAL_HOURLY_MAX &&
+      lastDay < PHONE_VERIFICATION_GLOBAL_DAILY_MAX
+    ) {
+      return;
+    }
+    LoggerUtil.log(`휴대폰 인증번호 서버 전체 한도 - 1시간 ${lastHour}건, 24시간 ${lastDay}건`);
+    this.opsAlert.notifyPhoneVerificationBudget({
+      lastHour,
+      lastDay,
+      hourlyMax: PHONE_VERIFICATION_GLOBAL_HOURLY_MAX,
+      dailyMax: PHONE_VERIFICATION_GLOBAL_DAILY_MAX,
+      at: now,
+    });
+    throw new BadRequestException(AUTH_ERROR_MESSAGES.PHONE_VERIFICATION_SERVER_BUSY);
   }
 
   /**

@@ -87,7 +87,9 @@ export class StoreMapperUtil {
       }
       productsByStoreId.get(product.storeId)!.push(product.id);
       const firstImage = product.images?.[0];
-      if (firstImage) {
+      // 가게 카드 사진 줄은 손님에게 보이는 상품만(숨긴 상품 — 운영자가 대신 넣고 사장님이 아직 안 본 것, 주문이 있어
+      // 지우지 못해 숨긴 것 — 사진이 가게 카드·공유 그림에 나가던 것, 12-22 검토). 손님 상품 목록과 같은 조건
+      if (firstImage && product.visibilityStatus === EnableStatus.ENABLE) {
         productRepresentativeImage.set(product.id, firstImage);
       }
       if (

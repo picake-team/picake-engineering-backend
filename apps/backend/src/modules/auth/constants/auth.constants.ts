@@ -23,6 +23,7 @@ export const AUTH_ERROR_MESSAGES = {
   PHONE_VERIFICATION_RESEND_TOO_SOON: "인증번호는 30초 뒤에 다시 받을 수 있어요.",
   PHONE_VERIFICATION_DAILY_LIMIT:
     "오늘은 이 번호로 인증번호를 더 받을 수 없어요. 내일 다시 받아 주세요.",
+  PHONE_VERIFICATION_SERVER_BUSY: "지금은 인증번호를 보낼 수 없어요. 잠시 뒤 다시 받아 주세요.",
   PHONE_VERIFICATION_TOO_MANY_ATTEMPTS: "인증번호를 여러 번 틀렸어요. 인증번호를 다시 받아 주세요.",
   PHONE_GOOGLE_ACCOUNT_EXISTS: "해당 휴대폰 번호로 이미 등록된 구글 계정이 있어요.",
   GOOGLE_ID_ALREADY_EXISTS: "이미 사용 중인 구글 계정이에요.",
@@ -391,6 +392,13 @@ export const PHONE_VERIFICATION_CODE_EXPIRY_MINUTES = 5;
  */
 export const PHONE_VERIFICATION_RESEND_COOLDOWN_MS = 30 * 1000;
 export const PHONE_VERIFICATION_DAILY_MAX = 10;
+/**
+ * 서버 전체 인증번호 문자 한도(모든 번호·손님·사장님 합침, 12-22 검토). 번호 하나의 한도만 있으면 번호를 바꿔 가며
+ * IP 하나가 하루 수만 건을 보낼 수 있다(문자 요금, 모르는 사람에게 가는 문자 신고, 같은 잔액을 쓰는 알림톡까지 멈춤).
+ * 넘으면 보내지 않고 운영 채널에 알린다. 지금 가입 수보다 훨씬 커서 평소에는 닿지 않는다 — 가입이 늘어 닿으면 올린다
+ */
+export const PHONE_VERIFICATION_GLOBAL_HOURLY_MAX = 60;
+export const PHONE_VERIFICATION_GLOBAL_DAILY_MAX = 300;
 export const PHONE_VERIFICATION_MAX_ATTEMPTS = 5;
 
 /**

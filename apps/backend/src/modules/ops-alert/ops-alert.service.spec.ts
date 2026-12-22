@@ -92,6 +92,25 @@ describe("OpsAlertService — 알림톡 실패(같은 템플릿 10분에 한 번
   });
 });
 
+describe("OpsAlertService — 인증번호 문자 서버 한도(12-22)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("막는 동안 요청마다 불러도 한 시간에 한 번만 보낸다", () => {
+    const { service, fetchMock, bodies } = setup();
+    const alert = (at: Date) => ({ lastHour: 60, lastDay: 80, hourlyMax: 60, dailyMax: 300, at });
+    const t0 = new Date("2026-12-22T03:00:00.000Z");
+    service.notifyPhoneVerificationBudget(alert(t0));
+    service.notifyPhoneVerificationBudget(alert(new Date(t0.getTime() + 59 * 60_000)));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const embed = bodies()[0].embeds[0];
+    expect(embed.title).toBe("⚠️ 인증번호 문자가 한도에 닿아 잠시 막았어요");
+    expect(embed.fields.find((f) => f.name === "1시간")?.value).toBe("60건 (한도 60)");
+
+    service.notifyPhoneVerificationBudget(alert(new Date(t0.getTime() + 61 * 60_000)));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("OpsAlertService — 디스코드 보내기(보냈는지 알려 주고, 잠깐 막히면 한 번 더)", () => {
   afterEach(() => vi.unstubAllGlobals());
 

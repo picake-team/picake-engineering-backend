@@ -146,8 +146,6 @@ export class ReviewMapperUtil {
       productId: review.productId,
       storeId: review.product.storeId,
       storeName: review.product.store.name,
-      userId: review.consumerId,
-      orderId: review.orderId ?? null,
       order: null,
       rating: review.rating,
       content: review.content,
@@ -169,7 +167,9 @@ export class ReviewMapperUtil {
 
     return {
       ...base,
-      // 내 후기에만 주문을 붙인다(본인 주문)
+      // 내 후기에만 회원 ID·주문 ID·주문을 붙인다(본인 것)
+      userId: review.consumerId,
+      orderId: review.orderId ?? null,
       order: order ? OrderMapperUtil.mapToOrderResponse(order) : null,
       productName: order?.productName ?? review.product.name,
       productPrice: order?.totalPrice ?? review.product.salePrice,

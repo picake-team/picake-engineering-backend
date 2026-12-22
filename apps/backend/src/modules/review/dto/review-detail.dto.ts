@@ -3,7 +3,8 @@ import { SWAGGER_EXAMPLES } from "@apps/backend/modules/product/constants/produc
 import { OrderResponseDto } from "@apps/backend/modules/order/dto/order-detail.dto";
 
 /**
- * 후기 응답 DTO
+ * 후기 응답 DTO — 로그인 없이 누구나 보는 공개 후기. 쓴 손님의 회원 ID·주문 ID는 싣지 않는다(닉네임·프로필 사진만,
+ * 12-22 검토: 회원 ID는 가게를 넘어 한 손님의 후기를 잇는 값이라 웹이 쓰지 않는데 나가고 있었다). 둘은 내 후기에만
  */
 export class ReviewResponseDto {
   @ApiProperty({
@@ -29,20 +30,6 @@ export class ReviewResponseDto {
     example: "달달한 케이크집",
   })
   storeName: string;
-
-  @ApiProperty({
-    description: "사용자 ID",
-    example: "user_123456789",
-  })
-  userId: string;
-
-  @ApiProperty({
-    description:
-      "연결된 주문 ID (DB `product_reviews.order_id`). 마이페이지에서 주문 기준으로 작성한 후기만 값이 있고, 시드·기존 후기 등은 null",
-    example: "QXZw02vBqVXNQ29c4w9n9ZdG",
-    nullable: true,
-  })
-  orderId: string | null;
 
   @ApiProperty({
     description: "별점 (0.0 ~ 5.0)",
@@ -104,6 +91,20 @@ export class ReviewResponseDto {
  * `order` 연동과 함께 목록 UI용 상품 요약 필드를 제공합니다.
  */
 export class MyReviewResponseDto extends ReviewResponseDto {
+  @ApiProperty({
+    description: "사용자 ID (본인)",
+    example: "user_123456789",
+  })
+  userId: string;
+
+  @ApiProperty({
+    description:
+      "연결된 주문 ID (DB `product_reviews.order_id`). 마이페이지에서 주문 기준으로 작성한 후기만 값이 있고, 시드·기존 후기 등은 null",
+    example: "QXZw02vBqVXNQ29c4w9n9ZdG",
+    nullable: true,
+  })
+  orderId: string | null;
+
   @ApiProperty({
     description:
       "상품명. 연결 주문이 있으면 주문 시점 스냅샷(`order.productName`), 없으면 현재 상품명",
