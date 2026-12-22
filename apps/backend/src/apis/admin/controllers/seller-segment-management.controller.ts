@@ -1,6 +1,16 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
+import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.guard";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
@@ -41,6 +51,7 @@ export class AdminSellerSegmentManagementController {
   }
 
   @Post("segments")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "(로그인 필요) 세그먼트 등록",
@@ -57,6 +68,7 @@ export class AdminSellerSegmentManagementController {
   }
 
   @Post("segments/:id/auto-assign-by-signup-date")
+  @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 가입일 기준 자동 편입",

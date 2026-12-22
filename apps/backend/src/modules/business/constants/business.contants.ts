@@ -49,6 +49,14 @@ export const BUSINESS_ERROR_MESSAGES = {
   PERMISSION_MANAGEMENT_NUMBER_ALREADY_EXISTS: "이미 등록된 통신판매업번호예요.",
 } as const;
 
+/**
+ * 사업자 확인(국세청 진위확인·공정위 통신판매업 조회)을 부르는 경로의 요청 한도 — 접속 주소마다 1분에 10번.
+ * 두 공공데이터 API는 하루 한도를 모든 사장님이 같이 쓴다. 한 사람이 다 쓰면 그날 가게 만들기가 멈춘다(12-23 검토).
+ * 보통은 가게를 만들 때 몇 번 부르는 것이 전부라 이 한도에 닿지 않는다.
+ */
+export const BUSINESS_CHECK_THROTTLE = { limit: 10, ttl: 60000 } as const;
+export const BUSINESS_CHECK_TOO_FAST = "사업자 확인을 너무 자주 했어요. 1분 뒤 다시 해 주세요.";
+
 export const BUSINESS_API_URLS = {
   NTS: "https://api.odcloud.kr/api",
   KFTC: "https://apis.data.go.kr",

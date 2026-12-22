@@ -13,6 +13,11 @@ import {
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiExtraModels } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
+import { ThrottleMessage } from "@apps/backend/common/decorators/throttle-message.decorator";
+import {
+  BUSINESS_CHECK_THROTTLE,
+  BUSINESS_CHECK_TOO_FAST,
+} from "@apps/backend/modules/business/constants/business.contants";
 import { StoreNaverPlaceService } from "@apps/backend/modules/store/services/store-naver-place.service";
 import { StoreLinkStatsService } from "@apps/backend/modules/store/services/store-link-stats.service";
 import { StoreDemoService } from "@apps/backend/modules/store/services/store-demo.service";
@@ -88,6 +93,9 @@ export class SellerStoreController {
    */
   @Post("/create")
   @HttpCode(HttpStatus.CREATED)
+  // 만들 때도 사업자 확인 두 API를 다시 부른다 — 확인 경로와 같은 한도(12-23 검토)
+  @Throttle({ default: BUSINESS_CHECK_THROTTLE })
+  @ThrottleMessage(BUSINESS_CHECK_TOO_FAST)
   @ApiOperation({
     summary: "(로그인 필요) 스토어 생성 (3단계)",
     description:

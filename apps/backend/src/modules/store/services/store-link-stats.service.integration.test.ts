@@ -28,6 +28,24 @@ describe("링크 효과 (integration)", () => {
     return { prisma, store, user, service: new StoreLinkStatsService(prisma) };
   }
 
+  it("예시 스토어·탈퇴한 사장님 가게에는 방문을 남기지 않는다(손님이 열 수 없는 가게, 12-23)", async () => {
+    const { prisma, service } = await setup();
+    const demoSeller = await createTestSeller(prisma);
+    const demo = await createTestStore(prisma, demoSeller.id, { businessNo: "DEMO-STORE" });
+    const goneSeller = await createTestSeller(prisma, { withdrawnAt: new Date() });
+    const gone = await createTestStore(prisma, goneSeller.id);
+
+    await expect(service.recordVisit(demo.id, randomUUID())).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.recordVisit(gone.id, randomUUID())).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(
+      await prisma.storeLinkVisit.count({ where: { storeId: { in: [demo.id, gone.id] } } }),
+    ).toBe(0);
+  });
+
   it("같은 기기가 여러 번 열면 한 명으로 센다", async () => {
     const { prisma, store, user, service } = await setup();
     const a = randomUUID();

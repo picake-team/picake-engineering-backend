@@ -1,10 +1,57 @@
-import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from "@nestjs/common";
+import {
+  ExceptionFilter,
+  Catch,
+  ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  PayloadTooLargeException,
+} from "@nestjs/common";
 import { Response } from "express";
 import { randomUUID } from "crypto";
 import { randomBytes } from "crypto";
 import { SensitiveDataUtil } from "@apps/backend/common/utils/sensitive-data.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+import { UPLOAD_CONSTANTS } from "@apps/backend/modules/upload/constants/upload.constants";
+
+/** 업로드 파일이 한도를 넘었을 때 multer가 주는 글(Nest가 PayloadTooLargeException으로 바꿈) */
+const MULTER_FILE_TOO_LARGE = "File too large";
+
+export const FILE_TOO_LARGE_MESSAGE = `파일이 너무 커요. ${UPLOAD_CONSTANTS.MAX_FILE_SIZE / (1024 * 1024)}MB 이하로 올려 주세요.`;
+
+/**
+ * 영어 기본 글로 나가던 "파일이 너무 큼"을 한국어로 바꾼다(12-23 검토).
+ * 화면은 영어 글을 보이지 않고 "일시적인 오류"만 보여, 다시 눌러도 안 되는 이유를 알 수 없었다
+ * (사장님 프로필·상세 설명 사진처럼 미리 크기를 보지 않는 곳).
+ */
+export const BODY_TOO_LARGE_MESSAGE =
+  "보내는 내용이 너무 커요. 글을 줄이거나 붙여 넣은 사진을 지운 뒤 다시 해 주세요.";
+
+/**
+ * 요청 본문이 JSON 한도(기본 100kb)를 넘으면 body-parser가 `type: "entity.too.large"` 오류를 낸다.
+ * Nest HttpException이 아니라서 그대로 두면 500·빈 글이 되고 Sentry에도 서버 오류로 쌓인다
+ * (상품 상세 설명에 사진을 붙여 넣으면 글 안에 사진이 통째로 들어가 닿을 수 있다, 12-23 검토)
+ */
+function isBodyTooLarge(exception: unknown): boolean {
+  return (
+    typeof exception === "object" &&
+    exception !== null &&
+    !(exception instanceof HttpException) &&
+    (exception as { type?: unknown }).type === "entity.too.large"
+  );
+}
+
+export function localizeKnownException(exception: unknown): unknown {
+  if (isBodyTooLarge(exception)) return new PayloadTooLargeException(BODY_TOO_LARGE_MESSAGE);
+  if (exception instanceof PayloadTooLargeException) {
+    const body = exception.getResponse();
+    const message =
+      typeof body === "object" && body !== null ? (body as { message?: unknown }).message : body;
+    if (message === MULTER_FILE_TOO_LARGE)
+      return new PayloadTooLargeException(FILE_TOO_LARGE_MESSAGE);
+  }
+  return exception;
+}
 
 /**
  * Error Response Interceptor
@@ -17,7 +64,8 @@ export class ErrorResponseInterceptor implements ExceptionFilter {
    * @param exception - 발생한 예외 객체
    * @param host - ArgumentsHost 객체 (요청/응답 정보 포함)
    */
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(rawException: unknown, host: ArgumentsHost): void {
+    const exception = localizeKnownException(rawException);
     const ctx = host.switchToHttp();
     const request = ctx.getRequest();
     const response = ctx.getResponse<Response>();

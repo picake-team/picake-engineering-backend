@@ -1,9 +1,13 @@
-import { ArgumentsHost, BadRequestException } from "@nestjs/common";
+import { ArgumentsHost, BadRequestException, PayloadTooLargeException } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 
-import { ErrorResponseInterceptor } from "./error-response.interceptor";
+import {
+  BODY_TOO_LARGE_MESSAGE,
+  ErrorResponseInterceptor,
+  FILE_TOO_LARGE_MESSAGE,
+} from "./error-response.interceptor";
 
 function buildHost(request: Record<string, unknown>) {
   const response = {
@@ -62,6 +66,57 @@ describe("ErrorResponseInterceptor", () => {
     filter.catch(new BadRequestException("bad"), host);
 
     expect(response.status).toHaveBeenCalledWith(400);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('업로드 파일이 10MB를 넘으면(multer "File too large") 한국어로 돌려준다(12-23)', () => {
+    vi.spyOn(SentryUtil, "captureException").mockImplementation(() => undefined);
+    const { host, response } = buildHost({ method: "POST", url: "/v1/seller/uploads/file" });
+
+    // Nest FileInterceptor가 multer LIMIT_FILE_SIZE를 바꾼 모양 그대로
+    filter.catch(new PayloadTooLargeException("File too large"), host);
+
+    expect(response.status).toHaveBeenCalledWith(413);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ message: FILE_TOO_LARGE_MESSAGE, statusCode: 413 }),
+      }),
+    );
+    expect(FILE_TOO_LARGE_MESSAGE).toBe("파일이 너무 커요. 10MB 이하로 올려 주세요.");
+  });
+
+  it("다른 413 글은 그대로 둔다(사진 읽기 본문 한도 등 이미 한국어인 글)", () => {
+    vi.spyOn(SentryUtil, "captureException").mockImplementation(() => undefined);
+    const { host, response } = buildHost({ method: "POST", url: "/v1/x" });
+
+    filter.catch(new PayloadTooLargeException("사진이 너무 커요."), host);
+
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ message: "사진이 너무 커요." }),
+      }),
+    );
+  });
+
+  it("요청 본문이 JSON 한도를 넘으면(body-parser entity.too.large) 500이 아니라 413 한국어(12-23)", () => {
+    const capture = vi.spyOn(SentryUtil, "captureException").mockImplementation(() => undefined);
+    const { host, response } = buildHost({ method: "PATCH", url: "/v1/seller/products/p1" });
+    // body-parser(raw-body)가 주는 모양: HttpException이 아닌 Error + type·status
+    const err = Object.assign(new Error("request entity too large"), {
+      type: "entity.too.large",
+      status: 413,
+      statusCode: 413,
+      expose: true,
+    });
+
+    filter.catch(err, host);
+
+    expect(response.status).toHaveBeenCalledWith(413);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ message: BODY_TOO_LARGE_MESSAGE, statusCode: 413 }),
+      }),
+    );
     expect(capture).not.toHaveBeenCalled();
   });
 });
