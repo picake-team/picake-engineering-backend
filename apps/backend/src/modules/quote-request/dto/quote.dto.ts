@@ -24,6 +24,7 @@ import {
 } from "@apps/backend/infra/database/prisma/generated/client";
 import {
   QUOTE_CONTACT_TYPES,
+  QUOTE_ERROR_MESSAGES,
   QUOTE_LIMITS,
   type QuoteContactType,
 } from "@apps/backend/modules/quote-request/constants/quote.constants";
@@ -49,9 +50,10 @@ export class QuoteContactInputDto {
 export class QuoteInputDto {
   @ApiProperty({ description: "1개 금액(원)", example: 58000 })
   @Type(() => Number)
-  @IsInt()
-  @Min(QUOTE_LIMITS.UNIT_PRICE_MIN)
-  @Max(QUOTE_LIMITS.UNIT_PRICE_MAX)
+  // 문구가 없으면 영어 기본 글이 가 화면에 "일시적인 오류"만 보였다(12-23 검토 — 0을 더 눌러 1,000만 원을 넘긴 경우)
+  @IsInt({ message: QUOTE_ERROR_MESSAGES.PRICE_INVALID })
+  @Min(QUOTE_LIMITS.UNIT_PRICE_MIN, { message: QUOTE_ERROR_MESSAGES.PRICE_INVALID })
+  @Max(QUOTE_LIMITS.UNIT_PRICE_MAX, { message: QUOTE_ERROR_MESSAGES.PRICE_INVALID })
   unitPrice!: number;
 
   @ApiPropertyOptional({ description: "디자인을 보고 달라질 수 있어요" })
