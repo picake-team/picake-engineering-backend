@@ -34,11 +34,9 @@ export class BusinessService {
     // 사업자등록번호 정규화 (하이픈 제거)
     const normalizedBusinessNo = validationDto.b_no.replace(/[-\s]/g, "");
 
-    // 이미 등록된 사업자등록번호인지 확인
+    // 이미 등록된 사업자등록번호인지 확인(탈퇴한 사장님의 옛 스토어는 세지 않는다 — 다시 가입할 수 있다고 안내한다, P-43)
     const existingStore = await this.prisma.store.findFirst({
-      where: {
-        businessNo: normalizedBusinessNo,
-      },
+      where: { businessNo: normalizedBusinessNo, seller: { withdrawnAt: null } },
     });
 
     if (existingStore) {

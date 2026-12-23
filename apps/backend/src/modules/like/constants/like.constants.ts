@@ -13,10 +13,6 @@ export const DESIGN_LIKE_LIMITS = {
  * 좋아요 관련 에러 메시지
  */
 export const LIKE_ERROR_MESSAGES = {
-  PRODUCT_LIKE_ALREADY_EXISTS: "이미 좋아요한 상품이에요.",
-  PRODUCT_LIKE_NOT_FOUND: "좋아요한 상품이 아닙니다.",
-  STORE_LIKE_ALREADY_EXISTS: "이미 좋아요한 스토어예요.",
-  STORE_LIKE_NOT_FOUND: "좋아요한 스토어가 아닙니다.",
   /** 디자인 ID 모양이 틀림(케이크 디자인 모음, 기획 I-112 — 디자인은 웹에 있어 서버는 모양만 본다) */
   DESIGN_NOT_FOUND: "디자인을 찾을 수 없어요.",
   /** 손님 한 명의 디자인 좋아요가 한도(DESIGN_LIKE_LIMITS.MAX_PER_CONSUMER)에 닿음 */
