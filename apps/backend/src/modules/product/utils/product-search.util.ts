@@ -24,6 +24,58 @@ export function getProductSearchTagVariants(keyword: string): string[] {
   return [...variants];
 }
 
+/**
+ * 검색어에서 빼는 말: 거의 모든 상품에 해당해 거르는 힘이 없는데, 친 말을 통째로 찾으면 이름의 차례가 조금만 달라도 못 찾게 한다.
+ * 손님 웹 디자인 검색(design.util CAKE_WORDS)과 같은 말이다.
+ */
+const CAKE_WORDS = new Set([
+  "케이크",
+  "케익",
+  "주문제작",
+  "주문",
+  "제작",
+  "커스텀",
+  "디자인",
+  "수제",
+  "맞춤",
+]);
+const CAKE_TAIL = /(케이크|케익)$/;
+const MAX_SEARCH_WORDS = 6;
+
+/**
+ * 여러 말로 찾을 때 저마다 맞출 말: "초코 빈티지 케이크" → ["초코", "빈티지"].
+ * 친 말 그대로와 같거나("곰") 남는 말이 없으면("주문제작 케이크") 빈 배열 — 통째로만 찾는다.
+ */
+export function productSearchWords(keyword: string): string[] {
+  const trimmed = keyword.trim();
+  const words = new Set<string>();
+  for (const typed of trimmed.split(/\s+/)) {
+    const word = typed.replace(/^#/, "");
+    if (!word || CAKE_WORDS.has(word)) continue;
+    // "곰인형케이크" → 곰인형. 한 글자만 남으면(떡케이크 → 떡) 엉뚱한 이름에 걸려 그대로 둔다
+    const base = word.replace(CAKE_TAIL, "");
+    words.add(base.length >= 2 ? base : word);
+  }
+  const list = [...words].slice(0, MAX_SEARCH_WORDS);
+  return list.length === 1 && list[0] === trimmed ? [] : list;
+}
+
+/**
+ * 여러 말 중 한 말을 이름에서 찾을 꼴(LIKE). 한 글자 말은 낱말 머리에서만 — "돌 케이크"에 "소용돌이 롤케이크"가 걸리지 않게
+ * (손님 웹 productNamesMatch와 같은 규칙)
+ */
+function wordNamePatterns(word: string): string[] {
+  return word.length >= 2 ? [`%${word}%`] : [`${word}%`, `% ${word}%`];
+}
+
+/** 위와 같은 뜻의 Prisma 조건 */
+function wordNameWhere(word: string): { name: Prisma.StringFilter }[] {
+  const mode = Prisma.QueryMode.insensitive;
+  return word.length >= 2
+    ? [{ name: { contains: word, mode } }]
+    : [{ name: { startsWith: word, mode } }, { name: { contains: ` ${word}`, mode } }];
+}
+
 /** 사용자 목록·지도 검색에 쓰는 노출·판매 중 상품 조건 */
 export const enabledProductListWhere: Prisma.ProductWhereInput = {
   visibilityStatus: EnableStatus.ENABLE,
@@ -31,7 +83,9 @@ export const enabledProductListWhere: Prisma.ProductWhereInput = {
 };
 
 /**
- * 상품명(부분 일치) 또는 검색 태그(exact, # 변형 포함) 또는 같은 뜻 카테고리(연인·남친 → 연인·기념일 등) OR 조건
+ * 상품명(부분 일치) 또는 검색 태그(exact, # 변형 포함) 또는 같은 뜻 카테고리(연인·남친 → 연인·기념일 등) OR 조건.
+ * 말이 여럿이면 친 말 그대로이거나, 말마다 이름·태그·카테고리 중 하나에 모두 맞는 상품("빈티지 케이크" → "빈티지 하트 케이크",
+ * 2026-12-23 — 전에는 친 말이 이름에 그대로 있어야 했다)
  * product-list.service addCommonFilters와 동일 의미
  */
 export function buildProductKeywordOrConditions(
@@ -41,10 +95,30 @@ export function buildProductKeywordOrConditions(
   const trimmed = keyword.trim();
   if (!trimmed) return [];
 
-  const tagVariants = getProductSearchTagVariants(trimmed);
-  const conditions: Prisma.ProductWhereInput[] = [
-    { name: { contains: trimmed, mode: Prisma.QueryMode.insensitive } },
+  const words = productSearchWords(trimmed);
+  const whole = { name: { contains: trimmed, mode: Prisma.QueryMode.insensitive } };
+  return [
+    whole,
+    ...tagOrCategoryConditions(trimmed, options),
+    ...(words.length > 0
+      ? [
+          {
+            AND: words.map((word) => ({
+              OR: [...wordNameWhere(word), ...tagOrCategoryConditions(word, options)],
+            })),
+          },
+        ]
+      : []),
   ];
+}
+
+/** 한 말(또는 친 말 전체)을 검색 태그·같은 뜻 카테고리에서 찾는 조건 */
+function tagOrCategoryConditions(
+  trimmed: string,
+  options: { customerList?: boolean },
+): Prisma.ProductWhereInput[] {
+  const tagVariants = getProductSearchTagVariants(trimmed);
+  const conditions: Prisma.ProductWhereInput[] = [];
 
   if (tagVariants.length > 0) {
     conditions.push({ searchTags: { hasSome: tagVariants } });
@@ -65,7 +139,7 @@ export function buildProductKeywordOrConditions(
 }
 
 /**
- * 스토어 목록 검색: 스토어명 또는 (노출·판매 중) 상품명·검색 태그
+ * 스토어 목록 검색: 스토어명(말이 여럿이면 모두 들어 있는 이름도) 또는 (노출·판매 중) 상품명·검색 태그
  */
 export function buildStoreKeywordSearchWhere(keyword: string): Prisma.StoreWhereInput {
   const trimmed = keyword.trim();
@@ -74,10 +148,18 @@ export function buildStoreKeywordSearchWhere(keyword: string): Prisma.StoreWhere
   // 스토어 검색은 손님 목록에서만 쓴다
   const productKeywordOr = buildProductKeywordOrConditions(trimmed, { customerList: true });
   if (productKeywordOr.length === 0) return {};
+  const words = productSearchWords(trimmed);
 
   return {
     OR: [
       { name: { contains: trimmed, mode: Prisma.QueryMode.insensitive } },
+      ...(words.length > 0
+        ? [
+            {
+              AND: words.map((word) => ({ OR: wordNameWhere(word) })),
+            },
+          ]
+        : []),
       {
         products: {
           some: {
@@ -91,7 +173,8 @@ export function buildStoreKeywordSearchWhere(keyword: string): Prisma.StoreWhere
 }
 
 /**
- * Raw SQL 상품 검색 조건 (이름 ILIKE + search_tags 배열 overlap + 같은 뜻 카테고리)
+ * Raw SQL 상품 검색 조건 (이름 ILIKE + search_tags 배열 overlap + 같은 뜻 카테고리).
+ * 말이 여럿이면 buildProductKeywordOrConditions와 같게 말마다 모두 맞는 상품도 찾는다
  */
 export function buildProductKeywordSearchSqlCondition(
   keyword: string,
@@ -99,6 +182,22 @@ export function buildProductKeywordSearchSqlCondition(
   options: { customerList?: boolean } = {},
 ): Prisma.Sql {
   const trimmed = keyword.trim();
+  const whole = phraseSqlCondition(trimmed, [`%${trimmed}%`], tableAlias, options);
+  const words = productSearchWords(trimmed);
+  if (words.length === 0) return whole;
+  const everyWord = Prisma.join(
+    words.map((word) => phraseSqlCondition(word, wordNamePatterns(word), tableAlias, options)),
+    " AND ",
+  );
+  return Prisma.sql`(${whole} OR (${everyWord}))`;
+}
+
+function phraseSqlCondition(
+  trimmed: string,
+  namePatterns: string[],
+  tableAlias: string,
+  options: { customerList?: boolean },
+): Prisma.Sql {
   const tagVariants = getProductSearchTagVariants(trimmed);
   const nameColumn = Prisma.raw(`${tableAlias}.name`);
   const category = productCategoryFromKeyword(trimmed);
@@ -110,12 +209,16 @@ export function buildProductKeywordSearchSqlCondition(
     ? Prisma.sql` OR (${Prisma.raw(`${tableAlias}.product_category_types`)}::text[] && ARRAY[${category}]::text[]${reservableOnly})`
     : Prisma.empty;
 
+  const nameCondition = Prisma.join(
+    namePatterns.map((pattern) => Prisma.sql`${nameColumn} ILIKE ${pattern}`),
+    " OR ",
+  );
   if (tagVariants.length === 0) {
-    return Prisma.sql`(${nameColumn} ILIKE ${`%${trimmed}%`}${categoryCondition})`;
+    return Prisma.sql`(${nameCondition}${categoryCondition})`;
   }
 
   return Prisma.sql`(
-    ${nameColumn} ILIKE ${`%${trimmed}%`}
+    ${nameCondition}
     OR ${Prisma.raw(`${tableAlias}.search_tags`)} && ARRAY[${Prisma.join(tagVariants)}]::text[]${categoryCondition}
   )`;
 }

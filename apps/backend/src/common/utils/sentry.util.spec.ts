@@ -75,6 +75,63 @@ describe("SentryUtil.scrubEvent", () => {
     expect(scrubbed.request?.url).toBe("https://api.picakes.com/v1/seller/calendar-feeds/****.ics");
     expect(scrubbed.request?.query_string).toBe("phone=010-****-5678");
   });
+
+  it("머리글은 살피는 데 쓰는 것만 남긴다 — 로그인 토큰·관리자 키·쿠키는 보내지 않는다(12-23)", () => {
+    const event = {
+      transaction: "GET /v1/consumer/quote-links/AbC_d-123456789012",
+      request: {
+        url: "https://api.picakes.com/v1/consumer/quote-links/AbC_d-123456789012?latitude=37.545&longitude=127.056",
+        query_string: "latitude=37.545&longitude=127.056&page=1",
+        cookies: { a: "쿠키" },
+        headers: {
+          Authorization: "Bearer aaa.bbb.ccc",
+          "x-admin-api-key": "관리자키",
+          "x-forwarded-for": "203.0.113.7",
+          cookie: "a=쿠키",
+          "user-agent": "Mozilla/5.0",
+          referer: "https://picakes.com/q/AbC_d-123456789012",
+        },
+      },
+    } as unknown as ErrorEvent;
+
+    const scrubbed = SentryUtil.scrubEvent(event);
+
+    expect(scrubbed.request).toEqual({
+      url: "https://api.picakes.com/v1/consumer/quote-links/****?latitude=****&longitude=****",
+      query_string: "latitude=****&longitude=****&page=1",
+      headers: { "user-agent": "Mozilla/5.0", referer: "https://picakes.com/q/****" },
+    });
+    expect(scrubbed.transaction).toBe("GET /v1/consumer/quote-links/****");
+  });
+
+  it("바깥 요청 기록에서 ? 뒤(공공데이터 키 등)를 빼고, 화면 기록의 번호도 가린다(12-23)", () => {
+    const event = {
+      breadcrumbs: [
+        {
+          category: "http",
+          data: {
+            url: "https://api.odcloud.kr/api/nts-businessman/v1/validate",
+            "http.method": "POST",
+            "http.query": "?serviceKey=비밀키",
+            status_code: 500,
+          },
+        },
+        { category: "console", data: { arguments: ["손님 010-1234-5678"], logger: "console" } },
+      ],
+    } as unknown as ErrorEvent;
+
+    const scrubbed = SentryUtil.scrubEvent(event);
+
+    expect(scrubbed.breadcrumbs?.[0]?.data).toEqual({
+      url: "https://api.odcloud.kr/api/nts-businessman/v1/validate",
+      "http.method": "POST",
+      status_code: 500,
+    });
+    expect(scrubbed.breadcrumbs?.[1]?.data).toEqual({
+      arguments: ["손님 010-****-5678"],
+      logger: "console",
+    });
+  });
 });
 
 describe("SentryUtil.captureExceptionThrottled", () => {

@@ -23,6 +23,26 @@ import {
   createTestStore,
 } from "@apps/backend/test/integration/factories";
 
+/** 가게 이름도 여러 말의 차례·"케이크"에 걸리지 않게(2026-12-23). 상품으로 찾는 길은 product-list 시험이 본다 */
+describe("가게 이름 찾기 (integration)", () => {
+  it("말이 모두 이름에 있으면 차례가 달라도 나오고, 하나라도 없으면 안 나온다", async () => {
+    const prisma = getTestPrisma();
+    const service = new StoreListService(prisma, new LikeStoreDetailService(prisma));
+    const store = await createTestStore(prisma, (await createTestSeller(prisma)).id, {
+      name: "달콤 공방 연남",
+    });
+    const find = async (search: string) =>
+      (
+        await service.getStoresForUser({ page: 1, limit: 50, search } as GetStoresRequestDto)
+      ).data.map((s: { id: string }) => s.id);
+
+    expect(await find("달콤 케이크")).toEqual([store.id]);
+    expect(await find("연남 달콤")).toEqual([store.id]);
+    expect(await find("달콤 공방")).toEqual([store.id]);
+    expect(await find("달콤 강남")).toEqual([]);
+  });
+});
+
 /**
  * 손님 가게 목록의 케이크 크기 거르기(도시락·미니·1호…).
  * 상품 상태는 DB에서 enum이라 직접 쓴 SQL에서 글자와 그대로 비교하면 오류가 났다(2026-11-12 상용 로그로 찾음).
