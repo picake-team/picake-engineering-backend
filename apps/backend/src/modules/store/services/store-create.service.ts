@@ -70,7 +70,7 @@ export class StoreCreateService {
           // 통신판매업 신고번호를 받지 않으면(null) DB 유니크 제약이 중복을 막지 못해서 여기서 막는다
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${normalizedBusinessNo}))`;
           const existing = await tx.store.findFirst({
-            where: { businessNo: normalizedBusinessNo },
+            where: { businessNo: normalizedBusinessNo, seller: { withdrawnAt: null } },
             select: { id: true },
           });
           if (existing) {

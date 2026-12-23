@@ -199,10 +199,10 @@ describe("확인하지 않은 예약신청 자동 취소 (integration)", () => {
       { unlink: vi.fn() } as unknown as AuthKakaoOauthService,
       { revoke: vi.fn() } as any,
       {
-        deleteAllForConsumer: vi.fn().mockResolvedValue({ requests: 0, photos: 0 }),
+        deleteAllForConsumer: vi.fn().mockResolvedValue({ requests: 0, photoUrls: [] }),
       } as unknown as QuoteRequestCleanupService,
       {
-        deleteAllForConsumer: vi.fn().mockResolvedValue({ messages: 0, photos: 0 }),
+        deleteAllForConsumer: vi.fn().mockResolvedValue({ messages: 0, photoUrls: [] }),
       } as unknown as ChatCleanupService,
       { deleteAllForSeller: vi.fn().mockResolvedValue({ orders: 0, photos: 0 }) } as any,
       { deleteFilesByUrl: vi.fn().mockResolvedValue(0) } as any,

@@ -113,7 +113,7 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
               appSurface: NotificationAppSurface.USER_WEB,
             },
           },
-          select: { chatPushEnabled: true },
+          select: { chatPushEnabled: true, orderPushEnabled: true },
         }),
         this.prisma.consumerFcmToken.count({ where: { consumerId: t.consumerId } }),
       ]);
@@ -124,7 +124,8 @@ export class ChatAlimtalkService implements OnModuleInit, OnModuleDestroy {
         lastIncomingAt: t.lastMessageAt,
         readAt: t.consumerReadAt,
         notifiedAt: t.consumerNotifiedAt,
-        hasPushDevice: devices > 0,
+        // "푸시 알림"을 끈 손님에게는 휴대폰 알림이 안 갔으므로 기기가 있어도 오래 기다리지 않는다
+        hasPushDevice: devices > 0 && (pref?.orderPushEnabled ?? true),
       });
       if (!due || !this.underDailyCap()) continue;
       if (!(await this.claim("CONSUMER", t.id, t.lastMessageAt, now))) continue;

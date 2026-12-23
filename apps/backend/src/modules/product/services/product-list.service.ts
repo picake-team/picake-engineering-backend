@@ -35,6 +35,7 @@ import {
   SAMPLE_STORE_BUSINESS_NOS,
 } from "@apps/backend/modules/store/constants/store.constants";
 import { actAsStoreWhere } from "@apps/backend/modules/act-as/utils/act-as-scope.util";
+import { productHasSizeSql } from "@apps/backend/modules/product/utils/product-size-filter.util";
 
 @Injectable()
 export class ProductListService {
@@ -151,12 +152,7 @@ export class ProductListService {
     );
 
     if (params.sizes && params.sizes.length > 0) {
-      conditions.push(
-        Prisma.sql`p.cake_size_options IS NOT NULL AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(p.cake_size_options::jsonb) AS elem
-          WHERE elem->>'displayName' IN (${Prisma.join(params.sizes)})
-        )`,
-      );
+      conditions.push(productHasSizeSql(params.sizes, !params.customerList));
     }
 
     if (conditions.length === 0) {
@@ -167,20 +163,15 @@ export class ProductListService {
   }
 
   /**
-   * cakeSizeOptions.displayName이 지정된 사이즈 중 하나와 일치하는 상품 ID 목록 (스토어 목록의 사이즈 필터와 동일한 JSONB 조건)
+   * 지정된 사이즈 중 하나를 파는 상품 ID 목록 (스토어 목록의 사이즈 필터와 같은 조건 — productHasSizeSql)
    */
-  private async getProductIdsMatchingCakeSizes(sizes: string[]): Promise<string[]> {
+  private async getProductIdsMatchingCakeSizes(
+    sizes: string[],
+    includeHidden = false,
+  ): Promise<string[]> {
     if (sizes.length === 0) return [];
     const result = await this.prisma.$queryRaw<Array<{ id: string }>>(
-      Prisma.sql`
-        SELECT DISTINCT p.id
-        FROM products p
-        WHERE p.cake_size_options IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(p.cake_size_options::jsonb) AS elem
-            WHERE elem->>'displayName' IN (${Prisma.join(sizes)})
-          )
-      `,
+      Prisma.sql`SELECT p.id FROM products p WHERE ${productHasSizeSql(sizes, includeHidden)}`,
     );
     return result.map((r) => r.id);
   }
@@ -555,7 +546,7 @@ export class ProductListService {
     this.addCommonFilters(where, search, minPrice, maxPrice, productType, productCategoryTypes);
 
     if (sizes?.length) {
-      const sizeIds = await this.getProductIdsMatchingCakeSizes(sizes);
+      const sizeIds = await this.getProductIdsMatchingCakeSizes(sizes, true);
       where.AND = where.AND || [];
       if (sizeIds.length === 0) {
         where.AND.push({ id: "never" });

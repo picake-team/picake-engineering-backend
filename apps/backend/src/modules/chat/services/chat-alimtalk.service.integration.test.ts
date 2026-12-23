@@ -126,6 +126,22 @@ describe("채팅 알림톡 (integration)", () => {
     expect(t.callsFor()).toHaveLength(1);
   });
 
+  it("기기가 있어도 손님이 푸시 알림을 껐으면 10분 뒤에 바로 보낸다(휴대폰 알림이 안 갔으므로)", async () => {
+    const t = await setup("SHOP");
+    await t.prisma.consumerFcmToken.create({
+      data: {
+        consumerId: t.consumer.id,
+        token: `tok-${t.thread.id}`,
+        deviceId: `dev-${t.thread.id}`,
+      } as never,
+    });
+    await t.prisma.consumerNotificationPreference.create({
+      data: { consumerId: t.consumer.id, appSurface: "USER_WEB", orderPushEnabled: false } as never,
+    });
+    await t.service.runOnce(NOON);
+    expect(t.callsFor()).toHaveLength(1);
+  });
+
   it("손님 문의를 사장님이 안 읽으면 사장님 번호로 가게 채팅 주소와 함께 보낸다", async () => {
     const { service, callsFor, seller, store } = await setup("CONSUMER");
     await service.runOnce(NOON);

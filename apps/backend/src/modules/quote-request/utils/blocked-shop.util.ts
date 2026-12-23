@@ -20,3 +20,21 @@ export async function isAnyShopBlockedByConsumer(
   });
   return blocked > 0;
 }
+
+/** 그 손님과 어느 쪽이든 차단한 가게(채팅방 기준). 견적을 골라도 서로 말할 수 없으므로 고를 수 없게 한다(P-81, 12-23 검토) */
+export async function findBlockedShopIds(
+  prisma: PrismaService,
+  consumerId: string,
+  shopIds: string[],
+): Promise<Set<string>> {
+  if (shopIds.length === 0) return new Set();
+  const threads = await prisma.chatThread.findMany({
+    where: {
+      consumerId,
+      shopId: { in: shopIds },
+      OR: [{ blockedByShopAt: { not: null } }, { blockedByConsumerAt: { not: null } }],
+    },
+    select: { shopId: true },
+  });
+  return new Set(threads.map((t) => t.shopId));
+}

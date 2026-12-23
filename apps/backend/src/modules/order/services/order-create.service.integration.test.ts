@@ -209,4 +209,32 @@ describe("OrderCreateService (integration)", () => {
       OrderMapperUtil.mapToOrderResponse(await load()).storeRefundCancellationPolicy.rules,
     ).toEqual([{ daysBeforePickup: 0, refundDescription: "환불 불가" }]);
   });
+
+  it("응답을 놓치고 같은 보내기 번호로 다시 누르면 앞에 만든 예약을 돌려준다(12-23 검토)", async () => {
+    const { prisma, product, consumer } = await setupProduct();
+    const service = buildService(prisma);
+    const dto = buildDto(product.id, { clientRequestId: "r1797984575510abcd" });
+
+    const first = await service.createOrderForUser(consumer.id, dto);
+    // 그사이 가게가 판매를 멈춰도 이미 만든 예약은 그대로 돌려준다
+    await prisma.product.update({ where: { id: product.id }, data: { salesStatus: "DISABLE" } });
+    expect(await service.createOrderForUser(consumer.id, dto)).toEqual({ id: first.id });
+    await prisma.product.update({ where: { id: product.id }, data: { salesStatus: "ENABLE" } });
+    expect(await prisma.order.count({ where: { consumerId: consumer.id } })).toBe(1);
+
+    // 동시에 세 번 눌려도 하나
+    const same = buildDto(product.id, { clientRequestId: "r1797984575511abcd" });
+    const ids = await Promise.all(
+      [1, 2, 3].map(() => service.createOrderForUser(consumer.id, same).then((r) => r.id)),
+    );
+    expect(new Set(ids).size).toBe(1);
+
+    // 새 번호면 같은 내용이라도 새 예약(일부러 두 번 주문)
+    const next = await service.createOrderForUser(
+      consumer.id,
+      buildDto(product.id, { clientRequestId: "r1797984575512abcd" }),
+    );
+    expect(next.id).not.toBe(first.id);
+    expect(await prisma.order.count({ where: { consumerId: consumer.id } })).toBe(3);
+  });
 });

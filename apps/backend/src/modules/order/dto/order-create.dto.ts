@@ -21,6 +21,7 @@ import { CUSTOM_OPTION_LIMITS } from "@apps/backend/modules/product/constants/pr
 import { PickupAddressDto } from "@apps/backend/modules/product/dto/product-common.dto";
 import { IsValidStoreName } from "@apps/backend/modules/store/decorators/validators.decorator";
 import { IsValidKoreanPhone } from "@apps/backend/common/decorators/validators.decorator";
+import { IsClientRequestId } from "@apps/backend/common/decorators/client-request-id.decorator";
 
 /**
  * 주문 항목의 추가 옵션 선택값
@@ -285,6 +286,9 @@ export class CreateOrderRequestDto extends PickupAddressDto {
   @IsOptional()
   @IsEnum(OrderEntrySource)
   entrySource?: OrderEntrySource;
+
+  @IsClientRequestId()
+  clientRequestId?: string;
 
   // 픽업장소 정보는 PickupAddressDto 상속
 

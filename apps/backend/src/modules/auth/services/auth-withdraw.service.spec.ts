@@ -31,10 +31,10 @@ describe("AuthWithdrawService.withdraw", () => {
   const authKakaoOauthServiceMock = { unlink: vi.fn() };
   const authNaverOauthServiceMock = { revoke: vi.fn() };
   const quoteCleanupMock = {
-    deleteAllForConsumer: vi.fn().mockResolvedValue({ requests: 0, photos: 0 }),
+    deleteAllForConsumer: vi.fn().mockResolvedValue({ requests: 0, photoUrls: [] as string[] }),
   };
   const chatCleanupMock = {
-    deleteAllForConsumer: vi.fn().mockResolvedValue({ messages: 0, photos: 0 }),
+    deleteAllForConsumer: vi.fn().mockResolvedValue({ messages: 0, photoUrls: [] as string[] }),
   };
   const manualOrderMock = {
     deleteAllForSeller: vi.fn().mockResolvedValue({ orders: 0, photos: 0 }),
@@ -46,6 +46,9 @@ describe("AuthWithdrawService.withdraw", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     prismaMock.order.count.mockResolvedValue(0);
+    // 트랜잭션은 같은 목으로 바로 돌린다(손님 탈퇴는 함수, 사장님 탈퇴는 목록)
+    prismaMock.$transaction.mockImplementation((async (work: any) =>
+      typeof work === "function" ? work(prismaMock) : Promise.all(work)) as any);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -105,6 +108,59 @@ describe("AuthWithdrawService.withdraw", () => {
       expect(prismaMock.consumer.update).toHaveBeenCalled();
     });
 
+    it("견적·채팅 사진 파일은 계정을 비운 뒤에 한꺼번에 지운다(느린 S3에 걸려 반쯤 탈퇴한 계정이 남지 않게)", async () => {
+      prismaMock.consumer.findUnique.mockResolvedValue({
+        id: "consumer-1",
+        phone: "01012345678",
+        withdrawnAt: null,
+        profileImageUrl: "https://cdn.example.com/uploads/me.jpg",
+        appleRefreshToken: null,
+      } as any);
+      quoteCleanupMock.deleteAllForConsumer.mockResolvedValueOnce({
+        requests: 1,
+        photoUrls: ["https://cdn.example.com/uploads/quote.jpg"],
+      });
+      chatCleanupMock.deleteAllForConsumer.mockResolvedValueOnce({
+        messages: 1,
+        photoUrls: ["https://cdn.example.com/uploads/chat.jpg"],
+      });
+      const order: string[] = [];
+      prismaMock.consumer.update.mockImplementation((() => {
+        order.push("update");
+        return Promise.resolve({});
+      }) as any);
+      uploadMock.deleteFilesByUrl.mockImplementation(async () => {
+        order.push("delete");
+        return 3;
+      });
+
+      await service.withdraw(AUDIENCE.CONSUMER, "consumer-1", "탈퇴 사유");
+
+      expect(order).toEqual(["update", "delete"]);
+      expect(uploadMock.deleteFilesByUrl).toHaveBeenCalledWith([
+        "https://cdn.example.com/uploads/me.jpg",
+        "https://cdn.example.com/uploads/quote.jpg",
+        "https://cdn.example.com/uploads/chat.jpg",
+      ]);
+    });
+
+    it("문자 인증 기록에 남은 원래 번호도 지운다(처리방침 탈퇴 후 즉시 파기). 하루 한도를 세는 줄은 남긴다", async () => {
+      prismaMock.consumer.findUnique.mockResolvedValue({
+        id: "consumer-1",
+        phone: "01012345678",
+        withdrawnAt: null,
+        appleRefreshToken: null,
+      } as any);
+
+      await service.withdraw(AUDIENCE.CONSUMER, "consumer-1", "탈퇴 사유");
+
+      expect(prismaMock.phoneVerification.updateMany).toHaveBeenCalledWith({
+        where: { phone: "01012345678" },
+        data: { phone: "withdrawn_consumer-1", verificationCode: "" },
+      });
+      expect(prismaMock.phoneVerification.deleteMany).not.toHaveBeenCalled();
+    });
+
     it("탈퇴하면 견적 요청을 지운다(주문과 달리 보관 의무 없음)", async () => {
       prismaMock.consumer.findUnique.mockResolvedValue({
         id: "consumer-1",
@@ -114,9 +170,11 @@ describe("AuthWithdrawService.withdraw", () => {
 
       await service.withdraw(AUDIENCE.CONSUMER, "consumer-1", "탈퇴 사유");
 
-      expect(quoteCleanupMock.deleteAllForConsumer).toHaveBeenCalledWith("consumer-1");
+      expect(quoteCleanupMock.deleteAllForConsumer).toHaveBeenCalledWith("consumer-1", prismaMock);
       // 채팅 글·사진도 탈퇴 즉시 지운다(기획 I-11)
-      expect(chatCleanupMock.deleteAllForConsumer).toHaveBeenCalledWith("consumer-1");
+      expect(chatCleanupMock.deleteAllForConsumer).toHaveBeenCalledWith("consumer-1", {
+        db: prismaMock,
+      });
       // 디자인 모음 좋아요도 지운다(기획 I-112, 디자인별 좋아요 수에서 빠지게)
       expect(prismaMock.designLike.deleteMany).toHaveBeenCalledWith({
         where: { consumerId: "consumer-1" },

@@ -29,8 +29,10 @@ import {
   QUOTE_REQUEST_SELECT,
   effectiveStatus,
   ongoingWhere,
+  type QuoteRequestRow,
 } from "@apps/backend/modules/quote-request/utils/quote-request-mapper.util";
-import { QuoteRequestOpsAlertService } from "@apps/backend/modules/quote-request/services/quote-request-ops-alert.service";
+import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
+import { buildNewQuoteRequestDiscordMessage } from "@apps/backend/modules/quote-request/utils/quote-request-ops-message.util";
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
 import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 import { isAnyShopBlockedByConsumer } from "@apps/backend/modules/quote-request/utils/blocked-shop.util";
@@ -44,7 +46,7 @@ type StoreSnapshot = Omit<Prisma.QuoteRequestStoreCreateManyQuoteRequestInput, "
 export class QuoteRequestWriteService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly opsAlert: QuoteRequestOpsAlertService,
+    private readonly opsAlert: OpsAlertService,
     private readonly quoteService: QuoteService,
   ) {}
 
@@ -53,6 +55,10 @@ export class QuoteRequestWriteService {
     dto: CreateQuoteRequestDto,
     now: Date = new Date(),
   ): Promise<CreateQuoteRequestResponseDto> {
+    // 응답을 놓치고 다시 누른 것이면 앞에 만든 요청을 돌려준다
+    const already = await this.findByClientRequestId(consumerId, dto.clientRequestId);
+    if (already) return already;
+
     const window = resolvePickupWindow(dto, now);
     if (!window.ok) {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES[window.error]);
@@ -106,44 +112,68 @@ export class QuoteRequestWriteService {
       throw new ConflictException(QUOTE_REQUEST_ERROR_MESSAGES.TOO_MANY_OPEN);
     }
 
-    const created = await this.prisma.quoteRequest.create({
-      data: {
-        consumerId,
-        pickupDate: dto.pickupDate,
-        pickupHourFrom: dto.pickupHourFrom ?? null,
-        pickupHourTo: dto.pickupHourTo ?? null,
-        pickupStartAt: window.pickupStartAt,
-        deadlineAt: window.deadlineAt,
-        ...area,
-        description,
-        photoUrls,
-        photoDetails: photo.photoDetails as unknown as Prisma.InputJsonValue,
-        designIds: photo.designIds,
-        size: dto.size,
-        quantity: dto.quantity,
-        creams: [...new Set(dto.creams ?? [])],
-        flavorNote: dto.flavorNote?.trim() || null,
-        budgetMin,
-        budgetMax,
-        requestNote: dto.requestNote?.trim() || null,
-        shareContact: dto.shareContact === true,
-        entry: product
-          ? QuoteRequestEntry.PRODUCT
-          : dto.entry === QuoteRequestEntry.PRODUCT
-            ? null
-            : (dto.entry ?? null),
-        productId: product?.id ?? null,
-        stores: { createMany: { data: stores } },
-      },
-      select: QUOTE_REQUEST_SELECT,
-    });
+    const data: Prisma.QuoteRequestUncheckedCreateInput = {
+      consumerId,
+      clientRequestId: dto.clientRequestId ?? null,
+      pickupDate: dto.pickupDate,
+      pickupHourFrom: dto.pickupHourFrom ?? null,
+      pickupHourTo: dto.pickupHourTo ?? null,
+      pickupStartAt: window.pickupStartAt,
+      deadlineAt: window.deadlineAt,
+      ...area,
+      description,
+      photoUrls,
+      photoDetails: photo.photoDetails as unknown as Prisma.InputJsonValue,
+      designIds: photo.designIds,
+      size: dto.size,
+      quantity: dto.quantity,
+      creams: [...new Set(dto.creams ?? [])],
+      flavorNote: dto.flavorNote?.trim() || null,
+      budgetMin,
+      budgetMax,
+      requestNote: dto.requestNote?.trim() || null,
+      shareContact: dto.shareContact === true,
+      entry: product
+        ? QuoteRequestEntry.PRODUCT
+        : dto.entry === QuoteRequestEntry.PRODUCT
+          ? null
+          : (dto.entry ?? null),
+      productId: product?.id ?? null,
+      stores: { createMany: { data: stores } },
+    };
+    let created: QuoteRequestRow;
+    try {
+      created = await this.prisma.quoteRequest.create({ data, select: QUOTE_REQUEST_SELECT });
+    } catch (e) {
+      // 같은 보내기 번호가 동시에 들어와 다른 쪽이 먼저 만들었다
+      const sameRequest =
+        e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002"
+          ? await this.findByClientRequestId(consumerId, dto.clientRequestId)
+          : null;
+      if (sameRequest) return sameRequest;
+      throw e;
+    }
 
     // 운영자 알림·판매자 앱으로 보내기는 기다리지 않는다(실패해도 요청은 저장됨)
-    void this.opsAlert.notifyNewRequest(created);
+    void this.opsAlert.notifyWith("quote-request-new", (ctx) =>
+      buildNewQuoteRequestDiscordMessage(created, ctx),
+    );
     // 손님이 지정한 입점 가게에는 판매자 앱 채팅으로 요청서가 바로 간다(운영자 결정 2026-11-12)
     void this.quoteService.sendNewRequestToApps(created.id);
 
     return { id: created.id, pickupStartAt: created.pickupStartAt, deadlineAt: created.deadlineAt };
+  }
+
+  /** 이 손님이 같은 보내기 번호로 이미 만든 요청(다시 누름). 번호가 없으면(예전 화면) null */
+  private async findByClientRequestId(
+    consumerId: string,
+    clientRequestId: string | undefined,
+  ): Promise<CreateQuoteRequestResponseDto | null> {
+    if (!clientRequestId) return null;
+    return this.prisma.quoteRequest.findUnique({
+      where: { consumerId_clientRequestId: { consumerId, clientRequestId } },
+      select: { id: true, pickupStartAt: true, deadlineAt: true },
+    });
   }
 
   /** 손님이 "요청 닫기"(되돌릴 수 없음). 견적 받는 중일 때만 */

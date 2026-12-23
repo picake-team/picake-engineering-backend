@@ -36,6 +36,7 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
 import { storeRowMatchesMapPickupFilter } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { buildStoreKeywordSearchWhere } from "@apps/backend/modules/product/utils/product-search.util";
+import { productHasSizeSql } from "@apps/backend/modules/product/utils/product-size-filter.util";
 
 /** 지역별 스토어 수를 메모리에 두는 시간 */
 const REGION_COUNTS_CACHE_MS = 60_000;
@@ -481,11 +482,7 @@ export class StoreListService {
         FROM products p
         WHERE p.visibility_status::text = ${EnableStatus.ENABLE}
           AND p.sales_status::text = ${EnableStatus.ENABLE}
-          AND p.cake_size_options IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(p.cake_size_options::jsonb) AS elem
-            WHERE elem->>'displayName' IN (${Prisma.join(sizes)})
-          )
+          AND ${productHasSizeSql(sizes)}
       `,
     );
     return result.map((r) => r.store_id);

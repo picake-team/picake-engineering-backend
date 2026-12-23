@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
+import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { UploadService } from "@apps/backend/modules/upload/upload.service";
@@ -82,12 +83,7 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
       });
       const { count } = await this.prisma.chatThread.deleteMany({ where: { id: { in: ids } } });
       const urls = rows.flatMap((r) => r.imageUrls);
-      let photos = 0;
-      try {
-        photos = urls.length ? await this.uploadService.deleteFilesByUrl(urls) : 0;
-      } catch (e) {
-        SentryUtil.captureException(e, "warning", { module: "chat", operation: "retention-purge" });
-      }
+      const photos = await this.deletePhotos(urls, "retention-purge");
       LoggerUtil.log(
         `[ChatCleanup] 보관 기간 지난 채팅방 ${count}개·사진 ${photos}/${urls.length}장 삭제`,
       );
@@ -107,12 +103,12 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
 
   async deleteAllForConsumer(
     consumerId: string,
-    now: Date = new Date(),
-  ): Promise<{ messages: number; photos: number }> {
+    { now = new Date(), db = this.prisma }: { now?: Date; db?: Prisma.TransactionClient } = {},
+  ): Promise<{ messages: number; photoUrls: string[] }> {
     // 신고된 대화는 처리 전이거나 처리 뒤 1년이 안 됐으면 남긴다(P-83, purgeExpired와 같은 규칙).
     // 전에는 탈퇴하면 운영자가 확인하기 전에 증거가 지워졌다(11-15 검토)
     const reportCutoff = yearsBefore(now, CHAT_RETENTION.YEARS_AFTER_REPORT_RESOLVED);
-    const threads = await this.prisma.chatThread.findMany({
+    const threads = await db.chatThread.findMany({
       where: {
         consumerId,
         reports: {
@@ -121,10 +117,13 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
       },
       select: { id: true },
     });
-    if (threads.length === 0) return { messages: 0, photos: 0 };
-    const { messages, photos, urls } = await this.wipeMessages(threads.map((t) => t.id));
-    LoggerUtil.log(`[ChatCleanup] 탈퇴로 채팅 글 ${messages}개·사진 ${photos}/${urls}장 삭제`);
-    return { messages, photos };
+    if (threads.length === 0) return { messages: 0, photoUrls: [] };
+    const wiped = await this.wipeMessages(
+      threads.map((t) => t.id),
+      db,
+    );
+    LoggerUtil.log(`[ChatCleanup] 탈퇴로 채팅 글 ${wiped.messages}개 삭제`);
+    return wiped;
   }
 
   /**
@@ -148,9 +147,13 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
         take: CHAT_RETENTION.BATCH,
       });
       if (threads.length === 0) return 0;
-      const { messages, photos, urls } = await this.wipeMessages(threads.map((t) => t.id));
+      const { messages, photoUrls } = await this.wipeMessages(
+        threads.map((t) => t.id),
+        this.prisma,
+      );
+      const photos = await this.deletePhotos(photoUrls, "withdrawn-report-purge");
       LoggerUtil.log(
-        `[ChatCleanup] 탈퇴한 손님의 신고 보관이 끝난 방 ${threads.length}개 — 글 ${messages}개·사진 ${photos}/${urls}장 삭제`,
+        `[ChatCleanup] 탈퇴한 손님의 신고 보관이 끝난 방 ${threads.length}개 — 글 ${messages}개·사진 ${photos}/${photoUrls.length}장 삭제`,
       );
       return threads.length;
     } catch (e) {
@@ -165,28 +168,31 @@ export class ChatCleanupService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** 방의 글·사진을 지우고 미리보기를 탈퇴 문구로(방은 남긴다). 사진 지우기 실패는 Sentry에만 */
+  /** 방의 글을 지우고 미리보기를 탈퇴 문구로(방은 남긴다). 사진 파일은 지우지 않고 주소를 돌려준다 */
   private async wipeMessages(
     threadIds: string[],
-  ): Promise<{ messages: number; photos: number; urls: number }> {
-    const rows = await this.prisma.chatMessage.findMany({
+    db: Prisma.TransactionClient,
+  ): Promise<{ messages: number; photoUrls: string[] }> {
+    const rows = await db.chatMessage.findMany({
       where: { threadId: { in: threadIds } },
       select: { imageUrls: true },
     });
-    const { count } = await this.prisma.chatMessage.deleteMany({
-      where: { threadId: { in: threadIds } },
-    });
-    await this.prisma.chatThread.updateMany({
+    const { count } = await db.chatMessage.deleteMany({ where: { threadId: { in: threadIds } } });
+    await db.chatThread.updateMany({
       where: { id: { in: threadIds } },
       data: { lastMessagePreview: "손님이 탈퇴해 대화가 지워졌어요" },
     });
-    const urls = rows.flatMap((r) => r.imageUrls);
-    let photos = 0;
+    return { messages: count, photoUrls: rows.flatMap((r) => r.imageUrls) };
+  }
+
+  /** 사진 파일 지우기. 실패는 Sentry에만 @returns 지운 장수 */
+  private async deletePhotos(urls: string[], operation: string): Promise<number> {
+    if (urls.length === 0) return 0;
     try {
-      photos = urls.length ? await this.uploadService.deleteFilesByUrl(urls) : 0;
+      return await this.uploadService.deleteFilesByUrl(urls);
     } catch (e) {
-      SentryUtil.captureException(e, "warning", { module: "chat", operation: "withdraw-cleanup" });
+      SentryUtil.captureException(e, "warning", { module: "chat", operation });
+      return 0;
     }
-    return { messages: count, photos, urls: urls.length };
   }
 }

@@ -218,6 +218,11 @@ export class OpsAlertService implements OnModuleDestroy {
     );
   }
 
+  /** 글을 만드는 곳이 다른 모듈에 있는 알림(새 견적 요청)도 같은 방법으로 — 잠깐 막히면 한 번 더 보낸다 */
+  notifyWith(kind: string, build: (ctx: OpsAlertContext) => object): Promise<boolean> {
+    return this.send(kind, build);
+  }
+
   notifyQuote(alert: QuoteOpsAlert): Promise<boolean> {
     return this.send(`quote-${alert.kind}`, (ctx) => buildQuoteOpsMessage(alert, ctx));
   }

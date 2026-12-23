@@ -292,7 +292,10 @@ export class NotificationOrderDispatchService {
       sellerUserId,
       order.storeId,
     );
-    if (!prefs.orderNotificationsEnabled) return;
+    if (!prefs.orderNotificationsEnabled) {
+      this.notificationGateway.emitSellerOrdersChanged(sellerUserId, { storeId: order.storeId });
+      return;
+    }
 
     const item = await this.notificationService.createSellerWebOrderNotification({
       recipientUserId: sellerUserId,
