@@ -108,10 +108,6 @@ export class AuthPhoneService {
           },
           data: { expiresAt: now },
         });
-        // 하루 지난 미인증 기록은 지운다
-        await tx.phoneVerification.deleteMany({
-          where: { phone: normalizedPhone, isVerified: false, createdAt: { lt: dayAgo } },
-        });
 
         // 새 인증 정보 생성
         await tx.phoneVerification.create({

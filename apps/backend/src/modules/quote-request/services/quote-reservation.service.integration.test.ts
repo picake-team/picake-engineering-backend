@@ -15,6 +15,7 @@ import { QuoteService } from "@apps/backend/modules/quote-request/services/quote
 import { QuoteReservationService } from "@apps/backend/modules/quote-request/services/quote-reservation.service";
 import type { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
 import { QUOTE_ERROR_MESSAGES } from "@apps/backend/modules/quote-request/constants/quote.constants";
+import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
   createTestConsumer,
@@ -366,5 +367,14 @@ describe("견적으로 예약하기 (integration)", () => {
     expect(after.quote?.contentHidden).toBe(true);
     expect(after.productImages).toEqual([]);
     expect(after.storeBankAccountNumber).toBeNull();
+
+    // 손님이 탈퇴하면 견적 요청이 지워져 주문의 견적 연결도 끊긴다 — 가려 둔 손님 사진이 사장님에게 다시 보이면 안 된다(12-23 검토)
+    const cleaned = await new QuoteRequestCleanupService(t.prisma).deleteAllForConsumer(
+      t.consumer.id,
+    );
+    expect(cleaned.photoUrls).toContain(photo);
+    const kept = await load();
+    expect(kept.quoteId).toBeNull();
+    expect(OrderMapperUtil.mapToOrderResponse(kept).productImages).toEqual([]);
   });
 });
