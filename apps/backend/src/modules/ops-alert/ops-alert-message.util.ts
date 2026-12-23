@@ -601,16 +601,17 @@ export interface VerificationSmsFailureAlert {
   at: Date;
 }
 
-/** 인증번호 문자를 보내지 못함 — 문자가 막히면 카카오 말고는 가입할 길이 없다(12-23 검토) */
+/** 인증번호 문자를 보내지 못함 — 문자가 막히면 구글·애플로는 가입할 수 없다(카카오·네이버는 받은 번호로 문자 없이, 12-23 검토) */
 export function buildVerificationSmsFailureMessage(
   alert: VerificationSmsFailureAlert,
   ctx: OpsAlertContext,
 ) {
   return embed(ctx, {
     title: "⚠️ 인증번호 문자를 보내지 못했어요",
-    hint: "구글·네이버·애플로 가입하는 손님·사장님과 번호 바꾸기가 막혀요(카카오 가입은 대부분 문자 없이 돼요). 계속 실패하면 솔라피 콘솔에서 잔액·발신번호를 확인해 주세요. 10분에 한 번만 알려요.",
+    hint: "구글·애플로 가입하는 손님·사장님과 번호 바꾸기가 막혀요(카카오·네이버 가입은 대부분 문자 없이 돼요). 계속 실패하면 솔라피 콘솔에서 잔액·발신번호를 확인해 주세요. 한 번뿐이면 그 번호만의 문제일 수 있어요. 10분에 한 번만 알려요.",
     fields: [
-      { name: "이유", value: alert.reason, inline: false },
+      // 솔라피가 오류 글에 문자 본문을 되돌려 줘도 6자리 인증번호가 디스코드에 남지 않게(상태 코드는 4자리라 남는다)
+      { name: "이유", value: alert.reason.replace(/\d{5,}/g, "(숫자 가림)"), inline: false },
       ...(alert.suppressed > 0
         ? [{ name: "같은 실패 더", value: `${alert.suppressed}번(10분 안)`, inline: false }]
         : []),
