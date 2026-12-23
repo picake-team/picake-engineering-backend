@@ -34,7 +34,7 @@ describe("ChatCleanupService.deleteAllForConsumer", () => {
     const service = new ChatCleanupService(prisma, {} as UploadService);
     const now = new Date("2026-11-15T00:00:00Z");
 
-    await service.deleteAllForConsumer("consumer-1", now);
+    await service.deleteAllForConsumer("consumer-1", { now });
 
     const where = prisma.chatThread.findMany.mock.calls[0][0]?.where;
     expect(where?.consumerId).toBe("consumer-1");

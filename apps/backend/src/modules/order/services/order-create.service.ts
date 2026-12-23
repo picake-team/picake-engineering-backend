@@ -79,7 +79,12 @@ export class OrderCreateService {
       reservationContactName,
       reservationPhone,
       entrySource,
+      clientRequestId,
     } = createOrderDto;
+
+    // 응답을 놓치고 다시 누른 것이면 앞에 만든 예약을 돌려준다(그사이 바뀐 가격·재고를 다시 따지지 않는다)
+    const already = await this.findByClientRequestId(userId, clientRequestId);
+    if (already) return already;
 
     // 상품 존재 여부 및 판매 가능 여부 확인
     const product = await this.prisma.product.findUnique({
@@ -258,6 +263,7 @@ export class OrderCreateService {
                 reservationContactName: reservationContactName ?? null,
                 reservationPhone: reservationPhone ?? null,
                 entrySource: entrySource ?? null,
+                clientRequestId: clientRequestId ?? null,
                 // 예약할 때의 환불·취소 규정(예약 뒤 가게가 바꿔도 이 예약은 그대로, 2026-11-18)
                 refundCancellationPolicy: store.refundCancellationPolicy as Prisma.InputJsonValue,
                 orderStatus,
@@ -291,6 +297,9 @@ export class OrderCreateService {
       } catch (error: any) {
         // 주문 번호 중복 에러인 경우 재시도
         if (error?.code === "P2002") {
+          // 같은 보내기 번호가 동시에 들어와 다른 쪽이 먼저 만들었다
+          const sameRequest = await this.findByClientRequestId(userId, clientRequestId);
+          if (sameRequest) return sameRequest;
           const rawTarget = error?.meta?.target;
           const targetText = Array.isArray(rawTarget)
             ? rawTarget.join(",")
@@ -326,6 +335,18 @@ export class OrderCreateService {
       `주문 생성 최종 실패: 재시도 루프 종료 - userId: ${userId}, productId: ${productId}, maxRetries: ${maxRetries}`,
     );
     throw new BadRequestException(ORDER_ERROR_MESSAGES.ORDER_CREATE_FAILED);
+  }
+
+  /** 이 손님이 같은 보내기 번호로 이미 만든 예약(다시 누름). 번호가 없으면(예전 화면) null */
+  private async findByClientRequestId(
+    consumerId: string,
+    clientRequestId: string | undefined,
+  ): Promise<{ id: string } | null> {
+    if (!clientRequestId) return null;
+    return this.prisma.order.findUnique({
+      where: { consumerId_clientRequestId: { consumerId, clientRequestId } },
+      select: { id: true },
+    });
   }
 
   /**

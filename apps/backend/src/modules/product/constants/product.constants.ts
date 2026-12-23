@@ -6,8 +6,6 @@ export const PRODUCT_ERROR_MESSAGES = {
   FORBIDDEN: "해당 상품을 삭제할 권한이 없어요.",
   STORE_NOT_FOUND: "스토어를 찾을 수 없어요.",
   STORE_NOT_OWNED: "해당 스토어에 대한 권한이 없어요.",
-  LIKE_ALREADY_EXISTS: "이미 좋아요한 상품이에요.",
-  LIKE_NOT_FOUND: "좋아요한 상품이 아닙니다.",
   PRODUCT_INACTIVE: "판매중지된 상품이에요.",
   PRODUCT_OUT_OF_STOCK: "품절된 상품이에요.",
   PRODUCT_NOT_AVAILABLE: "구매할 수 없는 상품이에요.",

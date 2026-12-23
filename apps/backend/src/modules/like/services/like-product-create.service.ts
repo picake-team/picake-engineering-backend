@@ -1,7 +1,6 @@
-import { Injectable, NotFoundException, ConflictException } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
-import { LIKE_ERROR_MESSAGES } from "@apps/backend/modules/like/constants/like.constants";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 
 /**
@@ -60,10 +59,9 @@ export class LikeProductCreateService {
       );
     } catch (error: any) {
       if (error?.code === "P2002") {
-        LoggerUtil.log(
-          `상품 좋아요 추가 실패: 이미 좋아요 존재 - userId: ${userId}, productId: ${productId}`,
-        );
-        throw new ConflictException(LIKE_ERROR_MESSAGES.PRODUCT_LIKE_ALREADY_EXISTS);
+        // 이미 눌러 둔 하트면 성공이다 — 응답을 한 번 놓친 손님이 다시 누를 때마다 실패해 하트가 안 켜졌다(12-23 검토, 디자인 하트와 같게)
+        LoggerUtil.log(`상품 좋아요: 이미 있음 - userId: ${userId}, productId: ${productId}`);
+        return;
       }
       if (error?.code === "P2025") {
         LoggerUtil.log(

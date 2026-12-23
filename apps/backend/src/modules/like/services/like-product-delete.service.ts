@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
-import { LIKE_ERROR_MESSAGES } from "@apps/backend/modules/like/constants/like.constants";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 
@@ -65,10 +64,9 @@ export class LikeProductDeleteService {
       );
     } catch (error: any) {
       if (error?.code === "P2025") {
-        LoggerUtil.log(
-          `상품 좋아요 삭제 실패: 좋아요를 찾을 수 없음 - userId: ${userId}, productId: ${productId}`,
-        );
-        throw new NotFoundException(LIKE_ERROR_MESSAGES.PRODUCT_LIKE_NOT_FOUND);
+        // 이미 꺼진 하트면 성공이다(켜기와 같게)
+        LoggerUtil.log(`상품 좋아요 삭제: 이미 없음 - userId: ${userId}, productId: ${productId}`);
+        return;
       }
       LoggerUtil.log(
         `상품 좋아요 삭제 실패: 트랜잭션 에러 - userId: ${userId}, productId: ${productId}, error: ${error?.message || String(error)}`,

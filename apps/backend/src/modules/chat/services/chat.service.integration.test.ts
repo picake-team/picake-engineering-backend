@@ -645,9 +645,10 @@ describe("채팅 (integration)", () => {
       text: "문의",
       imageUrls: [url],
     });
+    // 사진 파일은 탈퇴를 저장한 뒤 지우므로(AuthWithdrawService) 여기서는 주소만 돌려준다
     const res = await cleanup.deleteAllForConsumer(consumer.id);
-    expect(res.messages).toBe(1);
-    expect(deleteFilesByUrl).toHaveBeenCalledWith([url]);
+    expect(res).toEqual({ messages: 1, photoUrls: [url] });
+    expect(deleteFilesByUrl).not.toHaveBeenCalled();
     await prisma.consumer.update({ where: { id: consumer.id }, data: { withdrawnAt: new Date() } });
     const list = await chat.listForStore(seller.id, store.id, {});
     expect(list.threads[0].title).toBe("탈퇴한 손님");
@@ -674,7 +675,9 @@ describe("채팅 (integration)", () => {
       data: { status: "RESOLVED", resolvedAt },
     });
     // 탈퇴: 신고 처리 1년이 안 돼 남긴다
-    await cleanup.deleteAllForConsumer(consumer.id, new Date("2027-02-01T00:00:00.000Z"));
+    await cleanup.deleteAllForConsumer(consumer.id, {
+      now: new Date("2027-02-01T00:00:00.000Z"),
+    });
     await prisma.consumer.update({ where: { id: consumer.id }, data: { withdrawnAt: new Date() } });
     expect(await prisma.chatMessage.count({ where: { threadId: r.threadId } })).toBe(1);
 

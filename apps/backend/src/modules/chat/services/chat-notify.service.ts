@@ -211,12 +211,14 @@ export class ChatNotifyService {
               appSurface: NotificationAppSurface.USER_WEB,
             },
           },
-          select: { chatPushEnabled: true },
+          select: { orderPushEnabled: true, chatPushEnabled: true },
         });
+        // 손님 화면의 스위치는 "푸시 알림" 하나다(orderPushEnabled, F-14). 끄면 채팅 휴대폰 알림도 보내지 않는다 —
+        // 전에는 화면에 없는 chatPushEnabled만 봐서 "푸시 알림을 껐어요" 뒤에도 계속 갔다(12-23 검토)
         if (
           shouldPushNow({
             now,
-            enabled: pref?.chatPushEnabled ?? true,
+            enabled: (pref?.orderPushEnabled ?? true) && (pref?.chatPushEnabled ?? true),
             muted: thread.consumerMuted,
             seenAt: thread.consumerSeenAt,
           })

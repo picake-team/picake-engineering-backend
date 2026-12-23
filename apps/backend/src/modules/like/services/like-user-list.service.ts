@@ -31,6 +31,7 @@ import {
   ProductType,
   ProductCategoryType,
 } from "@apps/backend/modules/product/constants/product.constants";
+import { productHasSizeSql } from "@apps/backend/modules/product/utils/product-size-filter.util";
 
 /**
  * 내가 좋아요한 목록 조회 서비스
@@ -291,11 +292,7 @@ export class LikeUserListService {
         FROM products p
         WHERE p.visibility_status::text = ${EnableStatus.ENABLE}
           AND p.sales_status::text = ${EnableStatus.ENABLE}
-          AND p.cake_size_options IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(p.cake_size_options::jsonb) AS elem
-            WHERE elem->>'displayName' IN (${Prisma.join(sizes)})
-          )
+          AND ${productHasSizeSql(sizes)}
       `,
     );
     return result.map((r) => r.store_id);

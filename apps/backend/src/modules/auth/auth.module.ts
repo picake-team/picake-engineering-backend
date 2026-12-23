@@ -9,6 +9,7 @@ import { TermsModule } from "@apps/backend/modules/terms/terms.module";
 import { SolapiModule } from "@apps/backend/modules/solapi/solapi.module";
 import { AuthService } from "@apps/backend/modules/auth/auth.service";
 import { AuthPhoneService } from "@apps/backend/modules/auth/services/auth-phone.service";
+import { PhoneVerificationCleanupService } from "@apps/backend/modules/auth/services/phone-verification-cleanup.service";
 import { AuthSmsService } from "@apps/backend/modules/auth/services/auth-sms.service";
 import { AuthGoogleOauthService } from "@apps/backend/modules/auth/services/auth-google-oauth.service";
 import { AuthKakaoOauthService } from "@apps/backend/modules/auth/services/auth-kakao-oauth.service";
@@ -61,6 +62,7 @@ import { UploadModule } from "@apps/backend/modules/upload/upload.module";
     AuthMypageProfileService,
     AuthWithdrawService,
     AuthPhoneService,
+    PhoneVerificationCleanupService,
     AuthSmsService,
     AuthGoogleOauthService,
     AuthKakaoOauthService,

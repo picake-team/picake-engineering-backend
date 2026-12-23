@@ -56,14 +56,11 @@ export class ConsumerLikeController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "(로그인 필요) 상품 좋아요 추가",
-    description: "상품에 좋아요를 추가합니다.",
+    description: "상품에 좋아요를 추가합니다. 이미 눌러 둔 상품이면 그대로 성공입니다.",
   })
   @SwaggerResponse(201, { dataDto: LikeProductResponseDto })
   @SwaggerAuthResponses()
   @SwaggerResponse(404, { dataExample: createMessageObject(PRODUCT_ERROR_MESSAGES.NOT_FOUND) })
-  @SwaggerResponse(409, {
-    dataExample: createMessageObject(LIKE_ERROR_MESSAGES.PRODUCT_LIKE_ALREADY_EXISTS),
-  })
   async addProductLike(
     @Param("productId") productId: string,
     @Request() req: { user: JwtVerifiedPayload },
@@ -80,13 +77,11 @@ export class ConsumerLikeController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 상품 좋아요 삭제",
-    description: "상품의 좋아요를 취소합니다.",
+    description: "상품의 좋아요를 취소합니다. 이미 꺼져 있으면 그대로 성공입니다.",
   })
   @SwaggerResponse(200, { dataDto: LikeProductDeleteResponseDto })
   @SwaggerAuthResponses()
-  @SwaggerResponse(404, {
-    dataExample: createMessageObject(LIKE_ERROR_MESSAGES.PRODUCT_LIKE_NOT_FOUND),
-  })
+  @SwaggerResponse(404, { dataExample: createMessageObject(PRODUCT_ERROR_MESSAGES.NOT_FOUND) })
   async removeProductLike(
     @Param("productId") productId: string,
     @Request() req: { user: JwtVerifiedPayload },
@@ -103,14 +98,11 @@ export class ConsumerLikeController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "(로그인 필요) 스토어 좋아요 추가",
-    description: "스토어에 좋아요를 추가합니다.",
+    description: "스토어에 좋아요를 추가합니다. 이미 눌러 둔 스토어면 그대로 성공입니다.",
   })
   @SwaggerResponse(201, { dataDto: LikeStoreResponseDto })
   @SwaggerAuthResponses()
   @SwaggerResponse(404, { dataExample: createMessageObject(STORE_ERROR_MESSAGES.NOT_FOUND) })
-  @SwaggerResponse(409, {
-    dataExample: createMessageObject(LIKE_ERROR_MESSAGES.STORE_LIKE_ALREADY_EXISTS),
-  })
   async addStoreLike(
     @Param("storeId") storeId: string,
     @Request() req: { user: JwtVerifiedPayload },
@@ -127,13 +119,11 @@ export class ConsumerLikeController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 스토어 좋아요 삭제",
-    description: "스토어의 좋아요를 취소합니다.",
+    description: "스토어의 좋아요를 취소합니다. 이미 꺼져 있으면 그대로 성공입니다.",
   })
   @SwaggerResponse(200, { dataDto: LikeStoreDeleteResponseDto })
   @SwaggerAuthResponses()
-  @SwaggerResponse(404, {
-    dataExample: createMessageObject(LIKE_ERROR_MESSAGES.STORE_LIKE_NOT_FOUND),
-  })
+  @SwaggerResponse(404, { dataExample: createMessageObject(STORE_ERROR_MESSAGES.NOT_FOUND) })
   async removeStoreLike(
     @Param("storeId") storeId: string,
     @Request() req: { user: JwtVerifiedPayload },

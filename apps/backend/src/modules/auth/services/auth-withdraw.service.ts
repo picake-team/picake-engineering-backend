@@ -124,29 +124,36 @@ export class AuthWithdrawService {
         await this.assertNoActiveOrdersForConsumer(accountId);
       }
 
-      // 견적 요청은 주문(계약)이 아니라 보관 의무가 없어 탈퇴하면 사진과 함께 지운다(기획 I-46)
-      await this.quoteRequestCleanup.deleteAllForConsumer(accountId);
-      // 채팅 글·사진도 바로 지운다(기획 I-11, 운영자 결정 11-11). 방은 가게 쪽에 "탈퇴한 손님"으로 남는다
-      await this.chatCleanup.deleteAllForConsumer(accountId);
-      // 디자인 모음 좋아요는 웹에서 디자인별 수로 보이므로 탈퇴한 손님 것은 지운다(기획 I-112).
-      // 계정을 익명화만 해서 onDelete: Cascade로는 지워지지 않는다
-      await this.prisma.designLike.deleteMany({ where: { consumerId: accountId } });
-      // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
-      await this.prisma.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
-
-      await this.prisma.consumer.update({
-        where: { id: accountId },
-        data: {
-          ...this.buildAnonymizedWithdrawalData(accountId, reason),
-          // Apple 필드는 공용 빌더에 넣지 않고 손님·사장님 분기에서 각각 null 처리(사장님은 2026-11-26부터 있음)
-          appleId: null,
-          appleEmail: null,
-          appleRefreshToken: null,
+      // 지우기와 계정 비우기는 한 번에 — 중간에 멈추면 견적·대화만 사라진 산 계정이 남는다(12-23 검토)
+      const photoUrls = await this.prisma.$transaction(
+        async (tx) => {
+          // 견적 요청은 주문(계약)이 아니라 보관 의무가 없어 탈퇴하면 사진과 함께 지운다(기획 I-46)
+          const quotes = await this.quoteRequestCleanup.deleteAllForConsumer(accountId, tx);
+          // 채팅 글·사진도 바로 지운다(기획 I-11, 운영자 결정 11-11). 방은 가게 쪽에 "탈퇴한 손님"으로 남는다
+          const chats = await this.chatCleanup.deleteAllForConsumer(accountId, { db: tx });
+          // 디자인 모음 좋아요는 웹에서 디자인별 수로 보이므로 탈퇴한 손님 것은 지운다(기획 I-112).
+          // 계정을 익명화만 해서 onDelete: Cascade로는 지워지지 않는다
+          await tx.designLike.deleteMany({ where: { consumerId: accountId } });
+          // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
+          await tx.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
+          await tx.phoneVerification.updateMany(this.anonymizedVerifications(accountId, row.phone));
+          await tx.consumer.update({
+            where: { id: accountId },
+            data: {
+              ...this.buildAnonymizedWithdrawalData(accountId, reason),
+              // Apple 필드는 공용 빌더에 넣지 않고 손님·사장님 분기에서 각각 null 처리(사장님은 2026-11-26부터 있음)
+              appleId: null,
+              appleEmail: null,
+              appleRefreshToken: null,
+            },
+          });
+          return [...quotes.photoUrls, ...chats.photoUrls];
         },
-      });
+        { maxWait: 5000, timeout: 20000 },
+      );
 
-      // 프로필 사진 파일도 지운다(처리방침 "탈퇴 후 즉시 파기"). 계정 행을 비운 뒤라 이 사진을 쓰는 곳이 없으면 지워진다
-      await this.deleteProfileImageFile(AUDIENCE.CONSUMER, row.profileImageUrl);
+      // 사진 파일은 마지막에(처리방침 "탈퇴 후 즉시 파기"). 계정 행을 비운 뒤라 이 사진을 쓰는 곳이 없으면 지워진다
+      await this.deletePhotoFiles(AUDIENCE.CONSUMER, [row.profileImageUrl, ...photoUrls]);
 
       // 바깥 연결 끊기는 탈퇴 처리를 마친 뒤(읽어 둔 값으로). 무엇이 실패해도 탈퇴는 끝난 상태로 둔다.
       await this.afterWithdrawal(AUDIENCE.CONSUMER, async () => {
@@ -204,15 +211,20 @@ export class AuthWithdrawService {
       } else {
         await this.assertNoActiveOrdersForSeller(accountId);
       }
-      await this.prisma.seller.update({
-        where: { id: accountId },
-        data: {
-          ...this.buildAnonymizedWithdrawalData(accountId, reason),
-          appleId: null,
-          appleEmail: null,
-          appleRefreshToken: null,
-        },
-      });
+      await this.prisma.$transaction([
+        this.prisma.seller.update({
+          where: { id: accountId },
+          data: {
+            ...this.buildAnonymizedWithdrawalData(accountId, reason),
+            appleId: null,
+            appleEmail: null,
+            appleRefreshToken: null,
+          },
+        }),
+        this.prisma.phoneVerification.updateMany(
+          this.anonymizedVerifications(accountId, row.phone),
+        ),
+      ]);
       // 탈퇴한 판매자의 휴대폰으로 더 이상 푸시가 가지 않게 판매자 앱 토큰을 지움
       await this.prisma.sellerFcmToken.deleteMany({ where: { sellerId: accountId } });
       // 직접 적은 주문(기획 I-42)은 Picake 거래가 아닌 사장님 장부라 남길 까닭이 없다. 다른 캘린더로 내보낸
@@ -237,7 +249,7 @@ export class AuthWithdrawService {
         });
       }
       // 프로필 사진 파일도 지운다(처리방침 "탈퇴 후 즉시 파기")
-      await this.deleteProfileImageFile(AUDIENCE.SELLER, row.profileImageUrl);
+      await this.deletePhotoFiles(AUDIENCE.SELLER, [row.profileImageUrl]);
       await this.afterWithdrawal(AUDIENCE.SELLER, async () => {
         // 카카오 연결 끊기(탈퇴 처리를 마친 뒤). 같은 카카오로 가입한 손님 계정이 있으면 끊지 않는다
         if (row.kakaoId && !(await this.hasOtherRoleWithKakaoId(AUDIENCE.CONSUMER, row.kakaoId))) {
@@ -276,34 +288,32 @@ export class AuthWithdrawService {
   }
 
   /**
-   * 탈퇴를 DB에 마친 뒤 하는 바깥 연결 끊기(애플 해지·카카오·네이버). 끊기 함수들은 바깥 API 실패를 스스로 잡지만,
-   * "같은 계정의 다른 역할" 확인 같은 DB 조회가 실패하면 예외가 올라가 이미 끝난 탈퇴에 500이 났다
-   * (다시 누르면 "계정을 찾을 수 없어요") — 여기서 잡아 기록만 하고 탈퇴는 성공으로 둔다(11-16 검토).
-   */
-  /**
-   * 탈퇴한 계정의 프로필 사진 파일 지우기. 계정 행의 사진 주소를 비운 뒤에 불러야 그 행을 참조로 세지 않는다.
+   * 탈퇴한 계정의 사진 파일(프로필·견적·채팅) 지우기. 행을 비우거나 지운 뒤에 불러야 그 행을 참조로 세지 않는다.
    * 우리 저장소에 올린 사진만 지우고(구글 프로필 사진 같은 바깥 주소는 건너뜀), 다른 곳이 같은 파일을 쓰면 남긴다.
-   * 실패해도 탈퇴는 끝난 상태로 둔다.
+   * 실패해도 탈퇴는 끝난 상태로 두고, 오래 걸리면 응답한 뒤 뒤에서 마친다.
    */
-  private async deleteProfileImageFile(audience: AudienceConst, url: string | null): Promise<void> {
-    if (!url) return;
+  private async deletePhotoFiles(
+    audience: AudienceConst,
+    photos: (string | null)[],
+  ): Promise<void> {
+    const urls = photos.filter((url): url is string => !!url);
+    if (urls.length === 0) return;
     const task = (async () => {
       try {
-        await this.uploadService.deleteFilesByUrl([url]);
+        await this.uploadService.deleteFilesByUrl(urls);
       } catch (error) {
-        LoggerUtil.log(`탈퇴 뒤 프로필 사진 지우기 실패(탈퇴는 완료): audience=${audience}`);
-        SentryUtil.captureException(error, "warning", {
-          module: "auth-withdraw",
-          step: "profile-image",
-        });
+        LoggerUtil.log(`탈퇴 뒤 사진 지우기 실패(탈퇴는 완료): audience=${audience}`);
+        SentryUtil.captureException(error, "warning", { module: "auth-withdraw", step: "photos" });
       }
     })();
     await waitAtMost(task, AFTER_WITHDRAWAL_WAIT_MS);
   }
 
   /**
-   * 탈퇴를 저장한 뒤의 바깥 일(애플 해지·카카오·네이버 연결 끊기). 실패해도 탈퇴는 끝난 상태로 두고,
-   * 오래 걸리면 `AFTER_WITHDRAWAL_WAIT_MS`만 기다린 뒤 응답하고 나머지는 뒤에서 마친다.
+   * 탈퇴를 저장한 뒤의 바깥 일(애플 해지·카카오·네이버 연결 끊기). 끊기 함수들은 바깥 API 실패를 스스로 잡지만
+   * "같은 계정의 다른 역할" 확인 같은 DB 조회가 실패하면 예외가 올라가 이미 끝난 탈퇴에 500이 났다(다시 누르면
+   * "계정을 찾을 수 없어요", 11-16 검토) — 여기서 잡아 기록만 하고, 오래 걸리면 `AFTER_WITHDRAWAL_WAIT_MS`만 기다린 뒤
+   * 응답하고 나머지는 뒤에서 마친다.
    */
   private async afterWithdrawal(audience: AudienceConst, run: () => Promise<void>): Promise<void> {
     const task = (async () => {
@@ -372,9 +382,20 @@ export class AuthWithdrawService {
   /**
    * 탈퇴 시 Consumer/Seller에 공통 적용할 익명화 데이터.
    * `phone`은 `@unique` 필수 컬럼이라 null 처리가 불가능해 계정 id 기반의 재사용 불가능한 값으로
-   * 치환합니다(원래 번호는 어디에도 남지 않음). `googleId`/`kakaoId`는 nullable+unique라 null 처리로
+   * 치환합니다(원래 번호가 남는 문자 인증 기록은 탈퇴 때 지웁니다). `googleId`/`kakaoId`는 nullable+unique라 null 처리로
    * 충분합니다(Postgres는 unique 컬럼의 null 다중값을 허용).
    */
+  /**
+   * 문자 인증 기록에 남은 원래 번호를 지운다(처리방침 "탈퇴 후 즉시 파기", 12-23 검토).
+   * 줄은 남긴다 — 서버 전체 문자 한도를 줄 수로 세서(auth-phone.service) 줄까지 지우면 탈퇴로 한도가 풀린다. 하루 뒤 정리가 지운다
+   */
+  private anonymizedVerifications(accountId: string, phone: string) {
+    return {
+      where: { phone },
+      data: { phone: `withdrawn_${accountId}`, verificationCode: "" },
+    };
+  }
+
   private buildAnonymizedWithdrawalData(accountId: string, reason: string) {
     return {
       isActive: false,

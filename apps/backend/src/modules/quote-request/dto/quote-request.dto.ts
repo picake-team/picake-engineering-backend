@@ -1,3 +1,4 @@
+import { IsClientRequestId } from "@apps/backend/common/decorators/client-request-id.decorator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import {
@@ -146,6 +147,9 @@ export class QuoteRequestStoreInputDto {
  * 견적 요청서 보내기(기획 I-46 요청서 표)
  */
 export class CreateQuoteRequestDto {
+  @IsClientRequestId()
+  clientRequestId?: string;
+
   @ApiProperty({ description: "픽업 날짜(한국 날짜)", example: "2026-12-24" })
   @IsYmdDateString()
   pickupDate: string;
