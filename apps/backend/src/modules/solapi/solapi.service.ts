@@ -85,7 +85,9 @@ export class SolapiService implements OnModuleInit {
   }
 
   /**
-   * 단일 SMS를 발송합니다.
+   * 단일 SMS를 발송합니다(지금은 휴대폰 인증번호만).
+   * 보내기(접수)에 실패하면 운영자 디스코드 【PICAKE】운영에 알린다(10분에 한 번, 던지지 않음) — 문자가 막히면
+   * 구글·네이버·애플 가입이 모두 막힌다. 예외는 그대로 다시 던진다.
    *
    * @throws Error SOLAPI 환경변수 미설정으로 발송할 수 없는 경우
    */
@@ -96,13 +98,17 @@ export class SolapiService implements OnModuleInit {
       throw new Error("[SolapiService] SOLAPI 환경변수가 설정되지 않아 SMS를 발송할 수 없습니다.");
     }
 
-    const messageId = await this.sendMessage(client, {
-      to: SolapiService.normalizePhone(params.to),
-      from: senderPhone,
-      text: params.text,
-    });
-
-    return { messageId };
+    try {
+      const messageId = await this.sendMessage(client, {
+        to: SolapiService.normalizePhone(params.to),
+        from: senderPhone,
+        text: params.text,
+      });
+      return { messageId };
+    } catch (e) {
+      this.opsAlertService.notifyVerificationSmsFailure(e);
+      throw e;
+    }
   }
 
   /**

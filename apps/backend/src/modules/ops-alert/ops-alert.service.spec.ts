@@ -67,6 +67,26 @@ describe("OpsAlertService — 알림톡 실패(같은 템플릿 10분에 한 번
     service.onModuleDestroy();
   });
 
+  it("인증번호 문자 실패는 문자 글로, 번호는 가리고, 같은 규칙으로 세어 알린다(12-23)", () => {
+    const { service, fetchMock, bodies } = setup();
+    const error = { errorCode: "3014", errorMessage: "01012345678 발신번호 미등록" };
+    service.notifyVerificationSmsFailure(error);
+    service.notifyVerificationSmsFailure(error);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const first = bodies()[0].embeds[0];
+    expect(first.title).toBe("⚠️ 인증번호 문자를 보내지 못했어요");
+    expect(JSON.stringify(first)).not.toContain("01012345678");
+    expect(first.fields.find((f) => f.name === "템플릿")).toBeUndefined();
+
+    vi.advanceTimersByTime(ALIMTALK_FAILURE_WINDOW_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(bodies()[1].embeds[0].title).toBe("⚠️ 인증번호 문자를 보내지 못했어요");
+    expect(bodies()[1].embeds[0].fields.find((f) => f.name === "같은 실패 더")?.value).toBe(
+      "1번(10분 안)",
+    );
+    service.onModuleDestroy();
+  });
+
   it("웹후크가 없으면(로컬·테스트) 아무것도 하지 않는다", () => {
     const { service, fetchMock } = setup(null);
     service.notifyAlimtalkFailure(failure());

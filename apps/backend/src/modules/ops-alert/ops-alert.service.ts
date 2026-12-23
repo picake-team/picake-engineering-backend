@@ -30,11 +30,14 @@ import {
   buildPhoneVerificationBudgetMessage,
   type PhoneVerificationBudgetAlert,
   buildAdminLoginOtpLockedMessage,
+  buildVerificationSmsFailureMessage,
   type AdminLoginOtpLockedAlert,
 } from "@apps/backend/modules/ops-alert/ops-alert-message.util";
 
-/** 같은 템플릿 알림톡 실패는 10분에 한 번만 알린다(나머지는 세었다가 창이 끝날 때 한 번) */
+/** 같은 템플릿 알림톡 실패(인증번호 문자 실패도)는 10분에 한 번만 알린다(나머지는 세었다가 창이 끝날 때 한 번) */
 export const ALIMTALK_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+/** 인증번호 문자 실패를 세는 열쇠(알림톡 템플릿 ID와 겹치지 않는 값) */
+const VERIFICATION_SMS_KEY = "sms:verification";
 
 /** 인증번호 문자 한도 알림은 막는 동안 한 시간에 한 번 */
 const PHONE_BUDGET_ALERT_INTERVAL_MS = 60 * 60 * 1000;
@@ -67,7 +70,7 @@ async function discordRetryAfterMs(res: Response): Promise<number | null> {
  * 운영자 실시간 알림(기획 I-56, 디스코드 【PICAKE】운영, 웹후크 `DISCORD_WEBHOOK_URL_OPS`, 보내는 이름 "Picake 서버").
  * 알림이 실패해도 사장님·손님의 일(가입·등록·요청·주문)은 막지 않는다 — 이 서비스는 던지지 않는다.
  * 웹후크가 없으면(로컬·테스트) 보내지 않는다. staging은 이 웹후크가 【PICAKE】개발 채널이다([staging] 표시).
- * 주문 알림(예약 신청·사장님 미확인·자동 취소)은 OrderOpsAlertService가 재료를 모아 부르고, 알림톡 실패는 SolapiService가 부른다.
+ * 주문 알림(예약 신청·사장님 미확인·자동 취소)은 OrderOpsAlertService가 재료를 모아 부르고, 알림톡·인증번호 문자 실패는 SolapiService가 부른다.
  */
 @Injectable()
 export class OpsAlertService implements OnModuleDestroy {
@@ -121,27 +124,53 @@ export class OpsAlertService implements OnModuleDestroy {
   notifyAlimtalkFailure(input: { purpose?: string; templateId: string; error: unknown }): void {
     try {
       if (!this.isEnabled) return;
-      const key = input.templateId || "-";
-      const purpose = input.purpose ?? "알림톡";
-      const reason = describeAlimtalkError(input.error);
-      this.alimtalkLastFailure.set(key, { purpose, reason });
-      const now = Date.now();
-      const suppressed = this.alimtalkThrottle.take(key, now);
-      if (suppressed === null) {
-        this.scheduleAlimtalkFlush(key);
-        return;
-      }
-      void this.send("alimtalk-failure", (ctx) =>
-        buildAlimtalkFailureMessage(
-          { purpose, templateId: key, reason, suppressed, at: new Date(now) },
-          ctx,
-        ),
-      );
+      this.reportSendFailure(input.templateId || "-", input.purpose ?? "알림톡", input.error);
     } catch (e) {
       LoggerUtil.log(
         `[OpsAlert] 알림톡 실패 알림 준비 실패: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
+  }
+
+  /**
+   * 인증번호 문자 보내기 실패(SolapiService가 부른다). 그 전에는 Sentry에만 남아, 문자가 막혀 가입이 안 되는 것을
+   * 운영자가 알 길이 없었다(12-23 검토). 알림톡과 같은 규칙으로 10분에 한 번
+   */
+  notifyVerificationSmsFailure(error: unknown): void {
+    try {
+      if (!this.isEnabled) return;
+      this.reportSendFailure(VERIFICATION_SMS_KEY, "인증번호 문자", error);
+    } catch (e) {
+      LoggerUtil.log(
+        `[OpsAlert] 인증번호 문자 실패 알림 준비 실패: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
+  private reportSendFailure(key: string, purpose: string, error: unknown): void {
+    this.alimtalkLastFailure.set(key, { purpose, reason: describeAlimtalkError(error) });
+    const now = Date.now();
+    const suppressed = this.alimtalkThrottle.take(key, now);
+    if (suppressed === null) {
+      this.scheduleAlimtalkFlush(key);
+      return;
+    }
+    this.sendFailure(key, suppressed, now);
+  }
+
+  private sendFailure(key: string, suppressed: number, now: number): void {
+    const last = this.alimtalkLastFailure.get(key);
+    if (!last) return;
+    const at = new Date(now);
+    if (key === VERIFICATION_SMS_KEY) {
+      void this.send("verification-sms-failure", (ctx) =>
+        buildVerificationSmsFailureMessage({ reason: last.reason, suppressed, at }, ctx),
+      );
+      return;
+    }
+    void this.send("alimtalk-failure", (ctx) =>
+      buildAlimtalkFailureMessage({ ...last, templateId: key, suppressed, at }, ctx),
+    );
   }
 
   /** 참은 실패가 있으면 창이 끝날 때 "같은 실패 N번 더"로 한 번 알린다 */
@@ -154,14 +183,7 @@ export class OpsAlertService implements OnModuleDestroy {
         this.alimtalkFlushTimers.delete(key);
         const now = Date.now();
         const count = this.alimtalkThrottle.flush(key, now);
-        const last = this.alimtalkLastFailure.get(key);
-        if (count === 0 || !last) return;
-        void this.send("alimtalk-failure", (ctx) =>
-          buildAlimtalkFailureMessage(
-            { ...last, templateId: key, suppressed: count, at: new Date(now) },
-            ctx,
-          ),
-        );
+        if (count > 0) this.sendFailure(key, count, now);
       },
       Math.max(0, endsAt - Date.now()),
     );

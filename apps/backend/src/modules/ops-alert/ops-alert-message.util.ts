@@ -532,7 +532,7 @@ export function buildOrderAutoCanceledMessage(
   });
 }
 
-/** 알림톡 실패 이유에서 전화번호 같은 긴 숫자를 가리고 짧게 */
+/** 알림톡·문자 실패 이유에서 전화번호 같은 긴 숫자를 가리고 짧게 */
 export function describeAlimtalkError(e: unknown): string {
   const err = (e ?? {}) as {
     _tag?: string;
@@ -589,6 +589,33 @@ export function buildAlimtalkFailureMessage(alert: AlimtalkFailureAlert, ctx: Op
         : []),
     ],
     footer: "알림톡 실패",
+    at: alert.at,
+    color: "urgent",
+  });
+}
+
+export interface VerificationSmsFailureAlert {
+  reason: string;
+  /** 앞 10분 동안 더 실패해 따로 알리지 않은 수 */
+  suppressed: number;
+  at: Date;
+}
+
+/** 인증번호 문자를 보내지 못함 — 문자가 막히면 카카오 말고는 가입할 길이 없다(12-23 검토) */
+export function buildVerificationSmsFailureMessage(
+  alert: VerificationSmsFailureAlert,
+  ctx: OpsAlertContext,
+) {
+  return embed(ctx, {
+    title: "⚠️ 인증번호 문자를 보내지 못했어요",
+    hint: "구글·네이버·애플로 가입하는 손님·사장님과 번호 바꾸기가 막혀요(카카오 가입은 대부분 문자 없이 돼요). 계속 실패하면 솔라피 콘솔에서 잔액·발신번호를 확인해 주세요. 10분에 한 번만 알려요.",
+    fields: [
+      { name: "이유", value: alert.reason, inline: false },
+      ...(alert.suppressed > 0
+        ? [{ name: "같은 실패 더", value: `${alert.suppressed}번(10분 안)`, inline: false }]
+        : []),
+    ],
+    footer: "인증번호 문자 실패",
     at: alert.at,
     color: "urgent",
   });

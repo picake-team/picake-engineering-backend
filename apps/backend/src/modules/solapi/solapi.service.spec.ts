@@ -6,7 +6,7 @@ import { SOLAPI_SEND_TIMEOUT_MS, SolapiService } from "@apps/backend/modules/sol
 /** SDK 클라이언트 대신 send만 흉내 낸다(실제 솔라피로 보내지 않음) */
 function setup(send: ReturnType<typeof vi.fn>, configured = true) {
   const config = { get: () => undefined } as unknown as ConfigService;
-  const ops = { notifyAlimtalkFailure: vi.fn() };
+  const ops = { notifyAlimtalkFailure: vi.fn(), notifyVerificationSmsFailure: vi.fn() };
   const service = new SolapiService(config, ops as unknown as OpsAlertService);
   if (configured) {
     Object.assign(service as unknown as Record<string, unknown>, {
@@ -70,5 +70,26 @@ describe("SolapiService.sendAlimtalk — 보내기 실패를 운영자에게 알
     const { service, ops } = setup(vi.fn(), false);
     await expect(service.sendAlimtalk(params)).rejects.toThrow(/SOLAPI_PFID/);
     expect(ops.notifyAlimtalkFailure).not.toHaveBeenCalled();
+  });
+});
+
+describe("SolapiService.sendSms — 인증번호 문자 실패도 운영자에게 알림(12-23)", () => {
+  const sms = { to: "010-1234-5678", text: "[Picake] 인증번호 123456" };
+
+  it("솔라피가 거절하면 오류를 넘기고 그대로 다시 던진다", async () => {
+    const error = Object.assign(new Error("rejected"), { errorCode: "NotEnoughBalance" });
+    const { service, ops } = setup(vi.fn().mockRejectedValue(error));
+    await expect(service.sendSms(sms)).rejects.toBe(error);
+    expect(ops.notifyVerificationSmsFailure).toHaveBeenCalledWith(error);
+    expect(ops.notifyAlimtalkFailure).not.toHaveBeenCalled();
+  });
+
+  it("보내지거나 설정이 없으면(로컬·테스트) 알리지 않는다", async () => {
+    const sent = setup(vi.fn().mockResolvedValue({ messageList: [{ messageId: "M1" }] }));
+    await expect(sent.service.sendSms(sms)).resolves.toEqual({ messageId: "M1" });
+    const off = setup(vi.fn(), false);
+    await expect(off.service.sendSms(sms)).rejects.toThrow(/환경변수/);
+    expect(sent.ops.notifyVerificationSmsFailure).not.toHaveBeenCalled();
+    expect(off.ops.notifyVerificationSmsFailure).not.toHaveBeenCalled();
   });
 });
