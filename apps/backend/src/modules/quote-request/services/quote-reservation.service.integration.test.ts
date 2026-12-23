@@ -14,7 +14,10 @@ import { ReviewWritableListService } from "@apps/backend/modules/review/services
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
 import { QuoteReservationService } from "@apps/backend/modules/quote-request/services/quote-reservation.service";
 import type { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
-import { QUOTE_ERROR_MESSAGES } from "@apps/backend/modules/quote-request/constants/quote.constants";
+import {
+  QUOTE_ERROR_MESSAGES,
+  QUOTE_RESERVATION_ACTIVE_STATUSES,
+} from "@apps/backend/modules/quote-request/constants/quote.constants";
 import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
@@ -260,6 +263,83 @@ describe("견적으로 예약하기 (integration)", () => {
     await expect(
       t.reservation.reserve(t.consumer.id, t.requestId, { pickupDate: t.pickupAt.toISOString() }),
     ).rejects.toThrow(QUOTE_ERROR_MESSAGES.RESERVE_UNENTERED);
+  });
+
+  it("예약과 다시 고르기가 겹치면 하나만 된다 — 고르지 않은 가게에 예약이 남지 않는다(12-23 검토)", async () => {
+    const t = await build();
+    const otherSeller = await createTestSeller(t.prisma);
+    const otherStore = await createTestStore(t.prisma, otherSeller.id, { name: "달빛케이크" });
+    await t.prisma.quoteRequestStore.create({
+      data: {
+        quoteRequestId: t.requestId,
+        storeId: otherStore.id,
+        name: otherStore.name,
+        sortOrder: 1,
+      },
+    });
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, t.requestId, t.input(25_000));
+    await t.quotes.sellerSubmit(otherSeller.id, otherStore.id, t.requestId, t.input(27_000));
+    const { quotes } = await t.quotes.consumerSection(t.consumer.id, t.requestId);
+    const [mine, other] = [t.store.name, otherStore.name].map(
+      (name) => quotes.find((q) => q.storeName === name)!,
+    );
+    await t.quotes.choose(t.consumer.id, t.requestId, mine.id);
+    const fromQuote = (quoteId: string, storeId: string, unitPrice: number) =>
+      t.orderCreate.createOrderFromQuote({
+        consumerId: t.consumer.id,
+        storeId,
+        quoteId,
+        productName: "견적 1호 케이크",
+        productImages: [],
+        totalQuantity: 2,
+        totalPrice: unitPrice * 2,
+        expectedUnitPrice: unitPrice,
+        pickupAt: t.pickupAt,
+        reservationContactName: null,
+        reservationPhone: null,
+        activeStatuses: QUOTE_RESERVATION_ACTIVE_STATUSES,
+      });
+
+    // ① 예약이 고른 견적을 읽은 뒤 다른 견적으로 바뀌었다 → 옛 견적으로는 예약되지 않는다
+    await t.quotes.choose(t.consumer.id, t.requestId, other.id);
+    await expect(fromQuote(mine.id, t.store.id, 25_000)).rejects.toThrow("고른 견적이 바뀌었어요");
+    await t.quotes.choose(t.consumer.id, t.requestId, mine.id);
+
+    // ② 다시 고르기가 요청을 읽은 뒤 예약이 들어왔다 → 바꾸지 않는다(예약이 같은 줄을 잡고 있는 동안 기다렸다가)
+    let choosing: Promise<unknown> = Promise.resolve();
+    await t.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM quote_requests WHERE id = ${t.requestId} FOR UPDATE`;
+      choosing = t.quotes.choose(t.consumer.id, t.requestId, other.id).catch((e) => e);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.order.create({
+        data: {
+          orderNumber: `T-${t.requestId}`,
+          consumerId: t.consumer.id,
+          storeId: t.store.id,
+          quoteId: mine.id,
+          storeName: t.store.name,
+          totalQuantity: 2,
+          totalPrice: 50_000,
+          orderStatus: OrderStatus.RESERVATION_REQUESTED,
+        },
+      });
+    });
+    await expect(choosing).resolves.toMatchObject({
+      message: QUOTE_ERROR_MESSAGES.RESERVED_CANNOT_RECHOOSE,
+    });
+
+    // ③ 동시에 눌러도 살아 있는 예약의 가게 = 고른 가게
+    await t.prisma.order.deleteMany({ where: { quoteId: mine.id } });
+    await Promise.allSettled([
+      t.reservation.reserve(t.consumer.id, t.requestId, { pickupDate: t.pickupAt.toISOString() }),
+      t.quotes.choose(t.consumer.id, t.requestId, other.id),
+    ]);
+    const request = await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: t.requestId } });
+    const orders = await t.prisma.order.findMany({
+      where: { quote: { quoteRequestId: t.requestId } },
+      select: { quote: { select: { targetId: true } } },
+    });
+    for (const o of orders) expect(o.quote?.targetId).toBe(request.chosenTargetId);
   });
 
   it("11-18 검토: 계좌는 입금대기 때만, 손님 참고 사진은 픽업 24시간 뒤 주문 그림·가게 쪽 예약 카드에서 빠지고, 잠근 뒤 금액이 다르면 예약하지 않는다", async () => {

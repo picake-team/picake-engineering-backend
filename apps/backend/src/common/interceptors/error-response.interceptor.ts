@@ -2,6 +2,7 @@ import {
   ExceptionFilter,
   Catch,
   ArgumentsHost,
+  ConflictException,
   HttpException,
   HttpStatus,
   PayloadTooLargeException,
@@ -12,12 +13,13 @@ import { randomBytes } from "crypto";
 import { SensitiveDataUtil } from "@apps/backend/common/utils/sensitive-data.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
-import { UPLOAD_CONSTANTS } from "@apps/backend/modules/upload/constants/upload.constants";
+import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
+import { UPLOAD_ERROR_MESSAGES } from "@apps/backend/modules/upload/constants/upload.constants";
 
 /** 업로드 파일이 한도를 넘었을 때 multer가 주는 글(Nest가 PayloadTooLargeException으로 바꿈) */
 const MULTER_FILE_TOO_LARGE = "File too large";
 
-export const FILE_TOO_LARGE_MESSAGE = `파일이 너무 커요. ${UPLOAD_CONSTANTS.MAX_FILE_SIZE / (1024 * 1024)}MB 이하로 올려 주세요.`;
+export const FILE_TOO_LARGE_MESSAGE = UPLOAD_ERROR_MESSAGES.FILE_TOO_LARGE;
 
 /**
  * 영어 기본 글로 나가던 "파일이 너무 큼"을 한국어로 바꾼다(12-23 검토).
@@ -41,8 +43,29 @@ function isBodyTooLarge(exception: unknown): boolean {
   );
 }
 
+/**
+ * 읽고 저장하는 사이 다른 요청이 먼저 지우거나(P2025, P2003) 같은 것을 만든(P2002) 경우. 서비스가 따로 잡지 않으면
+ * 500·빈 글이 되어 화면에 "일시적인 오류"만 보였다(12-23 검토: 여러 사람이 동시에 누르게 한 시험에서 견적 보내기 등).
+ * 새로 고치면 풀리는 일이라 409로 알린다. 코드 잘못으로도 날 수 있어 Sentry에는 경고로 남긴다
+ */
+const CHANGED_MEANWHILE_CODES = new Set(["P2002", "P2003", "P2025"]);
+export const CHANGED_MEANWHILE_MESSAGE =
+  "그사이 바뀐 내용이 있어요. 화면을 새로 고친 뒤 다시 해 주세요.";
+
+function isChangedMeanwhile(exception: unknown): boolean {
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    return CHANGED_MEANWHILE_CODES.has(exception.code);
+  }
+  // 이어진 줄을 따로 읽는 사이 지워짐("Field quoteRequest is required to return data, got `null` instead")
+  return (
+    exception instanceof Prisma.PrismaClientUnknownRequestError &&
+    exception.message.includes("Inconsistent query result")
+  );
+}
+
 export function localizeKnownException(exception: unknown): unknown {
   if (isBodyTooLarge(exception)) return new PayloadTooLargeException(BODY_TOO_LARGE_MESSAGE);
+  if (isChangedMeanwhile(exception)) return new ConflictException(CHANGED_MEANWHILE_MESSAGE);
   if (exception instanceof PayloadTooLargeException) {
     const body = exception.getResponse();
     const message =
@@ -105,12 +128,13 @@ export class ErrorResponseInterceptor implements ExceptionFilter {
     LoggerUtil.log(`[${responseId}] Error details:`, sanitizedError);
 
     // Sentry로 전송 (검증, 상용)
-    const shouldSend = SentryUtil.shouldSendToSentry(status);
+    const changedMeanwhile = isChangedMeanwhile(rawException);
+    const shouldSend = SentryUtil.shouldSendToSentry(status) || changedMeanwhile;
     const level = SentryUtil.getErrorLevel(status);
     if (shouldSend) {
       // 예외 전송 (responseId를 태그로 추가하여 클라이언트에서 Sentry에서 찾을 수 있도록)
       // method·route: 어느 API에서 났는지. route는 경로 패턴(/v1/.../:id)이라 ID·개인정보가 들어가지 않는다
-      SentryUtil.captureException(exception, level, {
+      SentryUtil.captureException(changedMeanwhile ? rawException : exception, level, {
         responseId,
         method: String(request.method ?? "unknown"),
         route: String(request.route?.path ?? "unmatched"),

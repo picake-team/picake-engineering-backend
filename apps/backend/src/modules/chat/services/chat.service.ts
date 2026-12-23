@@ -569,23 +569,30 @@ export class ChatService {
       imageCount: last.imageUrls.length,
       kind: last.kind,
     });
-    await this.prisma.chatThread.update({
-      where: { id: threadId },
+    const own =
+      sender === "CONSUMER"
+        ? // 손님이 다시 말을 걸면 "다른 가게를 골랐어요" 잠금이 풀린다
+          {
+            lastConsumerMessageAt: now,
+            consumerReadAt: now,
+            consumerSeenAt: now,
+            shopLockedAt: null,
+          }
+        : { shopReadAt: now, shopSeenAt: now };
+    // 같은 순간 상대가 쓴 더 새 글이 먼저 적혔으면 그 글을 마지막 글로 둔다 — 전에는 늦게 온 저장이 덮어써
+    // 상대의 새 글이 안 읽음·답할 채팅에서 사라졌다(12-23 검토: 동시에 누르기)
+    const { count } = await this.prisma.chatThread.updateMany({
+      where: { id: threadId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lte: now } }] },
       data: {
         lastMessageAt: now,
         lastMessageSender: sender,
         lastMessagePreview: cutText(preview, 80),
-        ...(sender === "CONSUMER"
-          ? // 손님이 다시 말을 걸면 "다른 가게를 골랐어요" 잠금이 풀린다
-            {
-              lastConsumerMessageAt: now,
-              consumerReadAt: now,
-              consumerSeenAt: now,
-              shopLockedAt: null,
-            }
-          : { shopReadAt: now, shopSeenAt: now }),
+        ...own,
       },
     });
+    if (count === 0) {
+      await this.prisma.chatThread.updateMany({ where: { id: threadId }, data: own });
+    }
     // 견적 요청서만 있던 방도 누가 한 번 쓰면 손님 목록에 보인다
     await this.prisma.chatThread.updateMany({
       where: { id: threadId, consumerListedAt: null },

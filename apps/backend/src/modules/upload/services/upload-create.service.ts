@@ -75,17 +75,17 @@ export class UploadCreateService {
    * @returns 업로드된 파일의 URL
    */
   async uploadFile(file: { originalname: string; mimetype: string; buffer: Buffer }) {
-    // 파일 검증 (크기, 타입, 이름 등)
+    // 파일 검증(크기, 내용이 사진인지). 저장할 이름·형식도 내용으로 정해 준다
     const validated = FileValidator.validateFile(file);
 
     // 저장 전에 사진을 줄인다(긴 변 1600px, 사진 속 정보 지움). 실패하면 원본 그대로(image-shrink.util.ts)
-    const shrunk = await shrinkImage(file);
+    const shrunk = await shrinkImage({ mimetype: validated.mimetype, buffer: file.buffer });
     const uniqueFilename = shrunk
       ? replaceExtension(validated.uniqueFilename, shrunk.ext)
       : validated.uniqueFilename;
     if (shrunk) {
       LoggerUtil.log(
-        `사진 줄임: ${file.buffer.length} → ${shrunk.buffer.length} bytes (${file.mimetype} → ${shrunk.mimetype})`,
+        `사진 줄임: ${file.buffer.length} → ${shrunk.buffer.length} bytes (${validated.mimetype} → ${shrunk.mimetype})`,
       );
     }
 
@@ -95,7 +95,7 @@ export class UploadCreateService {
         Bucket: this.bucket,
         Key: uniqueFilename, // 고유 파일명 사용 (경로 탐색 방지 및 중복 방지)
         Body: shrunk?.buffer ?? file.buffer,
-        ContentType: shrunk?.mimetype ?? file.mimetype,
+        ContentType: shrunk?.mimetype ?? validated.mimetype,
         // 파일 이름이 올릴 때마다 새로 생기고(시각_무작위) 같은 주소의 내용이 바뀌지 않으므로 CDN·브라우저가 오래 둔다.
         // 손님 웹은 이 주소를 그대로 받는다(Vercel 사진 변환을 거치지 않음, 2026-12-02)
         CacheControl: "public, max-age=31536000, immutable",

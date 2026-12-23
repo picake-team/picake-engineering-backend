@@ -870,22 +870,37 @@ export class QuoteService {
     if (expectedTotal !== undefined && expectedTotal !== total) {
       throw new BadRequestException(QUOTE_ERROR_MESSAGES.CHOOSE_PRICE_CHANGED);
     }
-    // 동시에 두 번 누르거나 그사이 마감되면 하나만 반영
-    const { count } = await this.prisma.quoteRequest.updateMany({
-      where: {
-        id: r.id,
-        consumerId,
-        status: r.status,
-        chosenTargetId: r.chosenTargetId,
-        deadlineAt: { gt: now },
-      },
-      data: {
-        status: QuoteRequestStatus.CONNECTED,
-        chosenTargetId: target.id,
-        chosenAt: now,
-        chosenNotifiedAt: null,
-        stallAlertedAt: null,
-      },
+    const { count } = await this.prisma.$transaction(async (tx) => {
+      // 예약 만들기와 같은 요청 줄을 잠근다. 위에서 읽은 뒤 지금 고른 견적으로 예약이 들어왔으면 바꾸지 않는다(12-23 검토)
+      await tx.$queryRaw`SELECT id FROM quote_requests WHERE id = ${r.id} FOR UPDATE`;
+      if (r.chosenTargetId) {
+        const reserved = await tx.order.count({
+          where: {
+            quote: { targetId: r.chosenTargetId },
+            orderStatus: { in: [...QUOTE_RESERVATION_ACTIVE_STATUSES] },
+          },
+        });
+        if (reserved > 0) {
+          throw new BadRequestException(QUOTE_ERROR_MESSAGES.RESERVED_CANNOT_RECHOOSE);
+        }
+      }
+      // 동시에 두 번 누르거나 그사이 마감되면 하나만 반영
+      return tx.quoteRequest.updateMany({
+        where: {
+          id: r.id,
+          consumerId,
+          status: r.status,
+          chosenTargetId: r.chosenTargetId,
+          deadlineAt: { gt: now },
+        },
+        data: {
+          status: QuoteRequestStatus.CONNECTED,
+          chosenTargetId: target.id,
+          chosenAt: now,
+          chosenNotifiedAt: null,
+          stallAlertedAt: null,
+        },
+      });
     });
     if (count === 0) throw new ConflictException(QUOTE_ERROR_MESSAGES.CANNOT_CHOOSE);
 

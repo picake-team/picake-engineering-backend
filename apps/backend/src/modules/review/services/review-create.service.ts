@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import {
   ORDER_ERROR_MESSAGES,
@@ -85,18 +86,25 @@ export class ReviewCreateService {
       throw new BadRequestException(REVIEW_ERROR_MESSAGES.REVIEW_IMAGE_URL_INVALID);
     }
 
-    const review = await this.prisma.productReview.create({
-      data: {
-        consumerId: userId,
-        productId: order.productId,
-        orderId: order.id,
-        rating: dto.rating,
-        content: dto.content,
-        imageUrls: dto.imageUrls ?? [],
-      },
-      include: ReviewMapperUtil.MY_REVIEW_INCLUDE,
-    });
-
-    return ReviewMapperUtil.mapToMyReviewResponse(review);
+    try {
+      const review = await this.prisma.productReview.create({
+        data: {
+          consumerId: userId,
+          productId: order.productId,
+          orderId: order.id,
+          rating: dto.rating,
+          content: dto.content,
+          imageUrls: dto.imageUrls ?? [],
+        },
+        include: ReviewMapperUtil.MY_REVIEW_INCLUDE,
+      });
+      return ReviewMapperUtil.mapToMyReviewResponse(review);
+    } catch (e) {
+      // 위 확인을 둘 다 지나 동시에 들어온 두 번째(주문마다 하나, unique) — 500 대신 "이미 작성"으로
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+        throw new ConflictException(REVIEW_ERROR_MESSAGES.REVIEW_ALREADY_WRITTEN);
+      }
+      throw e;
+    }
   }
 }
