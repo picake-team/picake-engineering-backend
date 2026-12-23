@@ -7,12 +7,13 @@ import { ReviewDeleteService } from "@apps/backend/modules/review/services/revie
 import { ReviewCreateService } from "@apps/backend/modules/review/services/review-create.service";
 import { ReviewWritableListService } from "@apps/backend/modules/review/services/review-writable-list.service";
 import { DatabaseModule } from "@apps/backend/infra/database/database.module";
+import { UploadModule } from "@apps/backend/modules/upload/upload.module";
 
 /**
  * 후기 관련 모듈
  */
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, UploadModule],
   providers: [
     ReviewService,
     ReviewListService,

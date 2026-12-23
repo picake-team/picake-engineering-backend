@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
@@ -134,6 +135,7 @@ export class AuthWithdrawService {
           // 디자인 모음 좋아요는 웹에서 디자인별 수로 보이므로 탈퇴한 손님 것은 지운다(기획 I-112).
           // 계정을 익명화만 해서 onDelete: Cascade로는 지워지지 않는다
           await tx.designLike.deleteMany({ where: { consumerId: accountId } });
+          await this.deleteLikesAndRecentViews(tx, accountId);
           // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
           await tx.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
           await tx.phoneVerification.updateMany(this.anonymizedVerifications(accountId, row.phone));
@@ -394,6 +396,35 @@ export class AuthWithdrawService {
       where: { phone },
       data: { phone: `withdrawn_${accountId}`, verificationCode: "" },
     };
+  }
+
+  /**
+   * 상품·가게 하트와 최근 본 상품도 지운다(12-23 검토). 탈퇴 뒤 쓸 데가 없고, 보관하는 주문(이름·번호)과 같은 회원 번호라
+   * 누구의 관심 목록인지 이어진다. 하트 수는 상품·가게에 따로 적혀 있어 같이 줄인다
+   */
+  private async deleteLikesAndRecentViews(
+    tx: Prisma.TransactionClient,
+    consumerId: string,
+  ): Promise<void> {
+    const where = { consumerId };
+    const products = await tx.productLike.findMany({ where, select: { productId: true } });
+    const stores = await tx.storeLike.findMany({ where, select: { storeId: true } });
+    await tx.productLike.deleteMany({ where });
+    await tx.storeLike.deleteMany({ where });
+    await tx.productRecentView.deleteMany({ where });
+    const likeCount = { decrement: 1 };
+    if (products.length > 0) {
+      await tx.product.updateMany({
+        where: { id: { in: products.map((l) => l.productId) }, likeCount: { gt: 0 } },
+        data: { likeCount },
+      });
+    }
+    if (stores.length > 0) {
+      await tx.store.updateMany({
+        where: { id: { in: stores.map((l) => l.storeId) }, likeCount: { gt: 0 } },
+        data: { likeCount },
+      });
+    }
   }
 
   private buildAnonymizedWithdrawalData(accountId: string, reason: string) {
