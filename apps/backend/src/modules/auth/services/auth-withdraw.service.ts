@@ -128,6 +128,15 @@ export class AuthWithdrawService {
       // 지우기와 계정 비우기는 한 번에 — 중간에 멈추면 견적·대화만 사라진 산 계정이 남는다(12-23 검토)
       const photoUrls = await this.prisma.$transaction(
         async (tx) => {
+          // 같은 손님의 탈퇴가 겹치면(두 번 누름·다시 보냄) 하나만 지나간다. 계정 줄을 먼저 잡고 다시 확인한다 —
+          // 위의 확인은 트랜잭션 밖이라 둘 다 지나가 하트 수가 두 번 줄 수 있었다(12-23 독립 검토)
+          const claimed = await tx.consumer.updateMany({
+            where: { id: accountId, withdrawnAt: null },
+            data: { withdrawnAt: new Date() },
+          });
+          if (claimed.count === 0) {
+            throw new NotFoundException(AUTH_ERROR_MESSAGES.USER_NOT_FOUND);
+          }
           // 견적 요청은 주문(계약)이 아니라 보관 의무가 없어 탈퇴하면 사진과 함께 지운다(기획 I-46)
           const quotes = await this.quoteRequestCleanup.deleteAllForConsumer(accountId, tx);
           // 채팅 글·사진도 바로 지운다(기획 I-11, 운영자 결정 11-11). 방은 가게 쪽에 "탈퇴한 손님"으로 남는다
@@ -400,28 +409,28 @@ export class AuthWithdrawService {
 
   /**
    * 상품·가게 하트와 최근 본 상품도 지운다(12-23 검토). 탈퇴 뒤 쓸 데가 없고, 보관하는 주문(이름·번호)과 같은 회원 번호라
-   * 누구의 관심 목록인지 이어진다. 하트 수는 상품·가게에 따로 적혀 있어 같이 줄인다
+   * 누구의 관심 목록인지 이어진다. 하트 수는 상품·가게에 따로 적혀 있어 같이 줄인다 — 이 트랜잭션이 실제로 지운 하트만
+   * 센다(같은 순간 손님이 하트를 끄면 그쪽이 이미 줄였다)
    */
   private async deleteLikesAndRecentViews(
     tx: Prisma.TransactionClient,
     consumerId: string,
   ): Promise<void> {
-    const where = { consumerId };
-    const products = await tx.productLike.findMany({ where, select: { productId: true } });
-    const stores = await tx.storeLike.findMany({ where, select: { storeId: true } });
-    await tx.productLike.deleteMany({ where });
-    await tx.storeLike.deleteMany({ where });
-    await tx.productRecentView.deleteMany({ where });
+    const products = await tx.$queryRaw<{ id: string }[]>`
+      DELETE FROM product_likes WHERE consumer_id = ${consumerId} RETURNING product_id AS id`;
+    const stores = await tx.$queryRaw<{ id: string }[]>`
+      DELETE FROM store_likes WHERE consumer_id = ${consumerId} RETURNING store_id AS id`;
+    await tx.productRecentView.deleteMany({ where: { consumerId } });
     const likeCount = { decrement: 1 };
     if (products.length > 0) {
       await tx.product.updateMany({
-        where: { id: { in: products.map((l) => l.productId) }, likeCount: { gt: 0 } },
+        where: { id: { in: products.map((l) => l.id) }, likeCount: { gt: 0 } },
         data: { likeCount },
       });
     }
     if (stores.length > 0) {
       await tx.store.updateMany({
-        where: { id: { in: stores.map((l) => l.storeId) }, likeCount: { gt: 0 } },
+        where: { id: { in: stores.map((l) => l.id) }, likeCount: { gt: 0 } },
         data: { likeCount },
       });
     }

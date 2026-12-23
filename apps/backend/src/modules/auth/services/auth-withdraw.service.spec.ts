@@ -46,8 +46,9 @@ describe("AuthWithdrawService.withdraw", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     prismaMock.order.count.mockResolvedValue(0);
-    prismaMock.productLike.findMany.mockResolvedValue([]);
-    prismaMock.storeLike.findMany.mockResolvedValue([]);
+    prismaMock.consumer.updateMany.mockResolvedValue({ count: 1 });
+    // 지운 상품·가게 하트(DELETE … RETURNING)
+    prismaMock.$queryRaw.mockResolvedValue([]);
     // 트랜잭션은 같은 목으로 바로 돌린다(손님 탈퇴는 함수, 사장님 탈퇴는 목록)
     prismaMock.$transaction.mockImplementation((async (work: any) =>
       typeof work === "function" ? work(prismaMock) : Promise.all(work)) as any);
