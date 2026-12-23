@@ -98,6 +98,53 @@ describe("상품 목록 카테고리 거르기 (integration)", () => {
   );
 });
 
+/** 친 말이 이름에 그대로 있어야만 나오던 것(2026-12-23 — "빈티지 케이크"로 "빈티지 하트 케이크"를 못 찾음) */
+describe("여러 말로 상품 찾기 (integration)", () => {
+  async function seed() {
+    const prisma = getTestPrisma();
+    const seller = await createTestSeller(prisma);
+    const store = await createTestStore(prisma, seller.id);
+    await createTestProduct(prisma, store.id, { name: "빈티지 하트 케이크" });
+    await createTestProduct(prisma, store.id, { name: "초코 도시락", searchTags: ["#빈티지"] });
+    await createTestProduct(prisma, store.id, { name: "소용돌이 롤" });
+    await createTestProduct(prisma, store.id, { name: "우리 아기 돌상" });
+    await createTestProduct(prisma, store.id, {
+      name: "딸기 생크림",
+      productCategoryTypes: [C.BIRTHDAY],
+    });
+    return new ProductListService(prisma);
+  }
+  const find = async (service: ProductListService, sortBy: SortBy, search: string) =>
+    (
+      await service.getProductsForUser(
+        plainToInstance(GetProductsRequestDto, { page: 1, limit: 20, sortBy, search }),
+      )
+    ).data
+      .map((p) => p.name)
+      .sort();
+
+  it.each([SortBy.LATEST, SortBy.REVIEW_COUNT])(
+    "말마다 이름·태그·카테고리 중 하나에 모두 맞으면 나온다 (%s)",
+    async (sortBy) => {
+      const service = await seed();
+      expect(await find(service, sortBy, "빈티지 케이크")).toEqual([
+        "빈티지 하트 케이크",
+        "초코 도시락",
+      ]);
+      expect(await find(service, sortBy, "하트 빈티지")).toEqual(["빈티지 하트 케이크"]);
+      expect(await find(service, sortBy, "초코 빈티지 케이크")).toEqual(["초코 도시락"]);
+      expect(await find(service, sortBy, "생일 딸기케이크")).toEqual(["딸기 생크림"]);
+      // 한 글자 말은 낱말 머리에서만 — 소용돌이는 돌이 아니다
+      expect(await find(service, sortBy, "돌 케이크")).toEqual(["우리 아기 돌상"]);
+      // 한 말이라도 안 맞으면 나오지 않는다
+      expect(await find(service, sortBy, "딸기 빈티지")).toEqual([]);
+      // 거르는 힘이 없는 말뿐이면 전처럼 친 말 그대로만
+      expect(await find(service, sortBy, "주문제작 케이크")).toEqual([]);
+      expect(await find(service, sortBy, "케이크")).toEqual(["빈티지 하트 케이크"]);
+    },
+  );
+});
+
 /** 견적 받기 상품(기획 I-01 2026-11-19): 홈 "바로 예약" 줄·당일픽업에서 빠지고, 물결 판단 값을 함께 준다 */
 describe("견적 받기 상품 거르기 (integration)", () => {
   async function seed() {
