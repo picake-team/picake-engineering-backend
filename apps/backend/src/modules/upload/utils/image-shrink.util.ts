@@ -22,8 +22,11 @@ export const IMAGE_SHRINK = {
   MAX_SIDE: 1600,
   JPEG_QUALITY: 80,
   WEBP_QUALITY: 80,
-  /** 목록·작은 칸용 사진의 긴 변. 두 칸짜리 목록에서 화면 3배 휴대폰(칸 180px × 3)까지 흐리지 않다 */
-  SMALL_SIDE: 640,
+  /**
+   * 목록·작은 칸용 사진의 짧은 변. 칸은 정사각형으로 잘라 보이므로 짧은 변이 칸 너비를 채워야 한다 —
+   * 두 칸짜리 목록에서 화면 3배 휴대폰(칸 180px × 3 = 540)·PC 고해상도(295px × 2 = 590)까지 흐리지 않다
+   */
+  SMALL_SHORT_SIDE: 600,
   /** 이보다 큰 그림(가로×세로)은 줄이지 않고 원본을 둔다. 5천만 화소 휴대폰 사진까지는 줄인다 */
   MAX_INPUT_PIXELS: 60_000_000,
 } as const;
@@ -117,9 +120,10 @@ export async function shrinkImage(file: {
 }
 
 /**
- * 목록·작은 칸에 쓰는 작은 사진(긴 변 640)을 만든다(12-23 검토 — 상품 목록이 1600px 원본을 그대로 받아, 상품이 많은 가게면
+ * 목록·작은 칸에 쓰는 작은 사진(짧은 변 600)을 만든다(12-23 검토 — 상품 목록이 1600px 원본을 그대로 받아, 상품이 많은 가게면
  * 한 화면에 몇 MB였다). 저장할 사진(이미 줄인 것)을 같은 형식으로 한 번 더 줄인다.
- * 원본이 이미 작거나, 줄여도 별로 안 작아지거나, 움직이는 사진·줄이기 실패면 null — 그때는 큰 사진만 쓴다.
+ * 원본이 이미 작거나, 줄여도 별로 안 작아지거나, 움직이는 사진·줄이기 실패(깨진 사진 — shrinkImage가 이미 남김)면 null.
+ * 그때는 큰 사진만 쓴다.
  */
 export async function makeSmallImage(stored: {
   mimetype: string;
@@ -132,11 +136,11 @@ export async function makeSmallImage(stored: {
     const options: SharpOptions = { limitInputPixels: IMAGE_SHRINK.MAX_INPUT_PIXELS };
     const meta = await sharp(stored.buffer, options).metadata();
     if ((meta.pages ?? 1) > 1) return null;
-    if (Math.max(meta.width ?? 0, meta.height ?? 0) <= IMAGE_SHRINK.SMALL_SIDE) return null;
+    if (Math.min(meta.width ?? 0, meta.height ?? 0) <= IMAGE_SHRINK.SMALL_SHORT_SIDE) return null;
     const resized = sharp(stored.buffer, options).rotate().resize({
-      width: IMAGE_SHRINK.SMALL_SIDE,
-      height: IMAGE_SHRINK.SMALL_SIDE,
-      fit: "inside",
+      width: IMAGE_SHRINK.SMALL_SHORT_SIDE,
+      height: IMAGE_SHRINK.SMALL_SHORT_SIDE,
+      fit: "outside",
     });
     const small = await (
       stored.mimetype === "image/webp"
@@ -146,8 +150,7 @@ export async function makeSmallImage(stored: {
           : resized.jpeg({ quality: IMAGE_SHRINK.JPEG_QUALITY, mozjpeg: true })
     ).toBuffer();
     return small.length < stored.buffer.length * 0.8 ? small : null;
-  } catch (error) {
-    SentryUtil.captureException(error, "warning", { module: "upload", operation: "image-small" });
+  } catch {
     return null;
   }
 }

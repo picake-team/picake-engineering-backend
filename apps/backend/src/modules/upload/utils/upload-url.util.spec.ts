@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAllowedUploadUrl,
   isCanonicalUploadUrl,
+  isSmallPhotoUrl,
   isUploadKey,
   uploadUrlSpellings,
   uploadUrlToKey,
@@ -66,6 +68,9 @@ describe("업로드 주소 꼴(11-17 검토: 꼴을 바꾼 남의 파일 주소)
     // 목록용 작은 사진 주소로는 남의 파일을 지울 수 없다(12-23 검토)
     expect(isUploadKey("uploads/1_ab_t.jpg")).toBe(true);
     expect(isUploadKey("uploads/1_ab_s.jpg")).toBe(false);
+    expect(isSmallPhotoUrl("https://cdn.test/uploads/1_ab_s.jpg?x=1")).toBe(true);
+    expect(isSmallPhotoUrl("https://cdn.test/uploads/1_ab_t.jpg")).toBe(false);
+    expect(isAllowedUploadUrl("https://cdn.test/uploads/1_ab_s.jpg")).toBe(false);
     expect(isUploadKey("backups/x")).toBe(false);
     expect(isUploadKey("uploads/..jpg")).toBe(false);
   });

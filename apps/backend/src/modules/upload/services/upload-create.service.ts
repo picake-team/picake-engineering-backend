@@ -98,8 +98,16 @@ export class UploadCreateService {
     try {
       // 목록용 작은 사진부터 올리고, 올라갔을 때만 큰 사진 이름에 그 표시(_t)를 붙인다(upload-url.util smallPhotoKey)
       const withSmall = markWithSmall(uniqueFilename);
-      if (await this.putSmall(smallPhotoKey(withSmall), stored)) uniqueFilename = withSmall;
-      await this.put(uniqueFilename, stored);
+      const smallKey = smallPhotoKey(withSmall);
+      const hasSmall = await this.putSmall(smallKey, stored);
+      if (hasSmall) uniqueFilename = withSmall;
+      try {
+        await this.put(uniqueFilename, stored);
+      } catch (error) {
+        // 작은 사진만 남으면 주소가 어디에도 없어 지울 길이 없다
+        if (hasSmall && smallKey) await this.remove(smallKey).catch(() => undefined);
+        throw error;
+      }
 
       // 최종 파일 URL 생성 (특수문자 URL 인코딩)
       // CloudFront가 설정되어 있으면 CloudFront URL 사용, 없으면 S3 URL 사용
@@ -151,6 +159,10 @@ export class UploadCreateService {
     );
   }
 
+  private async remove(key: string): Promise<void> {
+    await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
   /** 목록용 작은 사진을 만들어 올린다. 못 만들거나 못 올리면 false — 큰 사진만으로 모두 된다 */
   private async putSmall(
     key: string | null,
@@ -183,10 +195,8 @@ export class UploadCreateService {
       if (!key) continue;
       try {
         const small = smallPhotoKey(key);
-        if (small) {
-          await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: small }));
-        }
-        await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+        if (small) await this.remove(small);
+        await this.remove(key);
         deleted += 1;
       } catch (error) {
         LoggerUtil.log(

@@ -36,6 +36,8 @@ export function canonicalUploadUrlPrefix(opts: UploadUrlOptions): string | null 
 }
 
 export function isAllowedUploadUrl(url: string): boolean {
+  // 목록용 작은 사진 주소는 저장하지 않는다(큰 사진을 지울 때만 같이 지워진다)
+  if (isSmallPhotoUrl(url)) return false;
   const prefixes = getAllowedUploadUrlPrefixes();
   if (prefixes.length === 0) {
     return url.startsWith("https://");
@@ -78,6 +80,10 @@ export function uploadUrlOptionsFromEnv(): UploadUrlOptions {
  */
 const WITH_SMALL = /_t(\.(?:jpg|png|webp))$/;
 const SMALL = /_s\.(?:jpg|png|webp)$/;
+
+/** 목록용 작은 사진 주소인지(뒤에 ?·#이 붙어도) */
+export const isSmallPhotoUrl = (url: string): boolean =>
+  /\/uploads\/[^/?#]*_s\.(?:jpg|png|webp)(?:[?#]|$)/.test(url);
 
 /** 큰 사진 키 → 작은 사진이 있다고 적은 키 */
 export const markWithSmall = (key: string): string => key.replace(/(\.[^./]+)$/, "_t$1");

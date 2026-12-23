@@ -7,6 +7,8 @@ const s3Sent: Array<{ input: Record<string, unknown> }> = [];
 let s3Failure: unknown = null;
 /** 있으면 다음 한 번만 실패한다 */
 let s3FailOnce: unknown = null;
+/** 있으면 다음 다음 한 번만 실패한다 */
+let s3FailSecond: unknown = null;
 
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
@@ -20,13 +22,17 @@ vi.mock("@aws-sdk/client-s3", () => ({
         s3FailOnce = null;
         throw once;
       }
+      if (s3FailSecond) {
+        s3FailOnce = s3FailSecond;
+        s3FailSecond = null;
+      }
       s3Sent.push(command);
     });
   },
   PutObjectCommand: class {
     constructor(public input: Record<string, unknown>) {}
   },
-  DeleteObjectCommand: class {
+  DeleteObjectCommand: class DeleteObjectCommand {
     constructor(public input: Record<string, unknown>) {}
   },
 }));
@@ -110,7 +116,7 @@ describe("UploadCreateService.uploadFile — 사진을 줄여 저장(2026-12-02 
     expect(small.Key).toBe((input.Key as string).replace("_t.jpg", "_s.jpg"));
     expect(small.ContentType).toBe("image/jpeg");
     const smallMeta = await sharp(small.Body as Buffer).metadata();
-    expect([smallMeta.width, smallMeta.height]).toEqual([640, 427]);
+    expect([smallMeta.width, smallMeta.height]).toEqual([900, 600]);
     expect(input.Key).toMatch(/^uploads\/\d+_[0-9a-f]{8}_t\.jpg$/);
     expect(input.ContentType).toBe("image/jpeg");
     expect(input.CacheControl).toBe("public, max-age=31536000, immutable");
@@ -130,10 +136,28 @@ describe("UploadCreateService.uploadFile — 사진을 줄여 저장(2026-12-02 
     expect(url).toMatch(/\/uploads\/\d+_[0-9a-f]{8}\.jpg$/);
   });
 
-  it("원래 작은 사진(640 이하)은 하나만 올린다", async () => {
+  it("큰 사진을 못 올리면 먼저 올린 작은 사진도 지운다(주소가 어디에도 없어 영영 남는다)", async () => {
     const service = new UploadCreateService(config(base));
     const buffer = await sharp({
-      create: { width: 600, height: 400, channels: 3, background: "#c08060" },
+      create: { width: 1600, height: 1600, channels: 3, background: "#c08060" },
+    })
+      .jpeg()
+      .toBuffer();
+    s3FailSecond = new Error("S3 느림");
+    await expect(
+      service.uploadFile({ originalname: "a.jpg", mimetype: "image/jpeg", buffer }),
+    ).rejects.toMatchObject({ status: 500 });
+    const keys = s3Sent.map((c) => c.input.Key as string);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/_s\.jpg$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(s3Sent[1].constructor.name).toBe("DeleteObjectCommand");
+  });
+
+  it("원래 작은 사진(짧은 변 600 이하)은 하나만 올린다", async () => {
+    const service = new UploadCreateService(config(base));
+    const buffer = await sharp({
+      create: { width: 900, height: 600, channels: 3, background: "#c08060" },
     })
       .jpeg()
       .toBuffer();
