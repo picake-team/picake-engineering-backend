@@ -99,6 +99,39 @@ describe("채팅 (integration)", () => {
     expect(list.threads[0].lastMessagePreview).toBe("한 가지 더요");
   });
 
+  it("같은 순간 상대가 쓴 더 새 글이 먼저 적혔으면 마지막 글·안 읽음을 덮지 않는다(12-23 검토)", async () => {
+    const { chat, prisma, consumer, store } = await build();
+    await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
+    const { threadId } = await chat.startForConsumer(consumer.id, {
+      storeId: store.id,
+      clientId: cid(),
+      text: "안녕하세요",
+    });
+    // 사장님 글이 1분 뒤 시각으로 이미 적혀 있다(손님 글보다 새 글)
+    const later = new Date(Date.now() + 60_000);
+    await prisma.chatThread.update({
+      where: { id: threadId },
+      data: {
+        lastMessageAt: later,
+        lastMessageSender: "SHOP",
+        lastMessagePreview: "사장님 새 글",
+        shopLockedAt: new Date(),
+      },
+    });
+    await chat.sendForConsumer(consumer.id, threadId, { clientId: cid(), text: "먼저 쓴 글" });
+
+    const row = await prisma.chatThread.findUniqueOrThrow({ where: { id: threadId } });
+    expect(row).toMatchObject({
+      lastMessageAt: later,
+      lastMessageSender: "SHOP",
+      lastMessagePreview: "사장님 새 글",
+      shopLockedAt: null,
+    });
+    // 손님은 사장님 새 글을 아직 안 읽었다
+    expect(row.consumerReadAt!.getTime()).toBeLessThan(later.getTime());
+    expect((await chat.listForConsumer(consumer.id, {})).threads[0].unread).toBe(true);
+  });
+
   // 12-23: 미리보기(40자)를 자르는 자리에 이모지가 걸리면 반쪽 글자가 남아 DB가 받지 않았다 — 글은 저장됐는데 보낸 쪽은
   // "보내지 못했어요"가 되풀이되고 가게에는 알림이 가지 않았다
   it("미리보기를 자르는 자리에 이모지가 있어도 보내지고 알림이 간다", async () => {

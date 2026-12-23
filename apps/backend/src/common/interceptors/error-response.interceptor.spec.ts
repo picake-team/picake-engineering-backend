@@ -2,9 +2,11 @@ import { ArgumentsHost, BadRequestException, PayloadTooLargeException } from "@n
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 
 import {
   BODY_TOO_LARGE_MESSAGE,
+  CHANGED_MEANWHILE_MESSAGE,
   ErrorResponseInterceptor,
   FILE_TOO_LARGE_MESSAGE,
 } from "./error-response.interceptor";
@@ -96,6 +98,31 @@ describe("ErrorResponseInterceptor", () => {
         data: expect.objectContaining({ message: "사진이 너무 커요." }),
       }),
     );
+  });
+
+  it("그사이 지워지거나 겹쳐 저장이 안 되면(Prisma P2025·P2002) 500이 아니라 409로 알리고 Sentry에는 경고(12-23)", () => {
+    const capture = vi.spyOn(SentryUtil, "captureException").mockImplementation(() => undefined);
+    const known = (code: string) =>
+      new Prisma.PrismaClientKnownRequestError("x", { code, clientVersion: "test" });
+    const gone = new Prisma.PrismaClientUnknownRequestError(
+      "Inconsistent query result: Field quoteRequest is required to return data, got `null` instead.",
+      { clientVersion: "test" },
+    );
+    for (const error of [known("P2025"), known("P2002"), known("P2003"), gone]) {
+      const { host, response } = buildHost({ method: "PATCH", url: "/v1/x" });
+      filter.catch(error, host);
+      expect(response.status).toHaveBeenCalledWith(409);
+      expect(response.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ message: CHANGED_MEANWHILE_MESSAGE }),
+        }),
+      );
+      expect(capture).toHaveBeenLastCalledWith(error, "warning", expect.anything());
+    }
+    // 다른 DB 오류(연결 시간 초과 등)는 그대로 500
+    const { host, response } = buildHost({ method: "GET", url: "/v1/x" });
+    filter.catch(known("P2024"), host);
+    expect(response.status).toHaveBeenCalledWith(500);
   });
 
   it("요청 본문이 JSON 한도를 넘으면(body-parser entity.too.large) 500이 아니라 413 한국어(12-23)", () => {

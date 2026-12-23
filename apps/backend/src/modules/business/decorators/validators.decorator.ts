@@ -42,10 +42,10 @@ export class IsValidBusinessNoConstraint implements ValidatorConstraintInterface
       return "사업자등록번호를 입력해주세요.";
     }
     if (this.errorType === "숫자만") {
-      return "숫자만 입력 가능합니다.";
+      return "숫자만 적어 주세요.";
     }
     if (this.errorType === "자리수부족") {
-      return "사업자 등록번호는 10자리 숫자로 입력해주세요.";
+      return "사업자등록번호는 10자리 숫자로 입력해 주세요.";
     }
     return "사업자등록번호를 입력해주세요.";
   }

@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
-import { kstClock } from "@apps/backend/modules/fcm/services/seller-morning-summary.service";
+import { kstClock } from "@apps/backend/common/utils/kst-clock.util";
 import {
   SEARCH_TREND_ENV,
   SEARCH_TREND_TUNING,

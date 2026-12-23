@@ -90,7 +90,7 @@ export const AUTH_ERROR_MESSAGES = {
    */
   AUTH_TEMPORARILY_UNAVAILABLE: "서버가 잠시 응답하지 않아요. 잠시 뒤 다시 시도해 주세요.",
   /** 로그인·회원가입 시 관리자 비활성 계정 차단 (401 ACCESS_TOKEN_* 와 구분) */
-  ACCOUNT_INACTIVE: "비활성화된 계정입니다. 관리자에게 문의해주세요.",
+  ACCOUNT_INACTIVE: "지금은 쓸 수 없는 계정이에요. 카카오톡 채널 '픽케이크'로 문의해 주세요.",
   /* ------------------------------------------------------------------------------------------------------ */
   AUDIENCE_NOT_AUTHORIZED: "이 요청에 사용할 수 없는 로그인이에요.",
   JWT_TYPE_NOT_ALLOWED_FOR_ROUTE: "이 요청에 사용할 수 없는 토큰이에요.",
@@ -413,7 +413,8 @@ export const PHONE_VERIFICATION_MAX_ATTEMPTS = 5;
 /**
  * 휴대폰 인증번호 SMS 본문 템플릿.
  * SOLAPI로 발송되며, 90byte 초과 시 LMS로 자동 전환됩니다.
+ * 번호 바로 뒤에 조사를 붙이지 않는다 — 끝 숫자에 따라 을/를이 달라 열 번에 여섯 번은 틀린 말이 갔다("482913를", 12-23 검토).
  */
 export function buildPhoneVerificationSmsText(code: string): string {
-  return `[Picake] 인증번호 ${code}를 입력해주세요.`;
+  return `[Picake] 인증번호 ${code} (${PHONE_VERIFICATION_CODE_EXPIRY_MINUTES}분 안에 입력해 주세요)`;
 }

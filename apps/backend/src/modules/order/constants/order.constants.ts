@@ -12,6 +12,8 @@ export const ORDER_ERROR_MESSAGES = {
   QUOTE_ORDER_NO_OPTIONS:
     "견적으로 만든 예약은 옵션을 바꿀 수 없어요. 바꿀 내용은 채팅으로 가게에 알려 주세요.",
   QUOTE_ALREADY_RESERVED: "이미 이 견적으로 예약했어요. 내 예약에서 확인해 주세요.",
+  /** 견적 예약을 누르는 사이 다른 화면에서 다른 견적을 고름 */
+  QUOTE_CHOICE_CHANGED: "고른 견적이 바뀌었어요. 화면을 새로 고친 뒤 다시 예약해 주세요.",
   /** 견적 예약 중 사장님이 금액을 고침(견적 모듈 RESERVE_PRICE_CHANGED와 같은 글) */
   QUOTE_PRICE_CHANGED: "사장님이 견적을 고쳤어요. 바뀐 금액을 확인하고 다시 예약해 주세요.",
   PICKUP_IN_PAST: "지난 시각은 고를 수 없어요. 픽업 시간을 다시 골라 주세요.",
@@ -40,7 +42,7 @@ export const ORDER_ERROR_MESSAGES = {
   SELLER_CANCEL_REFUND_PENDING_REASON_REQUIRED: "취소환불대기로 변경할 때 사유를 입력해 주세요.",
   ORDER_CREATE_FAILED: "예약을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
   /** 픽업 일시가 스토어 영업 캘린더(정기 휴무·표준 시간·일별 예외)에 맞지 않음 */
-  PICKUP_OUTSIDE_STORE_BUSINESS_HOURS: "선택한 픽업 일시가 스토어 영업 시간에 포함되지 않아요.",
+  PICKUP_OUTSIDE_STORE_BUSINESS_HOURS: "선택한 픽업 일시가 스토어 영업시간에 포함되지 않아요.",
   /** 구매자가 옵션을 고르는 사이 판매자가 사이즈·추가 옵션을 바꿈 (409) */
   PRODUCT_OPTIONS_CHANGED: "판매자가 상품 옵션을 변경했어요. 옵션을 다시 선택해주세요.",
   SIZE_REQUIRED: "사이즈를 선택해주세요.",

@@ -77,7 +77,7 @@ export const CHAT_ERROR_MESSAGES = {
     "손님 글이 30일 넘게 없고 픽업 전 예약도 없어 먼저 보낼 수 없어요. 손님이 먼저 말하면 다시 보낼 수 있어요.",
   TOO_FAST: "너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요.",
   TOO_MANY_THREADS: "오늘은 새 채팅을 더 열 수 없어요. 내일 다시 해 주세요.",
-  TOO_MANY_REPORTS: "오늘은 신고를 더 할 수 없어요. 고객센터로 알려 주세요.",
+  TOO_MANY_REPORTS: "오늘은 신고를 더 할 수 없어요. 카카오톡 채널 '픽케이크'로 알려 주세요.",
   ORDER_NOT_ACTIVE: "픽업 전 예약이 있을 때만 먼저 채팅할 수 있어요.",
   REPORT_NOT_FOUND: "신고를 찾을 수 없어요.",
 } as const;

@@ -261,6 +261,12 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     expect(saved.refundBankAccountNumber).toBe("99998888777766");
     expect(lifecycleHook.afterRefundAccountSubmitted).toHaveBeenNthCalledWith(1, order.id, false);
     expect(lifecycleHook.afterRefundAccountSubmitted).toHaveBeenNthCalledWith(2, order.id, true);
+    // 같은 계좌를 또 보내면(두 번 누름·응답 놓침) 사장님에게 또 알리지 않는다(12-23 검토)
+    await service.submitRefundAccount(order.id, order.consumerId, {
+      ...account,
+      bankAccountNumber: "99998888777766",
+    } as any);
+    expect(lifecycleHook.afterRefundAccountSubmitted).toHaveBeenCalledTimes(2);
     // 상태는 그대로라 상태 알림은 없다
     expect(lifecycleHook.afterOrderStatusTransition).not.toHaveBeenCalled();
   });
