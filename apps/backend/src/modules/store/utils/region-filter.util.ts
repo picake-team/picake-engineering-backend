@@ -54,10 +54,27 @@ const SIDO_PREFIXES: Record<string, string[]> = {
   충북: ["충북", "충청북도"],
   충남: ["충남", "충청남도"],
   전북: ["전북", "전라북도"],
-  전남: ["전남", "전라남도"],
+  // 띄어쓰기까지 — "전남광주통합특별시"는 아래에서 시·군·구로 가른다
+  전남: ["전남 ", "전라남도"],
   경북: ["경북", "경상북도"],
   경남: ["경남", "경상남도"],
 };
+
+/**
+ * 2026-07-01 광주와 전남이 합쳐진 이름. 우편번호 검색·카카오가 두 곳 주소를 모두 이 이름으로 준다(2026-12-23 확인: 다음 우편번호
+ * 검색에서 상무중앙로 → "전남광주통합특별시 서구 …", 순천 중앙로 → "전남광주통합특별시 순천시 …"). 동네 표는 손님이 아는 대로
+ * "광주"(다섯 구)와 "전남"(시·군)을 나눠 두고, 이 이름으로 시작하는 주소는 바로 뒤의 시·군·구로 가른다
+ */
+const MERGED_SIDO = "전남광주통합특별시";
+const MERGED_SIDO_LABELS: readonly string[] = ["광주", "전남"];
+
+function mergedSidoPrefixes(group: (typeof STORE_REGION_DEPTHS)[number]): string[] {
+  if (!MERGED_SIDO_LABELS.includes(group.depth1.label)) return [];
+  return group.depth2
+    .filter((d) => d.label !== ALL_REGION_VALUE)
+    .flatMap((d) => d.searchKeywords as readonly string[])
+    .map((sigungu) => `${MERGED_SIDO} ${sigungu}`);
+}
 
 /** 시·도 값(동네 표의 이름 또는 찾는 말) → 주소가 시작할 수 있는 이름들 */
 function sidoPrefixes(value: string): string[] {
@@ -68,7 +85,7 @@ function sidoPrefixes(value: string): string[] {
   if (!group) return [value];
   const label = group.depth1.label;
   // 이름("강원")으로 시작하면 긴 이름("강원특별자치도")도 같이 걸린다
-  return [...new Set([label, ...(SIDO_PREFIXES[label] ?? [])])];
+  return [...(SIDO_PREFIXES[label] ?? [label]), ...mergedSidoPrefixes(group)];
 }
 
 /**

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
@@ -127,6 +128,15 @@ export class AuthWithdrawService {
       // 지우기와 계정 비우기는 한 번에 — 중간에 멈추면 견적·대화만 사라진 산 계정이 남는다(12-23 검토)
       const photoUrls = await this.prisma.$transaction(
         async (tx) => {
+          // 같은 손님의 탈퇴가 겹치면(두 번 누름·다시 보냄) 하나만 지나간다. 계정 줄을 먼저 잡고 다시 확인한다 —
+          // 위의 확인은 트랜잭션 밖이라 둘 다 지나가 하트 수가 두 번 줄 수 있었다(12-23 독립 검토)
+          const claimed = await tx.consumer.updateMany({
+            where: { id: accountId, withdrawnAt: null },
+            data: { withdrawnAt: new Date() },
+          });
+          if (claimed.count === 0) {
+            throw new NotFoundException(AUTH_ERROR_MESSAGES.USER_NOT_FOUND);
+          }
           // 견적 요청은 주문(계약)이 아니라 보관 의무가 없어 탈퇴하면 사진과 함께 지운다(기획 I-46)
           const quotes = await this.quoteRequestCleanup.deleteAllForConsumer(accountId, tx);
           // 채팅 글·사진도 바로 지운다(기획 I-11, 운영자 결정 11-11). 방은 가게 쪽에 "탈퇴한 손님"으로 남는다
@@ -134,6 +144,7 @@ export class AuthWithdrawService {
           // 디자인 모음 좋아요는 웹에서 디자인별 수로 보이므로 탈퇴한 손님 것은 지운다(기획 I-112).
           // 계정을 익명화만 해서 onDelete: Cascade로는 지워지지 않는다
           await tx.designLike.deleteMany({ where: { consumerId: accountId } });
+          await this.deleteLikesAndRecentViews(tx, accountId);
           // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
           await tx.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
           await tx.phoneVerification.updateMany(this.anonymizedVerifications(accountId, row.phone));
@@ -394,6 +405,35 @@ export class AuthWithdrawService {
       where: { phone },
       data: { phone: `withdrawn_${accountId}`, verificationCode: "" },
     };
+  }
+
+  /**
+   * 상품·가게 하트와 최근 본 상품도 지운다(12-23 검토). 탈퇴 뒤 쓸 데가 없고, 보관하는 주문(이름·번호)과 같은 회원 번호라
+   * 누구의 관심 목록인지 이어진다. 하트 수는 상품·가게에 따로 적혀 있어 같이 줄인다 — 이 트랜잭션이 실제로 지운 하트만
+   * 센다(같은 순간 손님이 하트를 끄면 그쪽이 이미 줄였다)
+   */
+  private async deleteLikesAndRecentViews(
+    tx: Prisma.TransactionClient,
+    consumerId: string,
+  ): Promise<void> {
+    const products = await tx.$queryRaw<{ id: string }[]>`
+      DELETE FROM product_likes WHERE consumer_id = ${consumerId} RETURNING product_id AS id`;
+    const stores = await tx.$queryRaw<{ id: string }[]>`
+      DELETE FROM store_likes WHERE consumer_id = ${consumerId} RETURNING store_id AS id`;
+    await tx.productRecentView.deleteMany({ where: { consumerId } });
+    const likeCount = { decrement: 1 };
+    if (products.length > 0) {
+      await tx.product.updateMany({
+        where: { id: { in: products.map((l) => l.id) }, likeCount: { gt: 0 } },
+        data: { likeCount },
+      });
+    }
+    if (stores.length > 0) {
+      await tx.store.updateMany({
+        where: { id: { in: stores.map((l) => l.id) }, likeCount: { gt: 0 } },
+        data: { likeCount },
+      });
+    }
   }
 
   private buildAnonymizedWithdrawalData(accountId: string, reason: string) {

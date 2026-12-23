@@ -153,4 +153,9 @@ describe("clipReason — 알림톡 취소 사유 길이(11-16 검토)", () => {
     expect(long.length).toBe(ALIMTALK_REASON_MAX);
     expect(long.endsWith("…")).toBe(true);
   });
+
+  it("자르는 자리에 이모지가 걸려도 반쪽 글자를 남기지 않는다(12-23)", () => {
+    const cut = clipReason(`${"가".repeat(ALIMTALK_REASON_MAX - 2)}😀 죄송해요`);
+    expect(cut).toBe(`${"가".repeat(ALIMTALK_REASON_MAX - 2)}…`);
+  });
 });

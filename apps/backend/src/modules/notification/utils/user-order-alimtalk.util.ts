@@ -1,4 +1,5 @@
 import { formatBankLabel } from "@apps/backend/common/utils/bank-label.util";
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
 import type { OrderStatusTransitionPayload } from "@apps/backend/modules/order/types/order-lifecycle.types";
 import { USER_ORDER_ALIMTALK_TEMPLATE_IDS } from "@apps/backend/modules/notification/constants/user-order-alimtalk.constants";
@@ -17,7 +18,7 @@ import {
 export const ALIMTALK_REASON_MAX = 300;
 export function clipReason(reason: string | null | undefined): string {
   const text = (reason ?? "").trim();
-  return text.length > ALIMTALK_REASON_MAX ? `${text.slice(0, ALIMTALK_REASON_MAX - 1)}…` : text;
+  return text.length > ALIMTALK_REASON_MAX ? `${cutText(text, ALIMTALK_REASON_MAX - 1)}…` : text;
 }
 
 export interface UserOrderAlimtalkPayload {

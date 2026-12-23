@@ -5,6 +5,20 @@ import { SensitiveDataUtil } from "./sensitive-data.util";
 import { isStagingOrProduction } from "@apps/backend/common/utils/environment.util";
 
 /**
+ * 오류를 살피는 데 쓰는 머리글만 남긴다. SDK는 sendDefaultPii: false여도 들어온 머리글을 모두 붙이는데, 그 안에
+ * 로그인 토큰(authorization)·관리자 키(x-admin-api-key)·쿠키가 있다(2026-12-23 실제 SDK와 가짜 수집 서버로 확인)
+ */
+const KEPT_REQUEST_HEADERS = new Set([
+  "host",
+  "user-agent",
+  "content-type",
+  "content-length",
+  "accept-language",
+  "origin",
+  "referer",
+]);
+
+/**
  * Sentry 유틸리티
  * 에러 로깅 및 모니터링을 위한 공통 유틸리티
  */
@@ -159,6 +173,11 @@ export class SentryUtil {
         .replace(/\b(01[016789])-?\d{3,4}-?(\d{4})\b/g, "$1-****-$2")
         // 다른 캘린더로 내보낸 구독 주소의 비밀 값(기획 I-42)
         .replace(/(calendar-feeds\/)[A-Za-z0-9_-]+/g, "$1****")
+        // 사장님 견적 링크의 열쇠(그 가게로 견적을 보내는 권한)와 손님 위치 — 손님 웹 link-token.util과 같은 것
+        .replace(/(\/(?:quote-links|q)\/)[A-Za-z0-9_-]+/g, "$1****")
+        .replace(/\b((?:latitude|longitude)=)[^&#\s"'<>]+/g, "$1****")
+        // 디스코드 웹후크 주소는 길 자체가 열쇠다(운영 알림을 보낸 기록이 바깥 요청 breadcrumb에 남는다)
+        .replace(/(\/webhooks\/\d+\/)[^/?#\s"'<>]+/g, "$1****")
     );
   }
 
@@ -179,7 +198,7 @@ export class SentryUtil {
   }
 
   /**
-   * Sentry.init의 beforeSend: 보내기 전에 예외 메시지·메시지·extra·breadcrumb의 개인정보를 가린다.
+   * Sentry.init의 beforeSend: 보내기 전에 예외 메시지·메시지·extra·breadcrumb·요청의 개인정보와 비밀값을 가린다.
    * extra는 키 이름(password, phone, email 등)으로도 가린다.
    */
   static scrubEvent<T extends Sentry.ErrorEvent>(event: T): T {
@@ -197,15 +216,32 @@ export class SentryUtil {
         unknown
       >;
     }
+    if (event.transaction) {
+      event.transaction = this.scrubText(event.transaction);
+    }
     for (const breadcrumb of event.breadcrumbs ?? []) {
       if (breadcrumb.message) {
         breadcrumb.message = this.scrubText(breadcrumb.message);
+      }
+      if (breadcrumb.data) {
+        // 바깥으로 부른 주소의 ? 뒤에는 공공데이터 키(serviceKey) 같은 것이 실린다 — 통째로 뺀다
+        delete breadcrumb.data["http.query"];
+        delete breadcrumb.data["http.fragment"];
+        breadcrumb.data = this.scrubValue(breadcrumb.data) as Record<string, unknown>;
       }
     }
     if (event.request) {
       // 요청 본문(주문서의 이름·번호, 붙여 넣은 대화 등)은 보내지 않는다. SDK(@sentry/nestjs 10)는
       // sendDefaultPii: false여도 들어온 요청 본문을 10KB까지 붙인다(2026-11-17 SDK 코드로 확인)
       delete event.request.data;
+      delete event.request.cookies;
+      if (event.request.headers) {
+        event.request.headers = Object.fromEntries(
+          Object.entries(event.request.headers)
+            .filter(([name]) => KEPT_REQUEST_HEADERS.has(name.toLowerCase()))
+            .map(([name, value]) => [name, this.scrubText(String(value))]),
+        );
+      }
       if (event.request.url) {
         event.request.url = this.scrubText(event.request.url);
       }

@@ -7,6 +7,7 @@ import {
 import {
   buildProductKeywordOrConditions,
   buildProductKeywordSearchSqlCondition,
+  productSearchWords,
 } from "@apps/backend/modules/product/utils/product-search.util";
 
 describe("검색어가 당일픽업 분류로 이어질 때(기획 I-01)", () => {
@@ -36,6 +37,31 @@ describe("검색어가 당일픽업 분류로 이어질 때(기획 I-01)", () =>
     expect(customer.sql).toContain("p.order_method");
     expect(customer.values).toContain(ProductOrderMethod.RESERVATION);
     expect(seller.sql).not.toContain("order_method");
+  });
+});
+
+describe("productSearchWords — 여러 말로 찾기(12-23)", () => {
+  it("거르는 힘이 없는 말은 빼고, 붙여 쓴 케이크는 앞말로", () => {
+    expect(productSearchWords("초코 빈티지 케이크")).toEqual(["초코", "빈티지"]);
+    expect(productSearchWords("곰인형케이크")).toEqual(["곰인형"]);
+    expect(productSearchWords("#빈티지 하트")).toEqual(["빈티지", "하트"]);
+    expect(productSearchWords("딸기 딸기 케이크")).toEqual(["딸기"]);
+  });
+
+  it("한 말이거나 남는 말이 없으면 빈 배열(친 말 그대로만 찾는다)", () => {
+    expect(productSearchWords("곰")).toEqual([]);
+    expect(productSearchWords("케이크")).toEqual([]);
+    expect(productSearchWords("주문제작 케이크")).toEqual([]);
+    expect(productSearchWords("  ")).toEqual([]);
+  });
+
+  it("한 글자만 남는 붙여 쓴 말은 그대로 둔다(떡 → 엉뚱한 이름)", () => {
+    expect(productSearchWords("떡케이크")).toEqual([]);
+    expect(productSearchWords("쑥 떡케이크")).toEqual(["쑥", "떡케이크"]);
+  });
+
+  it("말은 여섯 개까지만 본다", () => {
+    expect(productSearchWords("가 나 다 라 마 바 사 아")).toHaveLength(6);
   });
 });
 

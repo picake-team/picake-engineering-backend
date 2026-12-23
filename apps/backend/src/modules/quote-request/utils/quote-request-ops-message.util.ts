@@ -1,3 +1,4 @@
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import { QuoteRequestEntry } from "@apps/backend/infra/database/prisma/generated/client";
 import { QUOTE_REQUEST_ENTRY_LABELS } from "@apps/backend/modules/quote-request/constants/quote-request.constants";
 import type { QuoteRequestRow } from "@apps/backend/modules/quote-request/utils/quote-request-mapper.util";
@@ -14,7 +15,7 @@ function plain(text: string): string {
 }
 
 function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return text.length > max ? `${cutText(text, max - 1)}…` : text;
 }
 
 /** 동네 중심 좌표에 핀을 꽂은 카카오맵 주소. 이름 칸에는 손님 글을 넣지 않는다(서식·링크가 되지 않게) */
