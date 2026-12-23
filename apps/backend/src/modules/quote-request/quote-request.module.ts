@@ -9,7 +9,6 @@ import { SolapiModule } from "@apps/backend/modules/solapi/solapi.module";
 import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
 import { QuoteRequestReadService } from "@apps/backend/modules/quote-request/services/quote-request-read.service";
 import { QuoteRequestWriteService } from "@apps/backend/modules/quote-request/services/quote-request-write.service";
-import { QuoteRequestOpsAlertService } from "@apps/backend/modules/quote-request/services/quote-request-ops-alert.service";
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
 import { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
 import { QuoteJobsService } from "@apps/backend/modules/quote-request/services/quote-jobs.service";
@@ -39,7 +38,6 @@ import { QuotePhotoReadService } from "@apps/backend/modules/quote-request/servi
     QuoteRequestReadService,
     QuoteReservationService,
     QuoteRequestWriteService,
-    QuoteRequestOpsAlertService,
     QuoteRequestCleanupService,
     QuoteService,
     QuoteNotifyService,

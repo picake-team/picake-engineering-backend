@@ -902,4 +902,49 @@ describe("견적 ② (integration)", () => {
     });
     expect(cards).toBe(1);
   });
+
+  it("어느 쪽이든 차단한 가게의 견적은 고를 수 없다 — 골라도 서로 말할 수 없음(P-81, 12-23 검토)", async () => {
+    for (const blockedBy of ["blockedByShopAt", "blockedByConsumerAt"] as const) {
+      const t = await build();
+      const requestId = await t.createRequest();
+      const quote = await t.quotes.sellerSubmit(
+        t.seller.id,
+        t.store.id,
+        requestId,
+        quoteInput(38_000),
+      );
+      const section = await t.quotes.consumerSection(t.consumer.id, requestId);
+      expect(section.quotes[0].canChoose).toBe(true);
+
+      await t.prisma.chatThread.updateMany({
+        where: { consumerId: t.consumer.id },
+        data: { [blockedBy]: new Date() },
+      });
+      const blocked = await t.quotes.consumerSection(t.consumer.id, requestId);
+      expect(blocked.quotes[0].canChoose).toBe(false);
+      await expect(t.quotes.choose(t.consumer.id, requestId, quote.id)).rejects.toThrow(
+        QUOTE_ERROR_MESSAGES.CANNOT_CHOOSE,
+      );
+    }
+  });
+
+  it("응답을 놓치고 같은 견적을 다시 보내면 '고침'도 채팅 카드도 생기지 않는다. 하나라도 바꾸면 고친 견적(12-23 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    const send = (unitPrice: number) =>
+      t.quotes.sellerSubmit(t.seller.id, t.store.id, requestId, quoteInput(unitPrice));
+    const cards = () =>
+      t.prisma.chatMessage.count({
+        where: { kind: "QUOTE", thread: { consumerId: t.consumer.id } },
+      });
+
+    const first = await send(38_000);
+    const again = await send(38_000);
+    expect(again).toMatchObject({ id: first.id, unitPrice: 38_000, edited: false });
+    expect(await cards()).toBe(1);
+    expect(t.notify.quoteArrived).toHaveBeenCalledTimes(1);
+
+    expect(await send(39_000)).toMatchObject({ id: first.id, unitPrice: 39_000, edited: true });
+    expect(await cards()).toBe(2);
+  });
 });

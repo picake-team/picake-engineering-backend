@@ -5,9 +5,8 @@ import { QuoteRequestReadService } from "@apps/backend/modules/quote-request/ser
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
 import { QuoteRequestWriteService } from "@apps/backend/modules/quote-request/services/quote-request-write.service";
 import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
-import type { UploadService } from "@apps/backend/modules/upload/upload.service";
 import { getAllowedUploadUrlPrefixes } from "@apps/backend/modules/upload/utils/upload-url.util";
-import type { QuoteRequestOpsAlertService } from "@apps/backend/modules/quote-request/services/quote-request-ops-alert.service";
+import type { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 import type { CreateQuoteRequestDto } from "@apps/backend/modules/quote-request/dto/quote-request.dto";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import {
@@ -28,8 +27,8 @@ describe("견적 요청 (integration)", () => {
 
   function build() {
     const prisma = getTestPrisma();
-    const notifyNewRequest = vi.fn().mockResolvedValue(undefined);
-    const opsAlert = { notifyNewRequest } as unknown as QuoteRequestOpsAlertService;
+    const notifyWith = vi.fn().mockResolvedValue(true);
+    const opsAlert = { notifyWith } as unknown as OpsAlertService;
     return {
       prisma,
       write: new QuoteRequestWriteService(prisma, opsAlert, {
@@ -37,7 +36,7 @@ describe("견적 요청 (integration)", () => {
         retireRequestCards: vi.fn().mockResolvedValue(undefined),
       } as unknown as QuoteService),
       read: new QuoteRequestReadService(prisma),
-      notifyNewRequest,
+      notifyWith,
     };
   }
 
@@ -59,7 +58,7 @@ describe("견적 요청 (integration)", () => {
   });
 
   it("요청서를 저장하고 견적 마감(픽업 1시간 전)을 정하고 운영자에게 알린다", async () => {
-    const { prisma, write, read, notifyNewRequest } = build();
+    const { prisma, write, read, notifyWith } = build();
     const consumer = await createTestConsumer(prisma);
     const seller = await createTestSeller(prisma);
     const store = await createTestStore(prisma, seller.id, {
@@ -82,7 +81,8 @@ describe("견적 요청 (integration)", () => {
 
     expect(res.pickupStartAt).toEqual(kst("2026-12-24T14:00:00"));
     expect(res.deadlineAt).toEqual(kst("2026-12-24T13:00:00"));
-    expect(notifyNewRequest).toHaveBeenCalledTimes(1);
+    expect(notifyWith).toHaveBeenCalledTimes(1);
+    expect(notifyWith).toHaveBeenCalledWith("quote-request-new", expect.any(Function));
 
     const detail = await read.getForConsumer(consumer.id, res.id, NOW);
     expect(detail.status).toBe("OPEN");
@@ -391,7 +391,7 @@ describe("견적 요청 (integration)", () => {
   it("디자인 모음 사진 정보(I-112): 따를 것을 정리해 저장하고, 고른 디자인 ID를 남긴다", async () => {
     const prefix = getAllowedUploadUrlPrefixes()[0] ?? "https://cdn.example.com/";
     const photos = [`${prefix}uploads/a.jpg`, `${prefix}uploads/b.jpg`, `${prefix}uploads/c.jpg`];
-    const { prisma, write, read, notifyNewRequest } = build();
+    const { prisma, write, read, notifyWith } = build();
     const consumer = await createTestConsumer(prisma);
 
     const res = await write.createForConsumer(
@@ -425,8 +425,8 @@ describe("견적 요청 (integration)", () => {
     const admin = await read.getForAdmin(res.id, NOW);
     expect(admin.photoDetails).toEqual(expected);
     expect(admin.designIds).toEqual(["bento-heart-lettering"]);
-    // 운영자 알림에 넘기는 값에도 사진 정보가 있다(디스코드 "디자인 모음 n장")
-    expect(notifyNewRequest.mock.calls[0][0].photoDetails).toEqual(expected);
+    // 운영자 알림 글에도 사진 정보가 있다(디스코드 "디자인 모음 n장")
+    expect(JSON.stringify(notifyWith.mock.calls[0][1]({}))).toContain("디자인 모음");
   });
 
   it("사진 정보 없이 보내면 사진마다 손님 사진·전체, 사진과 개수가 다르면 막는다", async () => {
@@ -508,16 +508,41 @@ describe("견적 요청 (integration)", () => {
     await write.createForConsumer(leaving.id, baseDto({ pickupDate: "2026-12-25" }), NOW);
     await write.createForConsumer(staying.id, baseDto(), NOW);
 
-    const deleteFilesByUrl = vi.fn().mockResolvedValue(1);
-    const cleanup = new QuoteRequestCleanupService(prisma, {
-      deleteFilesByUrl,
-    } as unknown as UploadService);
-    const result = await cleanup.deleteAllForConsumer(leaving.id);
+    // 사진 파일은 탈퇴를 저장한 뒤 지우므로(AuthWithdrawService) 여기서는 주소만 돌려준다
+    const result = await new QuoteRequestCleanupService(prisma).deleteAllForConsumer(leaving.id);
 
-    expect(result).toEqual({ requests: 2, photos: 1 });
-    expect(deleteFilesByUrl).toHaveBeenCalledWith([photo]);
+    expect(result).toEqual({ requests: 2, photoUrls: [photo] });
     expect(await prisma.quoteRequest.count({ where: { consumerId: leaving.id } })).toBe(0);
     expect(await prisma.quoteRequestStore.count()).toBe(0);
     expect(await prisma.quoteRequest.count({ where: { consumerId: staying.id } })).toBe(1);
+  });
+
+  it("응답을 놓치고 같은 보내기 번호로 다시 보내면 앞에 만든 요청을 돌려주고, 운영 알림도 한 번만 간다(12-23 검토)", async () => {
+    const { prisma, write, notifyWith } = build();
+    const consumer = await createTestConsumer(prisma);
+    const other = await createTestConsumer(prisma);
+    const dto = baseDto({ clientRequestId: "r1797984575510abcd" });
+
+    const first = await write.createForConsumer(consumer.id, dto, NOW);
+    const again = await write.createForConsumer(consumer.id, dto, NOW);
+    expect(again).toEqual({
+      id: first.id,
+      pickupStartAt: first.pickupStartAt,
+      deadlineAt: first.deadlineAt,
+    });
+    expect(await prisma.quoteRequest.count({ where: { consumerId: consumer.id } })).toBe(1);
+    expect(notifyWith).toHaveBeenCalledTimes(1);
+
+    // 동시에 두 번 눌려도 하나, 다른 손님이 우연히 같은 번호를 써도 따로, 번호가 없으면(예전 화면) 그대로 따로
+    const twice = { ...dto, clientRequestId: "r1797984575511abcd" };
+    const [a, b] = await Promise.all([
+      write.createForConsumer(consumer.id, twice, NOW),
+      write.createForConsumer(consumer.id, twice, NOW),
+    ]);
+    expect(a.id).toBe(b.id);
+    expect((await write.createForConsumer(other.id, dto, NOW)).id).not.toBe(first.id);
+    await write.createForConsumer(other.id, baseDto(), NOW);
+    await write.createForConsumer(other.id, baseDto(), NOW);
+    expect(await prisma.quoteRequest.count({ where: { consumerId: other.id } })).toBe(3);
   });
 });

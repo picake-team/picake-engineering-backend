@@ -150,8 +150,8 @@ model Consumer {
   /// 네이버 `refresh_token` (AES-256-GCM 암호화, `TokenEncryptionUtil`) — 탈퇴 때 연결 끊기(토큰 폐기)용으로만 사용
   naverRefreshToken String? @map("naver_refresh_token")
 
-  createdAt   DateTime  @default(now()) @map("created_at")
-  lastLoginAt DateTime? @map("last_login_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastLoginAt    DateTime? @map("last_login_at")
   /// 가입 때 "만 14세 이상" 확인한 시각(약관 제5조·개인정보보호법 제22조의2, 법무 LG-02). 11-26 전 가입자는 null
   ageConfirmedAt DateTime? @map("age_confirmed_at")
 
@@ -289,8 +289,10 @@ enum QuoteRequestStoreAddedBy {
 /// 손님 견적 요청서(기획 I-46) — 손님이 원하는 케이크를 쓰면 운영자가 근처 가게에 물어 견적을 받는다.
 /// 이름·휴대폰은 손님이 함께 보내기를 켠 요청만, 볼 수 있는 기간에만 가게에 보인다(기획 P-75, 2026-11-13). 받을 동네는 동네 이름과 그 동네 중심 좌표만 저장한다(기기 좌표는 저장하지 않음).
 model QuoteRequest {
-  id         String @id @default(cuid())
-  consumerId String @map("consumer_id")
+  id              String  @id @default(cuid())
+  consumerId      String  @map("consumer_id")
+  /// 손님 화면이 만든 보내기 번호(Order.clientRequestId와 같은 뜻)
+  clientRequestId String? @map("client_request_id")
 
   status      QuoteRequestStatus       @default(OPEN)
   closeReason QuoteRequestCloseReason? @map("close_reason")
@@ -365,6 +367,7 @@ model QuoteRequest {
   stores   QuoteRequestStore[]
   quotes   Quote[]
 
+  @@unique([consumerId, clientRequestId])
   @@index([consumerId, createdAt])
   @@index([status, deadlineAt])
   @@index([createdAt])
@@ -476,8 +479,8 @@ model Seller {
   /// 판매자 온보딩·검증 단계 (스토어 생성 후 갱신)
   sellerVerificationStatus SellerVerificationStatus @default(REGISTERED) @map("seller_verification_status")
 
-  createdAt   DateTime  @default(now()) @map("created_at")
-  lastLoginAt DateTime? @map("last_login_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastLoginAt    DateTime? @map("last_login_at")
   /// 가입 때 "만 14세 이상" 확인한 시각(판매자 약관 제5조, 법무 LG-02). 11-26 전 가입자는 null
   ageConfirmedAt DateTime? @map("age_confirmed_at")
 
@@ -718,10 +721,10 @@ model Store {
 
   /// 손님 문의 "손님에게 보이기"(기획 I-01 2026-11-19). 끄면 손님에게 가는 가게 정보·문의 창에서 뺀다.
   /// 값(카톡·인스타·전화)이 있어도 꺼 두면 안 보인다. 예약한 손님의 주문 화면 채팅은 끌 수 없다
-  chatInquiryVisible   Boolean @default(true) @map("chat_inquiry_visible")
-  kakaoChannelVisible  Boolean @default(true) @map("kakao_channel_visible")
-  instagramVisible     Boolean @default(true) @map("instagram_visible")
-  phoneVisible         Boolean @default(true) @map("phone_visible")
+  chatInquiryVisible  Boolean @default(true) @map("chat_inquiry_visible")
+  kakaoChannelVisible Boolean @default(true) @map("kakao_channel_visible")
+  instagramVisible    Boolean @default(true) @map("instagram_visible")
+  phoneVisible        Boolean @default(true) @map("phone_visible")
 
   // 비즈니스 필드 - 네이버 플레이스 연결 (매장 정보 가져오기·갱신용. 연결은 매장 소유 인증이 아니다)
   naverPlaceId          String?   @map("naver_place_id") // 연결한 네이버 플레이스 ID
@@ -1115,6 +1118,9 @@ model Order {
   productName   String?  @map("product_name") // 상품명 (주문 시점의 상품명 보존)
   productImages String[] @default([]) @map("product_images") // 상품 이미지 (주문 시점의 상품 이미지 보존)
 
+  /// 손님 화면이 만든 보내기 번호. 응답을 놓치고 다시 눌러도 예약이 두 건 생기지 않게(12-23, 예전 화면·견적 예약은 null)
+  clientRequestId String? @map("client_request_id")
+
   // 비즈니스 필드 - 주문 기본 정보
   orderNumber   String @unique @map("order_number") // 주문 번호 (사용자에게 보여줄 번호, 예: ORD-20240101-001)
   totalQuantity Int    @map("total_quantity") // 총 수량
@@ -1228,6 +1234,7 @@ model Order {
   review     ProductReview?
 
   // 인덱스 최적화
+  @@unique([consumerId, clientRequestId])
   @@index([consumerId, createdAt(sort: Desc)]) // 사용자별 주문 목록 조회 최적화 (최신순)
   @@index([storeId, createdAt(sort: Desc)]) // 스토어별 주문 목록 조회 최적화 (최신순)
   @@index([productId]) // 상품별 주문 조회

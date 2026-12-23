@@ -70,7 +70,10 @@ import {
   formatPickup,
 } from "@apps/backend/modules/quote-request/utils/quote-request-label.util";
 import { readPhotoDetails } from "@apps/backend/modules/quote-request/utils/quote-photo-detail.util";
-import { isAnyShopBlockedByConsumer } from "@apps/backend/modules/quote-request/utils/blocked-shop.util";
+import {
+  findBlockedShopIds,
+  isAnyShopBlockedByConsumer,
+} from "@apps/backend/modules/quote-request/utils/blocked-shop.util";
 import { QuoteNotifyService } from "@apps/backend/modules/quote-request/services/quote-notify.service";
 import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 import { findCustomerOrderableStoreIds } from "@apps/backend/modules/product/utils/customer-sales-status.util";
@@ -335,6 +338,24 @@ export class QuoteService {
 
   // ───────────────────────── 견적 보내기(세 길 공통) ─────────────────────────
 
+  /** 보낸 내용이 지금 견적과 모두 같은지. contacts가 undefined면(칸이 없는 화면) 견주지 않는다 */
+  private isSameQuote(
+    q: NonNullable<TargetRow["quote"]>,
+    dto: QuoteInputDto,
+    photoUrls: string[],
+    contacts: ReturnType<typeof normalizeContacts> | undefined,
+  ): boolean {
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    return (
+      q.unitPrice === dto.unitPrice &&
+      q.priceMayVary === !!dto.priceMayVary &&
+      q.similarity === dto.similarity &&
+      q.memo === (dto.memo?.trim() || null) &&
+      same(q.photoUrls, photoUrls) &&
+      (contacts === undefined || same(q.contacts ?? [], contacts ?? []))
+    );
+  }
+
   private async submit(
     t: TargetWithRequest,
     dto: QuoteInputDto,
@@ -368,6 +389,10 @@ export class QuoteService {
     // 연락할 곳 칸이 없는 화면(판매자 앱·운영자 대신 적기)이 고치면 가게가 적은 연락할 곳을 그대로 둔다
     const contacts = dto.contacts === undefined ? undefined : normalizeContacts(dto.contacts);
     if (contacts === null) throw new BadRequestException(QUOTE_ERROR_MESSAGES.CONTACT_INVALID);
+    // 응답을 놓치고 같은 견적을 다시 보낸 것이면 그대로 둔다 — 손님에게 "고침"과 채팅 카드가 한 번 더 가지 않게(12-23 검토)
+    if (t.quote && !t.declinedAt && this.isSameQuote(t.quote, dto, photoUrls, contacts)) {
+      return this.toQuoteDto(t, r.quantity)!;
+    }
     const data = {
       unitPrice: dto.unitPrice,
       priceMayVary: !!dto.priceMayVary,
@@ -719,10 +744,11 @@ export class QuoteService {
     const withQuote = r.stores
       .filter((t) => t.quote)
       .sort((a, b) => a.quote!.createdAt.getTime() - b.quote!.createdAt.getTime());
-    const threadIds = await this.chat.threadIdsFor(
-      consumerId,
-      withQuote.map((t) => t.shopId).filter((v): v is string => !!v),
-    );
+    const quotedShopIds = withQuote.map((t) => t.shopId).filter((v): v is string => !!v);
+    const [threadIds, blockedShopIds] = await Promise.all([
+      this.chat.threadIdsFor(consumerId, quotedShopIds),
+      findBlockedShopIds(this.prisma, consumerId, quotedShopIds),
+    ]);
     // 정지·탈퇴한 사장님 가게는 예약을 받지 않으니(P-91) 그 견적은 고를 수도 예약할 수도 없게 먼저 보인다.
     // 전에는 고르고 예약 창을 다 채운 뒤에야 막혔고, 고르면 다른 가게 요청서 카드까지 정리됐다(12-23)
     const orderableStoreIds = await findCustomerOrderableStoreIds(
@@ -736,7 +762,11 @@ export class QuoteService {
       ...this.toQuoteDto(t, r.quantity, r.chosenTargetId === t.id)!,
       unseen: !t.quote!.consumerSeenAt,
       chosen: r.chosenTargetId === t.id,
-      canChoose: !reservationOrderId && !notOrderable(t) && canChoose(r, t.id, now, stalled),
+      canChoose:
+        !reservationOrderId &&
+        !notOrderable(t) &&
+        !(t.shopId && blockedShopIds.has(t.shopId)) &&
+        canChoose(r, t.id, now, stalled),
       threadId: (t.shopId && threadIds.get(t.shopId)) ?? null,
     }));
     if (withQuote.some((t) => !t.quote!.consumerSeenAt)) {
@@ -824,6 +854,12 @@ export class QuoteService {
     }
     const stalled = await this.chosenStalled(r, r.stores, now);
     if (!canChoose(r, target.id, now, stalled)) {
+      throw new BadRequestException(QUOTE_ERROR_MESSAGES.CANNOT_CHOOSE);
+    }
+    if (
+      target.shopId &&
+      (await findBlockedShopIds(this.prisma, consumerId, [target.shopId])).size > 0
+    ) {
       throw new BadRequestException(QUOTE_ERROR_MESSAGES.CANNOT_CHOOSE);
     }
     // 화면을 띄워 둔 사이 가게가 금액을 고쳤으면 옛 금액을 보고 고르지 않게(예약하기와 같은 확인, 12-23 검토)
