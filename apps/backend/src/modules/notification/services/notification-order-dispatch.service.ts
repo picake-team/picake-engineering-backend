@@ -293,7 +293,11 @@ export class NotificationOrderDispatchService {
       order.storeId,
     );
     if (!prefs.orderNotificationsEnabled) {
-      this.notificationGateway.emitSellerOrdersChanged(sellerUserId, { storeId: order.storeId });
+      // 화면은 주문 번호로 "이 탭에서 방금 바꾼 주문"을 걸러 두 번 불러오지 않는다
+      this.notificationGateway.emitSellerOrdersChanged(sellerUserId, {
+        storeId: order.storeId,
+        orderId,
+      });
       return;
     }
 

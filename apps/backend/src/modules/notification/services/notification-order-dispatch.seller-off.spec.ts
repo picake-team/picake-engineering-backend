@@ -52,7 +52,10 @@ describe("주문 알림을 끈 사장님", () => {
       orderNotificationsEnabled: false,
     });
     await newOrder();
-    expect(gateway.emitSellerOrdersChanged).toHaveBeenCalledWith("seller1", { storeId: "s1" });
+    expect(gateway.emitSellerOrdersChanged).toHaveBeenCalledWith("seller1", {
+      storeId: "s1",
+      orderId: "o1",
+    });
     expect(gateway.emitSellerNotification).not.toHaveBeenCalled();
     expect(sellerPush.sendOrderPush).not.toHaveBeenCalled();
   });

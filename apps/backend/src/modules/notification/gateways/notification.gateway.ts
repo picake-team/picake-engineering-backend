@@ -194,7 +194,7 @@ export class NotificationGateway
    * 주문이 새로 오거나 바뀌었다는 신호만(알림 글·소리 없음). 사장님이 "주문 알림 받기"를 꺼도 켜 둔 주문 목록·홈 숫자는
    * 바뀌어야 한다 — 전에는 끄면 이 신호까지 없어 새 예약이 새로고침 전까지 안 보였다(12-23 검토)
    */
-  emitSellerOrdersChanged(userId: string, payload: { storeId: string }): void {
+  emitSellerOrdersChanged(userId: string, payload: { storeId: string; orderId: string }): void {
     this.connectedUsers.get(userId)?.forEach((socketId) => {
       this.server.to(socketId).emit("seller_orders_changed", payload);
     });
