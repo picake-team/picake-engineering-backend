@@ -56,21 +56,35 @@ type ProductReviewResponseSource = {
   };
   product: {
     storeId: string;
+    name: string;
+    images: string[];
     store: { name: string };
   };
-  /** 공개 후기 응답에는 쓰지 않는다(아래 mapToReviewResponse). 내 후기만 읽어 온다 */
-  order?: ProductReviewWithUserAndProductStore["order"];
+  /** 공개 후기에는 고른 옵션(사이즈·맛)만 쓴다. 주문 전체는 내 후기만 읽어 온다 */
+  order?: { orderItems: ReviewOrderItem[] } | null;
 };
+
+type ReviewOrderItem = { sizeDisplayName: string | null; selectedOptions: Prisma.JsonValue };
 
 /** 마이페이지 내 후기 조회용 ProductReview 타입 (상품 요약 필드 포함) */
 type ProductReviewForMyReview = ProductReviewResponseSource & {
   order: ProductReviewWithUserAndProductStore["order"];
   product: ProductReviewResponseSource["product"] & {
-    name: string;
     salePrice: number;
-    images: string[];
   };
 };
+
+/** "1호 / 바닐라 / 큰초" — 사이즈와 고르는 옵션값만. 손님이 쓴 글(레터링)·올린 사진은 남에게 보이지 않는다 */
+function chosenOptionsLabel(item: ReviewOrderItem): string {
+  const options = Array.isArray(item.selectedOptions) ? item.selectedOptions : [];
+  const choices = options.flatMap((option) => {
+    const list = (option as { choices?: { label?: unknown }[] } | null)?.choices;
+    return Array.isArray(list) ? list.map((choice) => choice?.label) : [];
+  });
+  return [item.sizeDisplayName, ...choices]
+    .filter((label): label is string => typeof label === "string" && label !== "")
+    .join(" / ");
+}
 
 /**
  * 후기 매핑 유틸리티
@@ -93,6 +107,20 @@ export class ReviewMapperUtil {
   static readonly PRODUCT_STORE_INCLUDE = {
     product: {
       include: { store: { select: { name: true } } },
+    },
+  } as const;
+
+  /**
+   * 공개 후기에 보일 고른 옵션(사이즈·맛 등)만 읽는다. 예약자·입금자·환불 계좌·손님 글이 있는 주문 칸은 읽지 않는다
+   */
+  static readonly PUBLIC_ORDER_OPTIONS_INCLUDE = {
+    order: {
+      select: {
+        orderItems: {
+          select: { sizeDisplayName: true, selectedOptions: true },
+          orderBy: { id: "asc" },
+        },
+      },
     },
   } as const;
 
@@ -137,6 +165,7 @@ export class ReviewMapperUtil {
    * Prisma ProductReview 엔티티를 ReviewResponseDto로 변환 — 로그인 없이 누구나 보는 공개 후기용.
    * 주문(`order`)은 늘 null: 주문에는 예약자 이름·휴대폰·입금자명·환불 계좌가 들어 있어 공개 응답에 실으면 안 된다
    * (11-16 검토 — 그전에는 공개 후기 목록·상세가 주문 전체를 함께 돌려줬다). 주문은 내 후기(mapToMyReviewResponse)에만.
+   * 상품 이름·사진은 지금 상품의 것(주문 그림에는 손님 참고 사진이 들어갈 수 있다), 옵션은 고른 것만(레터링·요청 사항 빼고).
    * @param review - Prisma ProductReview 엔티티 (consumer, product.store 포함)
    * @returns ReviewResponseDto 객체
    */
@@ -146,6 +175,9 @@ export class ReviewMapperUtil {
       productId: review.productId,
       storeId: review.product.storeId,
       storeName: review.product.store.name,
+      productName: review.product.name,
+      productImageUrl: review.product.images[0] ?? null,
+      orderOptions: (review.order?.orderItems ?? []).map(chosenOptionsLabel).filter(Boolean),
       order: null,
       rating: review.rating,
       content: review.content,

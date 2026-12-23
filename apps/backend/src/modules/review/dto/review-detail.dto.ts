@@ -31,6 +31,24 @@ export class ReviewResponseDto {
   })
   storeName: string;
 
+  @ApiProperty({ description: "상품 이름(지금 상품)", example: "생크림 케이크" })
+  productName: string;
+
+  @ApiProperty({
+    description: "상품 대표 사진(지금 상품). 없으면 null",
+    example: "https://example.com/product-image.jpg",
+    nullable: true,
+  })
+  productImageUrl: string | null;
+
+  @ApiProperty({
+    description:
+      "주문 항목마다 고른 사이즈·옵션 한 줄. 손님이 쓴 레터링·요청 사항·사진과 금액은 싣지 않는다",
+    type: [String],
+    example: ["1호 / 바닐라 / 큰초"],
+  })
+  orderOptions: string[];
+
   @ApiProperty({
     description: "별점 (0.0 ~ 5.0)",
     example: 4.5,
@@ -88,7 +106,7 @@ export class ReviewResponseDto {
 
 /**
  * 마이페이지 내 후기 응답 DTO
- * `order` 연동과 함께 목록 UI용 상품 요약 필드를 제공합니다.
+ * `order` 연동과 함께 목록 UI용 상품 요약 필드를 제공합니다. 상품 이름·사진은 연결 주문이 있으면 주문 때 것이다.
  */
 export class MyReviewResponseDto extends ReviewResponseDto {
   @ApiProperty({
@@ -107,23 +125,8 @@ export class MyReviewResponseDto extends ReviewResponseDto {
 
   @ApiProperty({
     description:
-      "상품명. 연결 주문이 있으면 주문 시점 스냅샷(`order.productName`), 없으면 현재 상품명",
-    example: "해피퍼피 생일케이크",
-  })
-  productName: string;
-
-  @ApiProperty({
-    description:
       "상품 가격. 연결 주문이 있으면 주문 결제액(`order.totalPrice`), 없으면 현재 상품 판매가",
     example: 35000,
   })
   productPrice: number;
-
-  @ApiProperty({
-    description:
-      "상품 대표 이미지 URL. 연결 주문이 있으면 주문 시점 이미지, 없으면 현재 상품 대표 이미지",
-    example: "https://example.com/product-image.jpg",
-    nullable: true,
-  })
-  productImageUrl: string | null;
 }

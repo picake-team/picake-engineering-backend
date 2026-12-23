@@ -59,6 +59,7 @@ export class ReviewListService {
           select: ReviewMapperUtil.USER_INFO_SELECT,
         },
         ...ReviewMapperUtil.PRODUCT_STORE_INCLUDE,
+        ...ReviewMapperUtil.PUBLIC_ORDER_OPTIONS_INCLUDE,
       },
     });
 
@@ -111,6 +112,7 @@ export class ReviewListService {
           select: ReviewMapperUtil.USER_INFO_SELECT,
         },
         ...ReviewMapperUtil.PRODUCT_STORE_INCLUDE,
+        ...ReviewMapperUtil.PUBLIC_ORDER_OPTIONS_INCLUDE,
       },
     });
 
