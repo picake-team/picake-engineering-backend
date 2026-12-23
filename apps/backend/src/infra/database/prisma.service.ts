@@ -69,13 +69,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
    * @returns 연결 상태 (true: 연결됨, false: 연결 안됨)
    */
   async checkConnection(): Promise<boolean> {
-    if (!this.isConnected) {
-      return false;
-    }
-
     try {
-      // 간단한 쿼리로 연결 상태 확인
+      // 늘 실제로 물어본다. 한 번 끊긴 것을 기억해 바로 false를 돌려주면, DB가 돌아와 요청이 다 되는데도 /health는 다시 켤 때까지
+      // 503이라 감시가 "서버 멈춤"을 보낸 채 진짜 장애를 알아채지 못한다(12-23 검토). 끊긴 연결은 Prisma가 다시 붙인다
       await this.$queryRaw`SELECT 1`;
+      this.isConnected = true;
       return true;
     } catch (error) {
       this.isConnected = false;
@@ -83,8 +81,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         `데이터베이스 연결 상태 확인 실패: ${error instanceof Error ? error.message : String(error)}`,
       );
 
-      // 연결 실패는 중요한 이벤트이므로 Sentry로 전송
-      SentryUtil.captureException(error, "error", {
+      // 연결 실패는 중요한 이벤트이므로 Sentry로 전송(감시가 1분마다 물으므로 10분에 한 번만)
+      SentryUtil.captureExceptionThrottled("prisma-check-connection", 10 * 60_000, error, "error", {
         module: "prisma-service",
         operation: "check-connection",
       });
