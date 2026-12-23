@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import { StoreOwnershipUtil } from "@apps/backend/modules/store/utils/store-ownership.util";
@@ -319,7 +320,7 @@ export class ProductNaverImportService {
     if (!text) return null;
     const oneLine = text.replace(/\s+/g, " ").trim();
     return oneLine.length > NAVER_PRODUCT_SUMMARY_LENGTH
-      ? `${oneLine.slice(0, NAVER_PRODUCT_SUMMARY_LENGTH)}…`
+      ? `${cutText(oneLine, NAVER_PRODUCT_SUMMARY_LENGTH)}…`
       : oneLine;
   }
 }

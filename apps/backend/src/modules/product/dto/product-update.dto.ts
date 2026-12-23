@@ -9,7 +9,9 @@ import {
   IsEnum,
   Min,
   ArrayMaxSize,
+  Max,
 } from "class-validator";
+import { DB_INT_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import { Transform, Type } from "class-transformer";
 import {
   EnableStatus,
@@ -69,6 +71,7 @@ export class UpdateProductRequestDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   originalPrice?: number;
 
   @ApiPropertyOptional({
@@ -78,6 +81,7 @@ export class UpdateProductRequestDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   salePrice?: number;
 
   @ApiPropertyOptional({

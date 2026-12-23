@@ -18,6 +18,7 @@ import {
   ArrayMaxSize,
   Matches,
 } from "class-validator";
+import { DB_INT_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import { Transform, Type } from "class-transformer";
 import {
   EnableStatus,
@@ -77,6 +78,7 @@ export class CreateCakeSizeOptionDto {
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   price: number;
 
   @ApiProperty({
@@ -238,6 +240,7 @@ export class CreateProductRequestDto {
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   originalPrice: number;
 
   @ApiProperty({
@@ -247,6 +250,7 @@ export class CreateProductRequestDto {
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   salePrice: number;
 
   @ApiProperty({

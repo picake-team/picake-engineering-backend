@@ -1,10 +1,11 @@
-import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 
 import { AppModule } from "@apps/backend/app.module";
 import { API_PREFIX } from "@apps/backend/common/constants/app.constants";
 import { applyLargeJsonBodyRoutes } from "@apps/backend/common/config/body-limit.config";
+import { createGlobalPipes } from "@apps/backend/common/config/global-pipes.config";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { NotificationOrderDispatchService } from "@apps/backend/modules/notification/services/notification-order-dispatch.service";
 import { assertTestDatabase } from "@apps/backend/test/integration/db";
@@ -42,13 +43,7 @@ export async function createTestApp(): Promise<INestApplication> {
   SentryUtil.initialize(app.get(ConfigService));
 
   // main.ts와 동일한 전역 설정 (여기서 빠지면 실제 요청 파이프라인을 검증하는 의미가 없어짐)
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  app.useGlobalPipes(...createGlobalPipes());
   app.setGlobalPrefix(API_PREFIX);
 
   await app.init();

@@ -1,3 +1,4 @@
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import { ProductOrderMethod } from "@apps/backend/modules/product/constants/product.constants";
 import { productHasExtraPrice } from "@apps/backend/modules/product/utils/product-order-method.util";
 import {
@@ -198,8 +199,8 @@ export class ChatService {
     if (!store) throw new NotFoundException(CHAT_ERROR_MESSAGES.STORE_NOT_FOUND);
     const shop = await this.prisma.shop.upsert({
       where: { storeId },
-      create: { storeId, name: store.name.slice(0, 100) },
-      update: { name: store.name.slice(0, 100) },
+      create: { storeId, name: cutText(store.name, 100) },
+      update: { name: cutText(store.name, 100) },
       select: { id: true },
     });
     return { shopId: shop.id, store };
@@ -573,7 +574,7 @@ export class ChatService {
       data: {
         lastMessageAt: now,
         lastMessageSender: sender,
-        lastMessagePreview: preview.slice(0, 80),
+        lastMessagePreview: cutText(preview, 80),
         ...(sender === "CONSUMER"
           ? // 손님이 다시 말을 걸면 "다른 가게를 골랐어요" 잠금이 풀린다
             {
@@ -1274,7 +1275,7 @@ export class ChatService {
 
   /** 입점 전 가게(카카오 장소, 또는 운영자가 넣은 가게)의 가게 명부 줄 */
   async shopIdForUnentered(input: { kakaoPlaceId: string | null; name: string }): Promise<string> {
-    const name = input.name.slice(0, 100);
+    const name = cutText(input.name, 100);
     if (input.kakaoPlaceId) {
       const shop = await this.prisma.shop.upsert({
         where: { kakaoPlaceId: input.kakaoPlaceId },

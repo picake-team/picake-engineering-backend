@@ -19,6 +19,7 @@ import {
   Min,
   ValidateNested,
 } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import {
   QuoteCakeSize,
   QuoteCream,
@@ -495,6 +496,7 @@ export class QuoteRequestListQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page?: number = 1;
 
   @ApiPropertyOptional({ default: 20 })

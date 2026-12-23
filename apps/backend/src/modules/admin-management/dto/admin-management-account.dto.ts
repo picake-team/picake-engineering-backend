@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsEnum, IsInt, IsOptional, Max, Min } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import { AdminApprovalStatus } from "@apps/backend/infra/database/prisma/generated/client";
 import { PaginationMetaResponseDto } from "@apps/backend/common/dto/pagination-response.dto";
 import { SWAGGER_EXAMPLES } from "@apps/backend/modules/auth/constants/auth.constants";
@@ -18,6 +19,7 @@ export class AdminAccountListQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page?: number = 1;
 
   @ApiPropertyOptional({ description: "페이지당 항목 수", default: 20 })

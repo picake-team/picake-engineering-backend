@@ -10,6 +10,7 @@ import {
   IsNotEmpty,
   ValidateIf,
 } from "class-validator";
+import { DB_INT_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import {
   OptionalStringToNumber,
   OptionalStringToArray,
@@ -56,6 +57,7 @@ export class GetProductsRequestDto extends PaginationRequestDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   minPrice?: number;
 
   @ApiPropertyOptional({ description: "(필터) 최대 가격", example: 100000 })
@@ -63,6 +65,7 @@ export class GetProductsRequestDto extends PaginationRequestDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   maxPrice?: number;
 
   @ApiPropertyOptional({
