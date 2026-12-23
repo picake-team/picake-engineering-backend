@@ -191,6 +191,16 @@ export class NotificationGateway
   }
 
   /**
+   * 주문이 새로 오거나 바뀌었다는 신호만(알림 글·소리 없음). 사장님이 "주문 알림 받기"를 꺼도 켜 둔 주문 목록·홈 숫자는
+   * 바뀌어야 한다 — 전에는 끄면 이 신호까지 없어 새 예약이 새로고침 전까지 안 보였다(12-23 검토)
+   */
+  emitSellerOrdersChanged(userId: string, payload: { storeId: string }): void {
+    this.connectedUsers.get(userId)?.forEach((socketId) => {
+      this.server.to(socketId).emit("seller_orders_changed", payload);
+    });
+  }
+
+  /**
    * 채팅 "새 글 있음" 신호(기획 I-11). 글 내용은 싣지 않고, 받으면 웹이 채팅 주소로 다시 가져온다.
    * 같은 계정의 여러 기기(PC·폰)에 모두 보낸다.
    */
