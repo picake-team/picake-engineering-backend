@@ -266,7 +266,7 @@ Sentry에서 태그: `responseId: 1706004000000-error-uuid-hex`
 2. extra: 키 이름(password·token·phone·email 등)으로 가리고(`SensitiveDataUtil.maskSensitiveFields`), 안의 문자열도 1번처럼 가린다
 3. 요청: 본문과 쿠키는 보내지 않는다. 머리글은 살피는 데 쓰는 것(`KEPT_REQUEST_HEADERS` — host·user-agent·content-type·content-length·accept-language·origin·referer)만 남긴다. SDK는 `sendDefaultPii: false`여도 로그인 토큰(`authorization`)과 관리자 키(`x-admin-api-key`)를 그대로 붙인다(2026-12-23 실제 SDK 10.78과 가짜 수집 서버로 확인)
 4. 바깥으로 부른 요청 기록(http breadcrumb): 주소의 `?` 뒤(`http.query`)를 뺀다. 공공데이터 키(`serviceKey`)가 실린다
-5. 주소·transaction 어디에 있든 견적 링크 열쇠(`/quote-links/…`, `/q/…`)와 `latitude`·`longitude` 값을 지운다
+5. 주소·transaction 어디에 있든 견적 링크 열쇠(`/quote-links/…`, `/q/…`), 디스코드 웹후크 열쇠(`/webhooks/번호/…`), `latitude`·`longitude` 값을 지운다
 
 `ErrorResponseInterceptor`의 `sanitizeError`·`maskSensitiveFields`는 서버 로그용이다(검증 환경에서만 찍힘).
 

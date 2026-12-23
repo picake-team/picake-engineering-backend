@@ -117,6 +117,10 @@ describe("SentryUtil.scrubEvent", () => {
           },
         },
         { category: "console", data: { arguments: ["손님 010-1234-5678"], logger: "console" } },
+        {
+          category: "http",
+          data: { url: "https://discord.com/api/webhooks/123456/aB-c_열쇠", "http.method": "POST" },
+        },
       ],
     } as unknown as ErrorEvent;
 
@@ -131,6 +135,9 @@ describe("SentryUtil.scrubEvent", () => {
       arguments: ["손님 010-****-5678"],
       logger: "console",
     });
+    expect(scrubbed.breadcrumbs?.[2]?.data?.url).toBe(
+      "https://discord.com/api/webhooks/123456/****",
+    );
   });
 });
 

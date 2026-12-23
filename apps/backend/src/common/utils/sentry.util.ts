@@ -176,6 +176,8 @@ export class SentryUtil {
         // 사장님 견적 링크의 열쇠(그 가게로 견적을 보내는 권한)와 손님 위치 — 손님 웹 link-token.util과 같은 것
         .replace(/(\/(?:quote-links|q)\/)[A-Za-z0-9_-]+/g, "$1****")
         .replace(/\b((?:latitude|longitude)=)[^&#\s"'<>]+/g, "$1****")
+        // 디스코드 웹후크 주소는 길 자체가 열쇠다(운영 알림을 보낸 기록이 바깥 요청 breadcrumb에 남는다)
+        .replace(/(\/webhooks\/\d+\/)[^/?#\s"'<>]+/g, "$1****")
     );
   }
 
