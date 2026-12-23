@@ -88,6 +88,22 @@ describe("가게 목록 동네 거르기 (integration)", () => {
     expect(count("전남", "담양·장성")).toBe(1);
   });
 
+  it("인천의 새 구(제물포·영종·서해·검단)와 옛 구 이름 주소를 모두 찾는다(2026-07-01 개편)", async () => {
+    const service = newService();
+    const seohae = await storeAt("인천 서해구 청라라임로 1");
+    const oldSeogu = await storeAt("인천 서구 가정로 1");
+    const geomdan = await storeAt("인천 검단구 완정로 1");
+    const jemulpo = await storeAt("인천 제물포구 송림로 1");
+    await storeAt("인천 남동구 구월로 1");
+
+    expect(await idsFor(service, "인천:서해구,인천:서구")).toEqual([seohae, oldSeogu].sort());
+    expect(await idsFor(service, "인천:검단구")).toEqual([geomdan]);
+    expect(await idsFor(service, "인천:제물포구,인천:동구,인천:중구")).toEqual([jemulpo]);
+    const incheon = (await service.getRegionCounts()).find((g) => g.depth1.label === "인천")!;
+    expect(incheon.depth2.find((d) => d.label === "서해구")!.storeCount).toBe(2);
+    expect(incheon.depth2.find((d) => d.label === "전지역")!.storeCount).toBe(5);
+  });
+
   it("동네별 가게 수도 같은 규칙으로 센다", async () => {
     await storeAt("대구 달서구 월배로 1");
     await storeAt("부산 해운대구 해운대로 1");

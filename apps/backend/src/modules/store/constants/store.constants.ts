@@ -143,6 +143,10 @@ export const SWAGGER_EXAMPLES = {
  * 시/도(1depth) 및 구/군(2depth) JSON 구조
  * - 프론트: label 기준으로 메뉴 노출
  * - 백엔드: searchKeywords 기준으로 주소 매칭
+ *
+ * 우편번호 검색·카카오가 주는 지금 이름과 같아야 그 가게가 나온다. 행정구역이 바뀌면 여기와 손님 웹
+ * `region-coordinates.constant.ts`를 같이 고친다(견주는 법: picake-hq `picake-whole-review/region-names.cjs`).
+ * 광주·전남은 2026-07-01에 "전남광주통합특별시"로 합쳐졌지만 표는 나눠 둔다(region-filter.util이 가름)
  */
 export const STORE_REGION_DEPTHS = [
   {
@@ -220,15 +224,18 @@ export const STORE_REGION_DEPTHS = [
   {
     depth1: { label: "인천", searchKeywords: ["인천"] },
     depth2: [
+      // 2026-07-01 인천 구 개편: 중구·동구 → 제물포구·영종구, 서구 → 서해구·검단구(2026-12-23 카카오·우편번호 검색으로 확인).
+      // 옛 이름으로 적힌 주소는 땅이 가장 많이 겹치는 새 구에 둔다
       { label: "전지역", searchKeywords: ["전지역"] },
+      { label: "검단구", searchKeywords: ["검단구"] },
       { label: "계양구", searchKeywords: ["계양구"] },
       { label: "남동구", searchKeywords: ["남동구"] },
-      { label: "동구", searchKeywords: ["동구"] },
       { label: "미추홀구", searchKeywords: ["미추홀구"] },
       { label: "부평구", searchKeywords: ["부평구"] },
-      { label: "서구", searchKeywords: ["서구"] },
+      { label: "서해구", searchKeywords: ["서해구", "서구"] },
       { label: "연수구", searchKeywords: ["연수구"] },
-      { label: "중구", searchKeywords: ["중구"] },
+      { label: "영종구", searchKeywords: ["영종구"] },
+      { label: "제물포구", searchKeywords: ["제물포구", "동구", "중구"] },
       { label: "강화·옹진", searchKeywords: ["강화군", "옹진군"] },
     ],
   },
