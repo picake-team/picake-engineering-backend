@@ -17,6 +17,17 @@ const order = {
   productName: "주문 때 상품명",
   totalPrice: 30000,
   productImages: ["https://cdn.example.com/order.jpg"],
+  orderItems: [
+    {
+      sizeDisplayName: "1호",
+      selectedOptions: [
+        { type: "SINGLE_SELECT", name: "맛", choices: [{ label: "바닐라", price: 2000 }] },
+        { type: "TEXT", name: "레터링", text: "지수야 생일 축하해" },
+        { type: "IMAGE", name: "참고", imageUrls: ["https://cdn.example.com/mine.jpg"] },
+      ],
+    },
+    { sizeDisplayName: null, selectedOptions: [] },
+  ],
 };
 
 const review = {
@@ -56,6 +67,20 @@ describe("후기 응답 — 공개 후기에는 주문(예약자 개인정보)�
     }
   });
 
+  // 12-23 검토: 상품·가게 화면의 후기에 늘 같은 가짜 상품("해피퍼피 생일케이크 35,000원")이 보였다 — 화면에 줄 값이 없었다
+  it("공개 후기에는 상품 이름·사진과 고른 옵션만 싣는다(손님이 쓴 글·올린 사진·금액 없이)", () => {
+    const res = ReviewMapperUtil.mapToReviewResponse(review as never);
+    expect(res).toMatchObject({
+      productName: "지금 상품명",
+      productImageUrl: null,
+      orderOptions: ["1호 / 바닐라"],
+    });
+    const json = JSON.stringify(res);
+    for (const mine of ["지수야", "mine.jpg", "order.jpg", "30000", "2000"]) {
+      expect(json).not.toContain(mine);
+    }
+  });
+
   it("내 후기 변환은 본인 주문을 그대로 붙인다(마이페이지 후기 화면이 주문 옵션을 씀)", () => {
     const mapped = { id: "order-1", mapped: true };
     const spy = vi.spyOn(OrderMapperUtil, "mapToOrderResponse").mockReturnValue(mapped as never);
@@ -69,7 +94,7 @@ describe("후기 응답 — 공개 후기에는 주문(예약자 개인정보)�
     expect(res.orderId).toBe("order-1");
   });
 
-  it("공개 후기 목록 쿼리는 주문을 읽어 오지 않는다", async () => {
+  it("공개 후기 목록 쿼리는 주문에서 고른 옵션만 읽는다(개인정보 칸은 읽지 않는다)", async () => {
     const prisma = mockDeep<PrismaService>();
     prisma.product.findUnique.mockResolvedValue({ id: "product-1" } as never);
     prisma.store.findFirst.mockResolvedValue({ id: "store-1" } as never);
@@ -89,7 +114,14 @@ describe("후기 응답 — 공개 후기에는 주문(예약자 개인정보)�
     });
 
     for (const [args] of prisma.productReview.findMany.mock.calls) {
-      expect(args?.include).not.toHaveProperty("order");
+      expect((args?.include as { order?: unknown }).order).toEqual({
+        select: {
+          orderItems: {
+            select: { sizeDisplayName: true, selectedOptions: true },
+            orderBy: { id: "asc" },
+          },
+        },
+      });
     }
     expect(prisma.productReview.findMany).toHaveBeenCalledTimes(2);
   });
