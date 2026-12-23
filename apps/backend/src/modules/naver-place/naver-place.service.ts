@@ -16,6 +16,7 @@ import {
 import {
   extractNaverPlaceId,
   extractNaverShortCode,
+  pickNaverLink,
   NAVER_PLACE_ID_REGEX,
 } from "@apps/backend/modules/naver-place/utils/naver-place-url.util";
 import {
@@ -94,7 +95,7 @@ export class NaverPlaceService {
    * 링크에서 플레이스 ID를 찾습니다. 단축 링크(naver.me)는 리다이렉트를 따라갑니다.
    */
   private async resolvePlaceId(url: string): Promise<string> {
-    let current = url.trim();
+    let current = pickNaverLink(url);
     for (let i = 0; i <= NAVER_SHORT_URL_MAX_REDIRECTS; i++) {
       const placeId = extractNaverPlaceId(current);
       if (placeId) return placeId;

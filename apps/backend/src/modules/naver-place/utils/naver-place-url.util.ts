@@ -22,6 +22,16 @@ export function parseNaverUrl(input: string): URL | null {
   }
 }
 
+/**
+ * 붙여 넣은 글에서 네이버 주소만 꺼낸다. 네이버 지도 앱 "공유"로 복사하면 "[네이버 지도] 가게 이름 주소 https://naver.me/…"처럼
+ * 글과 함께 오고, 한 줄 칸에 붙여 넣으면 줄바꿈도 사라진다. 그대로 읽히거나 글 속에 주소가 없으면 받은 그대로.
+ */
+export function pickNaverLink(text: string): string {
+  const trimmed = text.trim();
+  if (extractNaverPlaceId(trimmed) || extractNaverShortCode(trimmed)) return trimmed;
+  return trimmed.match(/https?:\/\/[^\s가-힣]+/i)?.[0] ?? trimmed;
+}
+
 /** 단축 링크 코드: 영문·숫자만 (예: naver.me/xAbCdEf 의 xAbCdEf) */
 export const NAVER_SHORT_CODE_REGEX = /^[A-Za-z0-9]{1,30}$/;
 
