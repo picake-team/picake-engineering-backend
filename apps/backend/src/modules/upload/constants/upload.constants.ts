@@ -77,6 +77,11 @@ export const UPLOAD_CONSTANTS = {
  */
 export const UPLOAD_ERROR_MESSAGES = {
   FILE_NOT_UPLOADED: "파일이 업로드되지 않았어요.",
+  /**
+   * 받지 않는 형식·이름만 바꾼 파일. 손님·사장님 화면에 그대로 보여서 확장자·MIME 같은 말을 쓰지 않는다
+   * (까닭은 서버 기록에만 남긴다, 12-23 검토 — "지원하지 않는 파일 형식입니다: .heic"이 그대로 보였다)
+   */
+  NOT_ALLOWED_PHOTO: "이 파일은 올릴 수 없어요. JPG·PNG 사진으로 골라 주세요.",
 } as const;
 
 export const SWAGGER_EXAMPLES = {

@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { UPLOAD_CONSTANTS } from "../constants/upload.constants";
+import { UPLOAD_CONSTANTS, UPLOAD_ERROR_MESSAGES } from "../constants/upload.constants";
 import * as path from "path";
 import * as crypto from "crypto";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
@@ -142,13 +142,13 @@ export class FileValidator {
     // 확장자가 없는 경우
     if (!ext) {
       LoggerUtil.log(`파일 확장자 검증 실패: 확장자 없음 - filename: ${filename}`);
-      throw new BadRequestException("파일 확장자가 필요합니다.");
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
 
     // 차단된 확장자인 경우
     if (UPLOAD_CONSTANTS.BLOCKED_EXTENSIONS.includes(ext)) {
       LoggerUtil.log(`파일 확장자 검증 실패: 차단된 확장자 - filename: ${filename}, ext: ${ext}`);
-      throw new BadRequestException(`업로드가 허용되지 않은 파일 형식입니다: ${ext}`);
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
 
     // 허용된 확장자인지 확인
@@ -156,7 +156,7 @@ export class FileValidator {
       LoggerUtil.log(
         `파일 확장자 검증 실패: 지원하지 않는 확장자 - filename: ${filename}, ext: ${ext}`,
       );
-      throw new BadRequestException(`지원하지 않는 파일 형식입니다: ${ext}`);
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
   }
 
@@ -166,12 +166,12 @@ export class FileValidator {
   static validateMimeType(mimetype: string): void {
     if (!mimetype || typeof mimetype !== "string") {
       LoggerUtil.log(`파일 MIME 타입 검증 실패: 타입 정보 없음 - mimetype: ${mimetype}`);
-      throw new BadRequestException("파일 타입 정보가 올바르지 않아요.");
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
 
     if (!UPLOAD_CONSTANTS.ALLOWED_MIME_TYPES.includes(mimetype)) {
       LoggerUtil.log(`파일 MIME 타입 검증 실패: 지원하지 않는 타입 - mimetype: ${mimetype}`);
-      throw new BadRequestException(`지원하지 않는 파일 타입입니다: ${mimetype}`);
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
   }
 
@@ -264,16 +264,14 @@ export class FileValidator {
       LoggerUtil.log(
         `파일 확장자-MIME 타입 일치 검증 실패: 지원하지 않는 확장자 - filename: ${filename}, ext: ${ext}`,
       );
-      throw new BadRequestException(`지원하지 않는 파일 확장자입니다: ${ext}`);
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
 
     if (!expectedMimes.includes(mimetype)) {
       LoggerUtil.log(
         `파일 확장자-MIME 타입 일치 검증 실패: 타입 불일치 - filename: ${filename}, ext: ${ext}, mimetype: ${mimetype}`,
       );
-      throw new BadRequestException(
-        `파일 확장자(${ext})와 MIME 타입(${mimetype})이 일치하지 않습니다.`,
-      );
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
   }
 
@@ -318,7 +316,7 @@ export class FileValidator {
       LoggerUtil.log(
         `파일 매직 바이트 검증 실패: 지원하지 않는 형식 - filename: ${filename}, ext: ${ext}, mimetype: ${mimetype}`,
       );
-      throw new BadRequestException("지원하지 않는 파일 형식이에요.");
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
 
     const extOk = allowedByExt[ext].includes(detected);
@@ -328,7 +326,7 @@ export class FileValidator {
       LoggerUtil.log(
         `파일 매직 바이트 검증 실패: 내용 불일치 - filename: ${filename}, ext: ${ext}, mimetype: ${mimetype}, detected: ${detected}`,
       );
-      throw new BadRequestException("파일 내용과 확장자/타입이 일치하지 않아요.");
+      throw new BadRequestException(UPLOAD_ERROR_MESSAGES.NOT_ALLOWED_PHOTO);
     }
   }
 

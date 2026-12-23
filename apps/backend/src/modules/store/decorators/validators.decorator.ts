@@ -112,7 +112,7 @@ export class IsValidStoreNameConstraint implements ValidatorConstraintInterface 
       return "스토어 이름을 2자 이상 입력해주세요.";
     }
     if (this.errorType === "30자초과") {
-      return "스토어 이름은 30자 이하여야 합니다.";
+      return "스토어 이름은 30자까지 쓸 수 있어요.";
     }
     if (this.errorType === "특수문자") {
       return "스토어 이름은 한글, 영문, 숫자만 사용할 수 있어요.";
@@ -193,7 +193,7 @@ export class IsValidStorePhoneNumberConstraint implements ValidatorConstraintInt
       return "스토어 연락처를 입력해주세요.";
     }
     if (this.errorType === "길이") {
-      return "스토어 연락처는 8자 이상 20자 이하여야 합니다.";
+      return "스토어 연락처는 8~20자로 적어 주세요.";
     }
     if (this.errorType === "형식") {
       return "스토어 연락처는 숫자, 하이픈(-), 공백, 괄호, + 만 사용할 수 있어요.";
@@ -242,7 +242,7 @@ export class IsValidDetailAddressConstraint implements ValidatorConstraintInterf
       return "상세주소를 2자 이상 입력해주세요.";
     }
     if (this.errorType === "1000자초과") {
-      return "상세주소는 1000자 이하여야 합니다.";
+      return "상세주소는 1,000자까지 쓸 수 있어요.";
     }
     return "상세주소를 입력해주세요.";
   }
@@ -278,7 +278,7 @@ export class IsValidBankAccountNumberConstraint implements ValidatorConstraintIn
       return "계좌번호를 입력해주세요.";
     }
     if (this.errorType === "길이") {
-      return "계좌번호는 4자 이상 30자 이하여야 합니다.";
+      return "계좌번호는 4~30자로 적어 주세요.";
     }
     if (this.errorType === "형식") {
       return "계좌번호는 숫자, 하이픈(-), 공백만 사용할 수 있어요.";
@@ -319,7 +319,7 @@ export class IsValidAccountHolderNameConstraint implements ValidatorConstraintIn
       return "예금주명을 입력해주세요.";
     }
     if (this.errorType === "길이") {
-      return "예금주명은 2자 이상 30자 이하여야 합니다.";
+      return "예금주는 2~30자로 적어 주세요.";
     }
     if (this.errorType === "문자") {
       return "예금주명은 한글, 영문, 숫자만 사용할 수 있어요.";
