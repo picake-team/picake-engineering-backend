@@ -1,3 +1,4 @@
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import {
   CHAT_BLOCKED_WORDS,
   CHAT_LIMITS,
@@ -55,7 +56,7 @@ export function buildPreview(input: {
   const shown = (input.maskedText ?? input.text ?? "").replace(/\s+/g, " ").trim();
   if (!shown) return input.imageCount > 0 ? "사진을 보냈어요" : "";
   return shown.length > CHAT_LIMITS.PREVIEW_MAX
-    ? `${shown.slice(0, CHAT_LIMITS.PREVIEW_MAX)}…`
+    ? `${cutText(shown, CHAT_LIMITS.PREVIEW_MAX)}…`
     : shown;
 }
 

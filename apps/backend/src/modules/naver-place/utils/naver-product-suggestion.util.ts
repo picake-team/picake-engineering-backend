@@ -2,6 +2,7 @@ import {
   CakeSizeDisplayName,
   CUSTOM_OPTION_LIMITS,
 } from "@apps/backend/modules/product/constants/product.constants";
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import { NAVER_PRODUCT_WARNINGS } from "@apps/backend/modules/naver-place/constants/naver-booking.constants";
 import type {
   NaverBookingItem,
@@ -93,7 +94,7 @@ function toGroupName(categoryName: string | null): string {
   if (!cleaned || /^사이즈$/.test(cleaned)) return NAVER_EXTRA_GROUP_NAME;
   // "케이크 맛 선택"처럼 맛 분류는 손님이 알아보기 쉽게 "맛"으로 줄인다
   if (FLAVOR_CATEGORY.test(cleaned)) return NAVER_FLAVOR_GROUP_NAME;
-  return cleaned.slice(0, GROUP_NAME_MAX);
+  return cutText(cleaned, GROUP_NAME_MAX);
 }
 
 /** 옵션 이름에서 Picake 사이즈 표시명을 찾는다 (여러 개면 판단하지 않음) */

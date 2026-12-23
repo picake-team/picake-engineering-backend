@@ -16,7 +16,7 @@ export class IsValidBusinessNoConstraint implements ValidatorConstraintInterface
   validate(businessNo: string): boolean {
     const BUSINESS_NO_PATTERN = /^\d{10}$/; // 사업자등록번호: 10자리 숫자
 
-    if (!businessNo || !businessNo.trim()) {
+    if (typeof businessNo !== "string" || !businessNo.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -61,7 +61,7 @@ export class IsValidRepresentativeNameConstraint implements ValidatorConstraintI
   validate(representativeName: string): boolean {
     const REPRESENTATIVE_NAME_PATTERN = /^[가-힣\s()&.,-]+$/; // 대표자명 허용 문자: 한글, 공백, 괄호(), &, ., ,, -
 
-    if (!representativeName || !representativeName.trim()) {
+    if (typeof representativeName !== "string" || !representativeName.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -126,7 +126,7 @@ export class IsValidStartDateConstraint implements ValidatorConstraintInterface 
   validate(startDate: string): boolean {
     const START_DATE_PATTERN = /^\d{8}$/; // 개업일: YYYYMMDD 8자리 숫자
 
-    if (!startDate || !startDate.trim()) {
+    if (typeof startDate !== "string" || !startDate.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -195,7 +195,7 @@ export class IsValidBusinessNameConstraint implements ValidatorConstraintInterfa
   private errorType: string = "";
 
   validate(businessName: string): boolean {
-    if (!businessName || !businessName.trim()) {
+    if (typeof businessName !== "string" || !businessName.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -249,7 +249,7 @@ export class IsValidBusinessSectorConstraint implements ValidatorConstraintInter
   private errorType: string = "";
 
   validate(businessSector: string): boolean {
-    if (!businessSector || !businessSector.trim()) {
+    if (typeof businessSector !== "string" || !businessSector.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -294,7 +294,7 @@ export class IsValidBusinessTypeConstraint implements ValidatorConstraintInterfa
   private errorType: string = "";
 
   validate(businessType: string): boolean {
-    if (!businessType || !businessType.trim()) {
+    if (typeof businessType !== "string" || !businessType.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -341,7 +341,7 @@ export class IsValidPermissionManagementNumberConstraint implements ValidatorCon
   validate(prmmiMnno: string): boolean {
     const PERMISSION_MANAGEMENT_NUMBER_PATTERN = /^\d{4}-[가-힣]+-\d{4}$/; // 인허가관리번호: YYYY-한글지역명-숫자4자리
 
-    if (!prmmiMnno || !prmmiMnno.trim()) {
+    if (typeof prmmiMnno !== "string" || !prmmiMnno.trim()) {
       this.errorType = "미입력";
       return false;
     }

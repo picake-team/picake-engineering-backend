@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type, Transform } from "class-transformer";
 import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 
 export class SellerNotificationListQueryDto {
   @ApiProperty({ description: "스토어 ID (cuid)" })
@@ -19,6 +20,7 @@ export class SellerNotificationListQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page?: number = 1;
 
   @ApiPropertyOptional({ default: 20 })

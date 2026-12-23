@@ -10,6 +10,7 @@ import {
   ValidateIf,
   Matches,
 } from "class-validator";
+import { DB_INT_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import { IsValidRegionsParam } from "@apps/backend/modules/store/decorators/validators.decorator";
 import { ProductCategoryTypesTransform } from "@apps/backend/modules/product/utils/product-category.util";
 import {
@@ -86,6 +87,7 @@ export class GetStoresRequestDto extends PaginationRequestDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   minPrice?: number;
 
   @ApiPropertyOptional({
@@ -97,6 +99,7 @@ export class GetStoresRequestDto extends PaginationRequestDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(DB_INT_MAX)
   maxPrice?: number;
 
   @ApiPropertyOptional({

@@ -1,5 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { IsNotEmpty, IsNumber, Min, Max } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import { StringToNumber } from "@apps/backend/common/decorators/transform.decorator";
 
 /**
@@ -15,6 +16,7 @@ export class PaginationRequestDto {
   @IsNotEmpty()
   @IsNumber()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page: number;
 
   @ApiProperty({
