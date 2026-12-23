@@ -63,6 +63,9 @@ describe("업로드 주소 꼴(11-17 검토: 꼴을 바꾼 남의 파일 주소)
   it("업로드 키는 uploads/ 아래 한 조각만", () => {
     expect(isUploadKey("uploads/1_ab.jpg")).toBe(true);
     expect(isUploadKey("uploads/a/b.jpg")).toBe(false);
+    // 목록용 작은 사진 주소로는 남의 파일을 지울 수 없다(12-23 검토)
+    expect(isUploadKey("uploads/1_ab_t.jpg")).toBe(true);
+    expect(isUploadKey("uploads/1_ab_s.jpg")).toBe(false);
     expect(isUploadKey("backups/x")).toBe(false);
     expect(isUploadKey("uploads/..jpg")).toBe(false);
   });

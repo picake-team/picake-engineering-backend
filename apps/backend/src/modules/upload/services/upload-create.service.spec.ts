@@ -5,6 +5,8 @@ const s3Constructed: unknown[] = [];
 const s3Sent: Array<{ input: Record<string, unknown> }> = [];
 /** 있으면 S3 send가 이 오류로 실패한다 */
 let s3Failure: unknown = null;
+/** 있으면 다음 한 번만 실패한다 */
+let s3FailOnce: unknown = null;
 
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
@@ -13,13 +15,20 @@ vi.mock("@aws-sdk/client-s3", () => ({
     }
     send = vi.fn(async (command: { input: Record<string, unknown> }) => {
       if (s3Failure) throw s3Failure;
+      if (s3FailOnce) {
+        const once = s3FailOnce;
+        s3FailOnce = null;
+        throw once;
+      }
       s3Sent.push(command);
     });
   },
   PutObjectCommand: class {
     constructor(public input: Record<string, unknown>) {}
   },
-  DeleteObjectCommand: class {},
+  DeleteObjectCommand: class {
+    constructor(public input: Record<string, unknown>) {}
+  },
 }));
 
 import sharp from "sharp";
@@ -93,13 +102,58 @@ describe("UploadCreateService.uploadFile — 사진을 줄여 저장(2026-12-02 
       buffer,
     });
 
-    expect(url).toMatch(/^https:\/\/static-staging\.picakes\.com\/uploads\/\d+_[0-9a-f]{8}\.jpg$/);
-    const input = s3Sent[0].input;
-    expect(input.Key).toMatch(/^uploads\/\d+_[0-9a-f]{8}\.jpg$/);
+    expect(url).toMatch(
+      /^https:\/\/static-staging\.picakes\.com\/uploads\/\d+_[0-9a-f]{8}_t\.jpg$/,
+    );
+    // 목록용 작은 사진(_s)이 먼저, 큰 사진(_t)이 나중
+    const [small, input] = s3Sent.map((c) => c.input);
+    expect(small.Key).toBe((input.Key as string).replace("_t.jpg", "_s.jpg"));
+    expect(small.ContentType).toBe("image/jpeg");
+    const smallMeta = await sharp(small.Body as Buffer).metadata();
+    expect([smallMeta.width, smallMeta.height]).toEqual([640, 427]);
+    expect(input.Key).toMatch(/^uploads\/\d+_[0-9a-f]{8}_t\.jpg$/);
     expect(input.ContentType).toBe("image/jpeg");
     expect(input.CacheControl).toBe("public, max-age=31536000, immutable");
     const meta = await sharp(input.Body as Buffer).metadata();
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 1600, 1067]);
+  });
+
+  it("작은 사진을 못 올리면 표시 없이 큰 사진만 — 올리기는 막지 않는다", async () => {
+    const service = new UploadCreateService(config(base));
+    const buffer = await sharp({
+      create: { width: 1600, height: 1600, channels: 3, background: "#c08060" },
+    })
+      .jpeg()
+      .toBuffer();
+    s3FailOnce = new Error("S3 느림");
+    const url = await service.uploadFile({ originalname: "a.jpg", mimetype: "image/jpeg", buffer });
+    expect(url).toMatch(/\/uploads\/\d+_[0-9a-f]{8}\.jpg$/);
+  });
+
+  it("원래 작은 사진(640 이하)은 하나만 올린다", async () => {
+    const service = new UploadCreateService(config(base));
+    const buffer = await sharp({
+      create: { width: 600, height: 400, channels: 3, background: "#c08060" },
+    })
+      .jpeg()
+      .toBuffer();
+    await service.uploadFile({ originalname: "a.jpg", mimetype: "image/jpeg", buffer });
+    expect(s3Sent.map((c) => c.input.Key)).toEqual([
+      expect.stringMatching(/^uploads\/\d+_[0-9a-f]{8}\.jpg$/),
+    ]);
+  });
+
+  it("큰 사진을 지우면 작은 사진도 지운다", async () => {
+    const service = new UploadCreateService(config({ ...base, CLOUDFRONT_DOMAIN: "cdn.test" }));
+    await service.deleteFilesByUrl([
+      "https://cdn.test/uploads/1_ab_t.png",
+      "https://cdn.test/uploads/2_cd.jpg",
+    ]);
+    expect(s3Sent.map((c) => c.input.Key)).toEqual([
+      "uploads/1_ab_s.png",
+      "uploads/1_ab_t.png",
+      "uploads/2_cd.jpg",
+    ]);
   });
 
   it("줄이지 못하는 파일(GIF)은 원본 그대로 원래 이름·형식으로 올린다", async () => {
