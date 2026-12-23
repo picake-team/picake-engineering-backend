@@ -1,3 +1,5 @@
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
+
 /**
  * 운영자 실시간 알림 문구(기획 I-56, 디스코드 【PICAKE】운영).
  * 지금 단계(첫 실제 가게 확보)에서 운영자가 바로 손을 써야 하는 일만 보낸다. 사람 이름·연락처는 넣지 않고 관리자 화면 링크로 연다.
@@ -18,7 +20,7 @@ export function plainText(text: string | null | undefined): string {
 }
 
 function clip(text: string, max = FIELD_MAX): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return text.length > max ? `${cutText(text, max - 1)}…` : text;
 }
 
 /** 주소에서 "서울 마포구"처럼 시·구까지만 */

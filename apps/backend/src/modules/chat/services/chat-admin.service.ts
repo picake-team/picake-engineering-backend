@@ -1,3 +1,4 @@
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import {
   BadRequestException,
   ConflictException,
@@ -245,13 +246,15 @@ export class ChatAdminService {
       await tx.chatReport.update({
         where: { id: report.id },
         data: {
-          resolution: [
-            dto.action === "HIDE_MESSAGE" ? `메시지 ${hidden}개 가림` : "그대로 둠",
-            dto.note?.trim(),
-          ]
-            .filter(Boolean)
-            .join(" · ")
-            .slice(0, 200),
+          resolution: cutText(
+            [
+              dto.action === "HIDE_MESSAGE" ? `메시지 ${hidden}개 가림` : "그대로 둠",
+              dto.note?.trim(),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            200,
+          ),
         },
       });
     });
