@@ -1,3 +1,4 @@
+import { cutText } from "@apps/backend/common/utils/storable-text.util";
 import type { ProductDescriptionDraftRequestDto } from "@apps/backend/modules/product-naver/dto/product-naver.dto";
 
 /** 판매자가 확인해야 할 곳에 넣는 표시 */
@@ -89,7 +90,7 @@ export function parseDescriptionDraft(
           .map((v) => v.trim())
           .filter((v) => v.length > 0)
           .slice(0, max)
-          .map((v) => (v.length > maxLength ? v.slice(0, maxLength) : v))
+          .map((v) => (v.length > maxLength ? cutText(v, maxLength) : v))
       : null;
 
   const paragraphs = clean(parsed?.paragraphs, MAX_PARAGRAPHS, MAX_PARAGRAPH_LENGTH);

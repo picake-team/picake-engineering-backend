@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   UseGuards,
+  ParseEnumPipe,
 } from "@nestjs/common";
 import { ApiExtraModels, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
@@ -63,7 +64,7 @@ export class AdminTermsController {
   @ApiQuery({ name: "type", enum: TermsType })
   @SwaggerResponse(200, { dataDto: TermsVersionListResponseDto })
   @SwaggerAuthResponses()
-  async listVersions(@Query("type") type: TermsType) {
+  async listVersions(@Query("type", new ParseEnumPipe(TermsType)) type: TermsType) {
     return await this.termsService.listVersionsByType(type);
   }
 

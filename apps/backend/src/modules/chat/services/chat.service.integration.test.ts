@@ -99,6 +99,18 @@ describe("채팅 (integration)", () => {
     expect(list.threads[0].lastMessagePreview).toBe("한 가지 더요");
   });
 
+  // 12-23: 미리보기(40자)를 자르는 자리에 이모지가 걸리면 반쪽 글자가 남아 DB가 받지 않았다 — 글은 저장됐는데 보낸 쪽은
+  // "보내지 못했어요"가 되풀이되고 가게에는 알림이 가지 않았다
+  it("미리보기를 자르는 자리에 이모지가 있어도 보내지고 알림이 간다", async () => {
+    const { chat, consumer, store, afterMessage } = await build();
+    await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
+    const text = `${"가".repeat(39)}🎂 케이크 문의드려요`;
+    await chat.startForConsumer(consumer.id, { storeId: store.id, clientId: cid(), text });
+    expect(afterMessage).toHaveBeenCalledTimes(1);
+    const [thread] = (await chat.listForConsumer(consumer.id, {})).threads;
+    expect(thread.lastMessagePreview).toBe(`${"가".repeat(39)}…`);
+  });
+
   it("채팅 문의를 끈 가게(I-01): 새 문의는 막고, 주문에서 연 대화·이미 있는 대화는 된다", async () => {
     const { chat, prisma, consumer, store } = await build();
     await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);

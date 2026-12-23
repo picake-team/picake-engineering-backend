@@ -20,7 +20,7 @@ export class IsValidLogoImageUrlConstraint implements ValidatorConstraintInterfa
       return true;
     }
 
-    const trimmed = logoImageUrl.trim();
+    const trimmed = typeof logoImageUrl === "string" ? logoImageUrl.trim() : "";
 
     // URL 형식 검증 (http:// 또는 https://로 시작)
     const urlPattern = /^https?:\/\/.+/;
@@ -75,7 +75,7 @@ export class IsValidStoreNameConstraint implements ValidatorConstraintInterface 
   validate(storeName: string): boolean {
     const STORE_NAME_PATTERN = /^[가-힣a-zA-Z0-9\s]+$/; // 스토어 이름 허용 문자: 한글, 영문, 숫자, 공백
 
-    if (!storeName || !storeName.trim()) {
+    if (typeof storeName !== "string" || !storeName.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -171,7 +171,7 @@ export class IsValidStorePhoneNumberConstraint implements ValidatorConstraintInt
   private errorType: string = "";
 
   validate(value: string | undefined): boolean {
-    const trimmed = (value ?? "").trim();
+    const trimmed = typeof value === "string" ? value.trim() : "";
     if (!trimmed) {
       this.errorType = "미입력";
       return false;
@@ -211,7 +211,7 @@ export class IsValidDetailAddressConstraint implements ValidatorConstraintInterf
 
   validate(detailAddress: string): boolean {
     // 미입력 검증
-    if (!detailAddress || !detailAddress.trim()) {
+    if (typeof detailAddress !== "string" || !detailAddress.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -256,7 +256,7 @@ export class IsValidBankAccountNumberConstraint implements ValidatorConstraintIn
   private errorType: string = "";
 
   validate(value: string): boolean {
-    if (!value || !value.trim()) {
+    if (typeof value !== "string" || !value.trim()) {
       this.errorType = "미입력";
       return false;
     }
@@ -297,7 +297,7 @@ export class IsValidAccountHolderNameConstraint implements ValidatorConstraintIn
   validate(value: string): boolean {
     const pattern = /^[가-힣a-zA-Z0-9\s]+$/;
 
-    if (!value || !value.trim()) {
+    if (typeof value !== "string" || !value.trim()) {
       this.errorType = "미입력";
       return false;
     }

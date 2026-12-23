@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsEnum, IsInt, IsOptional, Max, Min } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import {
   QuoteRequestEntry,
   QuoteRequestStatus,
@@ -28,6 +29,7 @@ export class AdminQuoteRequestListQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page?: number = 1;
 
   @ApiPropertyOptional({ default: 20 })

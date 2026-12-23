@@ -1,5 +1,4 @@
 import { NestFactory } from "@nestjs/core";
-import { ValidationPipe } from "@nestjs/common";
 import { SwaggerModule } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
 import helmet from "helmet";
@@ -24,6 +23,7 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { isNonProduction } from "@apps/backend/common/utils/environment.util";
 import { applyLargeJsonBodyRoutes } from "@apps/backend/common/config/body-limit.config";
+import { createGlobalPipes } from "@apps/backend/common/config/global-pipes.config";
 
 /**
  * NestJS 애플리케이션의 진입점
@@ -137,16 +137,8 @@ async function bootstrap(): Promise<void> {
     app.use(morgan("combined"));
   }
 
-  // 전역 유효성 검사 파이프 설정
-  // class-validator를 사용하여 DTO 유효성 검사 자동화
-  // 클라이언트가 API 요청 → ValidationPipe가 DTO 검증 → 유효하지 않으면 에러 반환 → 유효하면 컨트롤러로 전달
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true, // DTO에 정의되지 않은 속성 제거
-      forbidNonWhitelisted: true, // DTO에 정의되지 않은 속성이 있으면 에러 발생
-      transform: true, // 자동 타입 변환 (string -> number 등)
-    }),
-  );
+  // 전역 파이프: 저장할 수 없는 글자 빼기 → DTO 검사(유효하지 않으면 에러 반환 → 유효하면 컨트롤러로 전달)
+  app.useGlobalPipes(...createGlobalPipes());
 
   // 전역 접두사 설정 (모든 API 경로에 /v1 접두사 추가)
   // 호출 순서 중요 (설정 순서에 따라 적용되는 순서가 다름)

@@ -173,4 +173,30 @@ describe("로그인 없는 GET 응답에 개인정보가 없고 500이 나지 �
     expect(checked.some((r) => r.includes("/review/"))).toBe(true);
     expect(problems).toEqual([]);
   });
+
+  // 12-23: 주소에 %00이 붙거나 쪽 번호·가격이 DB 범위를 넘으면 빈 500이었다(훑는 봇이 자주 넣는 값, 5xx 알림·Sentry가 헛울림)
+  it("주소의 NUL, 범위를 넘는 쪽 번호·가격에 500이 나지 않는다", async () => {
+    const app = getTestApp();
+    const server = app.getHttpServer();
+    const problems: string[] = [];
+    let called = 0;
+    const hit = async (url: string) => {
+      const res = await request(server).get(url);
+      called += 1;
+      if (res.status >= 500) problems.push(`${url} → ${res.status}`);
+      return res.status;
+    };
+    for (const route of listGetRoutes(app)) {
+      if (route.includes(":")) await hit(route.replace(/:(\w+)/g, "%00"));
+      else await hit(`${route}?page=99999999999999999999&limit=20&sortBy=latest`);
+    }
+    expect(called).toBeGreaterThan(20);
+    for (const list of ["/v1/consumer/products", "/v1/consumer/store"]) {
+      expect(await hit(`${list}?page=1&limit=20&sortBy=latest&search=%00`)).toBe(200);
+      expect(await hit(`${list}?page=1&limit=20&sortBy=latest&minPrice=99999999999999999999`)).toBe(
+        400,
+      );
+    }
+    expect(problems).toEqual([]);
+  });
 });

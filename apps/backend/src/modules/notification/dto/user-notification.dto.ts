@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type, Transform } from "class-transformer";
 import { IsBoolean, IsInt, IsOptional, Max, Min } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 
 export class UserNotificationListQueryDto {
   @ApiPropertyOptional({ description: "안 읽음만" })
@@ -14,6 +15,7 @@ export class UserNotificationListQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page?: number = 1;
 
   @ApiPropertyOptional({ default: 20 })

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
+import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import {
   MEMBER_STATUS_FILTER_VALUES,
   type MemberStatusFilter,
@@ -15,6 +16,7 @@ export class MemberListQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(LIST_PAGE_MAX)
   page?: number = 1;
 
   @ApiPropertyOptional({ description: "페이지당 항목 수", default: 20 })
