@@ -128,7 +128,7 @@ export class NaverPlaceCalendarSuggestionDto {
   @ApiProperty({
     description: "그대로 옮길 수 없어 직접 설정해야 하는 항목 (요일마다 다른 시간, 쉬는 시간 등)",
     example: [
-      "영업시간이 다른 요일이 있어요: 목요일 14:00~19:00. 날짜별 예외로 따로 설정해 주세요.",
+      "영업시간이 다른 요일이 있어요: 목요일 14:00~19:00. 캘린더에서 날짜별로 바꿔 주세요.",
     ],
     type: [String],
   })

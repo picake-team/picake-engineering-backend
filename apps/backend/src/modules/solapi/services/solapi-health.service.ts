@@ -92,16 +92,14 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
       this.failures = 0;
       problems = [{ kind: "UNREACHABLE", reason: describeAlimtalkError(e) }];
     }
-    this.doneDateKey = dateKey;
-    try {
-      if (problems.length && isProduction(this.configService.get<string>("NODE_ENV"))) {
-        await this.opsAlertService.notifyWith("solapi-health", (ctx) =>
-          buildSolapiHealthMessage({ problems, at: now }, ctx),
-        );
-      }
-    } catch (e) {
-      SentryUtil.captureException(e, "warning", { module: "solapi", operation: "health" });
+    if (problems.length && isProduction(this.configService.get<string>("NODE_ENV"))) {
+      const sent = await this.opsAlertService.notifyWith("solapi-health", (ctx) =>
+        buildSolapiHealthMessage({ problems, at: now }, ctx),
+      );
+      // 디스코드가 막혀 못 보냈으면 오늘 본 것으로 치지 않고 다음 차례(10분 뒤)에 다시 — 정해 둔 날에만 알리는 것이라 놓치면 한 주가 빈다
+      if (!sent) return problems;
     }
+    this.doneDateKey = dateKey;
     return problems;
   }
 
@@ -121,12 +119,18 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
     }
 
     const sender = digits(this.configService.get<string>("SOLAPI_SENDER_PHONE"));
-    const { senderIds = [] } = await this.get<{ senderIds?: SenderId[] }>(
+    const { senderIds } = await this.get<{ senderIds?: SenderId[] | Record<string, SenderId> }>(
       "/senderid/v1/numbers",
       apiKey,
       apiSecret,
     );
-    const mine = senderIds.find((s) => digits(s.phoneNumber) === sender);
+    // 목록이 없는 응답(끊긴 본문 등)을 "번호가 없음"으로 알리지 않는다
+    if (!senderIds || typeof senderIds !== "object") {
+      throw new Error("솔라피 발신번호 응답에 senderIds가 없음");
+    }
+    const same = Object.values(senderIds).filter((s) => digits(s.phoneNumber) === sender);
+    // 끝난 등록과 새 등록이 같이 오면 쓸 수 있는 쪽을 본다
+    const mine = same.find((s) => s.status === "ACTIVE") ?? same[0];
     if (!mine) problems.push({ kind: "SENDER_MISSING" });
     else if (mine.status !== "ACTIVE") {
       problems.push({ kind: "SENDER_INACTIVE", status: mine.status ?? "알 수 없음" });
@@ -135,6 +139,13 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
     const days = expireAt && !Number.isNaN(expireAt.getTime()) ? daysUntilKst(expireAt, now) : null;
     if (expireAt && days !== null && (days < 0 || SENDER_EXPIRY_ALERT_DAYS.includes(days))) {
       problems.push({ kind: "SENDER_EXPIRING", days, expireAt });
+    }
+    // 만료일 칸 이름이 바뀌면 조용히 만료를 놓치므로 남긴다
+    if (mine && days === null) {
+      SentryUtil.captureException(new Error("솔라피 발신번호 만료일을 읽지 못함"), "warning", {
+        module: "solapi",
+        operation: "health",
+      });
     }
     LoggerUtil.log(
       `[SolapiHealth] 잔액 ${won < SOLAPI_LOW_BALANCE_WON ? "모자람" : "괜찮음"}, 발신번호 ${mine?.status ?? "없음"}, 만료까지 ${days ?? "?"}일`,

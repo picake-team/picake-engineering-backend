@@ -103,6 +103,31 @@ describe("SolapiHealthService — 솔라피가 말없이 멈추기 전에(12-23 
     expect(sent()[0]).toContain("API 키가 꺼졌을 수 있어요");
   });
 
+  it("발신번호 응답이 이상하면(목록 없음) '번호가 없다'고 알리지 않고 다시 본다", async () => {
+    const { service, notifyWith } = setup({ senders: {} });
+    await expect(service.runOnce(TEN_AM)).resolves.toBeNull();
+    expect(notifyWith).not.toHaveBeenCalled();
+  });
+
+  it("같은 번호의 끝난 등록이 같이 와도 쓸 수 있는 등록을 본다(목록이 번호별 객체여도)", async () => {
+    const [ok] = sender().senderIds;
+    const { service } = setup({
+      senders: {
+        senderIds: { a: { ...ok, status: "EXPIRED", expireAt: "2026-01-01T00:00:00.000Z" }, b: ok },
+      },
+    });
+    await expect(service.runOnce(TEN_AM)).resolves.toEqual([]);
+  });
+
+  it("디스코드가 막혀 못 보냈으면 10분 뒤 다시 보내고, 보낸 뒤에는 그날 조용하다", async () => {
+    const { service, notifyWith } = setup({ balance: { balance: 0 } });
+    notifyWith.mockResolvedValueOnce(false);
+    await service.runOnce(TEN_AM);
+    await service.runOnce(new Date("2026-12-24T01:15:00.000Z"));
+    await service.runOnce(new Date("2026-12-24T01:25:00.000Z"));
+    expect(notifyWith).toHaveBeenCalledTimes(2);
+  });
+
   it("하루 한 번, 10시대에만 본다", async () => {
     const { service, fetchMock } = setup({});
     await expect(service.runOnce(new Date("2026-12-24T00:59:00.000Z"))).resolves.toBeNull();
