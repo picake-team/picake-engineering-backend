@@ -8,6 +8,28 @@ import { getTestPrisma } from "@apps/backend/test/integration/db";
 import { createTestSeller, createTestStore } from "@apps/backend/test/integration/factories";
 
 describe("사업자등록번호 겹침 확인 (integration)", () => {
+  it("통신판매업번호도 탈퇴한 사장님 것은 다시 쓸 수 있다", async () => {
+    const prisma = getTestPrisma();
+    const service = new BusinessService(
+      {} as NtsApiService,
+      {
+        getOnlineTradingCompanyDetail: vi.fn().mockResolvedValue(undefined),
+      } as unknown as KftcApiService,
+      prisma,
+    );
+    const seller = await createTestSeller(prisma);
+    await createTestStore(prisma, seller.id, { permissionManagementNumber: "2026-서울강남-0001" });
+    const check = () =>
+      service.getOnlineTradingCompanyDetail({
+        prmmiMnno: "2026-서울강남-0001",
+      } as Parameters<BusinessService["getOnlineTradingCompanyDetail"]>[0]);
+    await expect(check()).rejects.toThrow(
+      BUSINESS_ERROR_MESSAGES.PERMISSION_MANAGEMENT_NUMBER_ALREADY_EXISTS,
+    );
+    await prisma.seller.update({ where: { id: seller.id }, data: { withdrawnAt: new Date() } });
+    await expect(check()).resolves.toBeUndefined();
+  });
+
   it("탈퇴한 사장님은 같은 사업자로 다시 시작할 수 있고, 쓰는 중이거나 정지된 스토어의 번호는 막는다(P-43, 12-23 검토)", async () => {
     const prisma = getTestPrisma();
     const service = new BusinessService(

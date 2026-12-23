@@ -52,10 +52,11 @@ export class BusinessService {
    * 통신판매사업자 등록상세 조회
    */
   async getOnlineTradingCompanyDetail(detailDto: OnlineTradingCompanyDetailRequestDto) {
-    // 이미 등록된 통신판매업번호인지 확인
+    // 이미 등록된 통신판매업번호인지 확인(탈퇴한 사장님은 빼고 — 위 사업자등록번호와 같게)
     const existingStore = await this.prisma.store.findFirst({
       where: {
         permissionManagementNumber: detailDto.prmmiMnno,
+        seller: { withdrawnAt: null },
       },
     });
 

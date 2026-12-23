@@ -136,8 +136,7 @@ export class AuthWithdrawService {
           await tx.designLike.deleteMany({ where: { consumerId: accountId } });
           // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
           await tx.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
-          // 문자 인증 기록에는 원래 번호가 그대로 있다(처리방침 "탈퇴 후 즉시 파기", 12-23 검토)
-          await tx.phoneVerification.deleteMany({ where: { phone: row.phone } });
+          await tx.phoneVerification.updateMany(this.anonymizedVerifications(accountId, row.phone));
           await tx.consumer.update({
             where: { id: accountId },
             data: {
@@ -222,8 +221,9 @@ export class AuthWithdrawService {
             appleRefreshToken: null,
           },
         }),
-        // 문자 인증 기록에는 원래 번호가 그대로 있다(손님 탈퇴와 같게, 12-23 검토)
-        this.prisma.phoneVerification.deleteMany({ where: { phone: row.phone } }),
+        this.prisma.phoneVerification.updateMany(
+          this.anonymizedVerifications(accountId, row.phone),
+        ),
       ]);
       // 탈퇴한 판매자의 휴대폰으로 더 이상 푸시가 가지 않게 판매자 앱 토큰을 지움
       await this.prisma.sellerFcmToken.deleteMany({ where: { sellerId: accountId } });
@@ -385,6 +385,17 @@ export class AuthWithdrawService {
    * 치환합니다(원래 번호가 남는 문자 인증 기록은 탈퇴 때 지웁니다). `googleId`/`kakaoId`는 nullable+unique라 null 처리로
    * 충분합니다(Postgres는 unique 컬럼의 null 다중값을 허용).
    */
+  /**
+   * 문자 인증 기록에 남은 원래 번호를 지운다(처리방침 "탈퇴 후 즉시 파기", 12-23 검토).
+   * 줄은 남긴다 — 서버 전체 문자 한도를 줄 수로 세서(auth-phone.service) 줄까지 지우면 탈퇴로 한도가 풀린다. 하루 뒤 정리가 지운다
+   */
+  private anonymizedVerifications(accountId: string, phone: string) {
+    return {
+      where: { phone },
+      data: { phone: `withdrawn_${accountId}`, verificationCode: "" },
+    };
+  }
+
   private buildAnonymizedWithdrawalData(accountId: string, reason: string) {
     return {
       isActive: false,

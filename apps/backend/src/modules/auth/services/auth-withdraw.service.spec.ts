@@ -144,7 +144,7 @@ describe("AuthWithdrawService.withdraw", () => {
       ]);
     });
 
-    it("문자 인증 기록에 남은 원래 번호도 지운다(처리방침 탈퇴 후 즉시 파기)", async () => {
+    it("문자 인증 기록에 남은 원래 번호도 지운다(처리방침 탈퇴 후 즉시 파기). 하루 한도를 세는 줄은 남긴다", async () => {
       prismaMock.consumer.findUnique.mockResolvedValue({
         id: "consumer-1",
         phone: "01012345678",
@@ -154,9 +154,11 @@ describe("AuthWithdrawService.withdraw", () => {
 
       await service.withdraw(AUDIENCE.CONSUMER, "consumer-1", "탈퇴 사유");
 
-      expect(prismaMock.phoneVerification.deleteMany).toHaveBeenCalledWith({
+      expect(prismaMock.phoneVerification.updateMany).toHaveBeenCalledWith({
         where: { phone: "01012345678" },
+        data: { phone: "withdrawn_consumer-1", verificationCode: "" },
       });
+      expect(prismaMock.phoneVerification.deleteMany).not.toHaveBeenCalled();
     });
 
     it("탈퇴하면 견적 요청을 지운다(주문과 달리 보관 의무 없음)", async () => {
