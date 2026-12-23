@@ -64,6 +64,30 @@ describe("가게 목록 동네 거르기 (integration)", () => {
     expect(await idsFor(service, "충북:청주시")).toEqual([cheongjuLongName]);
   });
 
+  it("합쳐진 '전남광주통합특별시' 주소는 구면 광주, 시·군이면 전남으로 가른다(12-23)", async () => {
+    const service = newService();
+    const gwangju = await storeAt("전남광주통합특별시 서구 상무중앙로 3");
+    const gwangjuOld = await storeAt("광주 북구 용봉로 1");
+    const suncheon = await storeAt("전남광주통합특별시 순천시 중앙로 100");
+    const damyang = await storeAt("전남광주통합특별시 담양군 담양읍 중앙로 1");
+    const yeosuOld = await storeAt("전남 여수시 시청로 1");
+    await storeAt("전북특별자치도 전주시 완산구 홍산로 2");
+
+    expect(await idsFor(service, "광주:전지역")).toEqual([gwangju, gwangjuOld].sort());
+    expect(await idsFor(service, "광주:서구")).toEqual([gwangju]);
+    expect(await idsFor(service, "전남:전지역")).toEqual([suncheon, damyang, yeosuOld].sort());
+    expect(await idsFor(service, "전남:순천시")).toEqual([suncheon]);
+
+    const counts = await service.getRegionCounts();
+    const count = (depth1: string, depth2: string) =>
+      counts.find((g) => g.depth1.label === depth1)!.depth2.find((d) => d.label === depth2)!
+        .storeCount;
+    expect(count("광주", "전지역")).toBe(2);
+    expect(count("광주", "서구")).toBe(1);
+    expect(count("전남", "전지역")).toBe(3);
+    expect(count("전남", "담양·장성")).toBe(1);
+  });
+
   it("동네별 가게 수도 같은 규칙으로 센다", async () => {
     await storeAt("대구 달서구 월배로 1");
     await storeAt("부산 해운대구 해운대로 1");
