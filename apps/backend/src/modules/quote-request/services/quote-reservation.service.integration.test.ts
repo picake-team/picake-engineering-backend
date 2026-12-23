@@ -305,6 +305,14 @@ describe("견적으로 예약하기 (integration)", () => {
     await expect(fromQuote(mine.id, t.store.id, 25_000)).rejects.toThrow("고른 견적이 바뀌었어요");
     await t.quotes.choose(t.consumer.id, t.requestId, mine.id);
 
+    // 예약 창에서 본 견적(다른 기기에서 다시 고르기 전)으로는 예약되지 않는다 — 금액이 같아도
+    await expect(
+      t.reservation.reserve(t.consumer.id, t.requestId, {
+        pickupDate: t.pickupAt.toISOString(),
+        quoteId: other.id,
+      }),
+    ).rejects.toThrow("고른 견적이 바뀌었어요");
+
     // ② 다시 고르기가 요청을 읽은 뒤 예약이 들어왔다 → 바꾸지 않는다(예약이 같은 줄을 잡고 있는 동안 기다렸다가)
     let choosing: Promise<unknown> = Promise.resolve();
     await t.prisma.$transaction(async (tx) => {
@@ -330,10 +338,11 @@ describe("견적으로 예약하기 (integration)", () => {
 
     // ③ 동시에 눌러도 살아 있는 예약의 가게 = 고른 가게
     await t.prisma.order.deleteMany({ where: { quoteId: mine.id } });
-    await Promise.allSettled([
+    const results = await Promise.allSettled([
       t.reservation.reserve(t.consumer.id, t.requestId, { pickupDate: t.pickupAt.toISOString() }),
       t.quotes.choose(t.consumer.id, t.requestId, other.id),
     ]);
+    expect(results.some((r) => r.status === "fulfilled")).toBe(true);
     const request = await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: t.requestId } });
     const orders = await t.prisma.order.findMany({
       where: { quote: { quoteRequestId: t.requestId } },

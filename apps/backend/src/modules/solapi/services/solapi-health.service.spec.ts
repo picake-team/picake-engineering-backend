@@ -128,6 +128,18 @@ describe("SolapiHealthService — 솔라피가 말없이 멈추기 전에(12-23 
     expect(notifyWith).toHaveBeenCalledTimes(2);
   });
 
+  it("조회도 실패하고 디스코드도 막히면 다음 차례에 바로 다시 알리고, 어제 실패는 오늘 세지 않는다", async () => {
+    const down = setup({ status: 500 });
+    down.notifyWith.mockResolvedValueOnce(false);
+    for (let i = 0; i < SOLAPI_HEALTH_TRIES + 1; i += 1) await down.service.runOnce(TEN_AM);
+    expect(down.notifyWith).toHaveBeenCalledTimes(2);
+    const flaky = setup({ status: 500 });
+    await flaky.service.runOnce(TEN_AM);
+    await flaky.service.runOnce(TEN_AM);
+    await flaky.service.runOnce(new Date("2026-12-25T01:05:00.000Z"));
+    expect(flaky.notifyWith).not.toHaveBeenCalled();
+  });
+
   it("하루 한 번, 10시대에만 본다", async () => {
     const { service, fetchMock } = setup({});
     await expect(service.runOnce(new Date("2026-12-24T00:59:00.000Z"))).resolves.toBeNull();

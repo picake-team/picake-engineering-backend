@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { UPLOAD_ERROR_MESSAGES } from "@apps/backend/modules/upload/constants/upload.constants";
@@ -15,6 +15,8 @@ const check = (originalname: string, mimetype: string, buffer: Buffer) =>
   FileValidator.validateFile({ originalname, mimetype, buffer });
 
 describe("FileValidator — 사진인지는 내용으로 본다", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("이름과 내용이 같은 사진", () => {
     expect(check("a.jpeg", "image/jpeg", JPEG)).toMatchObject({ mimetype: "image/jpeg" });
     expect(check("a.png", "image/png", PNG).uniqueFilename).toMatch(
@@ -48,6 +50,20 @@ describe("FileValidator — 사진인지는 내용으로 본다", () => {
     expect(capture).toHaveBeenCalledTimes(4);
     expect(capture.mock.calls[0][2]).toMatchObject({ ext: ".heic", brand: "heic" });
     expect(JSON.stringify(capture.mock.calls)).not.toContain("홍길동");
+  });
+
+  it("점이 든 이름·아무 형식이나 보내도 이름 조각이 기록에 남지 않는다", () => {
+    const capture = vi.spyOn(SentryUtil, "captureException").mockImplementation(() => undefined);
+    for (const [name, type] of [
+      ["2026.12.23 김지수 케이크", "image/jpeg"],
+      ["홍길동.010-1234-5678", "x/홍길동"],
+    ]) {
+      expect(() => check(name, type, Buffer.from("not a photo"))).toThrow(BadRequestException);
+    }
+    expect(capture.mock.calls.map((c) => c[2])).toEqual([
+      expect.objectContaining({ ext: "other", mimetype: "image/jpeg", brand: "none" }),
+      expect.objectContaining({ ext: "other", mimetype: "other", brand: "none" }),
+    ]);
   });
 
   it("실행 파일 이름은 내용이 사진이어도 막는다", () => {

@@ -55,7 +55,9 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private readonly intervalMs = 10 * 60 * 1000;
   private doneDateKey: string | null = null;
+  /** 그날 이어서 실패한 수(날이 바뀌면 0부터) */
   private failures = 0;
+  private failuresDateKey: string | null = null;
 
   constructor(
     private readonly configService: ConfigService,
@@ -78,6 +80,10 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
     const apiSecret = this.configService.get<string>("SOLAPI_API_SECRET");
     if (!apiKey || !apiSecret) return null;
 
+    if (this.failuresDateKey !== dateKey) {
+      this.failuresDateKey = dateKey;
+      this.failures = 0;
+    }
     let problems: SolapiHealthProblem[];
     try {
       problems = await this.look(apiKey, apiSecret, now);
@@ -89,7 +95,6 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
       );
       // 잠깐 끊긴 것은 다음 차례에 다시 본다
       if (this.failures < SOLAPI_HEALTH_TRIES) return null;
-      this.failures = 0;
       problems = [{ kind: "UNREACHABLE", reason: describeAlimtalkError(e) }];
     }
     if (problems.length && isProduction(this.configService.get<string>("NODE_ENV"))) {

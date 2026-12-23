@@ -41,16 +41,33 @@ export function detectPhotoType(buffer: Buffer): PhotoType | null {
 
 /** 같은 까닭의 거절은 하루 한 번만 Sentry에(상용은 서버 기록을 남기지 않아 어떤 사진이 막히는지 알 길이 이것뿐) */
 const REJECT_REPORT_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * 기록에는 아는 값만 적고 나머지는 other. 점이 든 이름("2026.12.23 김지수 케이크")은 확장자 자리에 이름이 오고, 형식은 보내는 쪽이
+ * 마음대로 적을 수 있다 — 개인정보와 끝없이 늘어나는 기록을 막는다
+ */
+const KNOWN_REJECTED = {
+  ext: /^\.(heic|heif|avif|bmp|tiff?|svg|ico|jxl|psd|ai|pdf|docx?|xlsx?|pptx?|hwpx?|zip|txt|html?|mp4|mov|webm|avi|dng|raw|jpe?g|png|gif|webp)$/,
+  mimetype:
+    /^(image\/(heic|heif|avif|bmp|tiff|svg\+xml|jxl|jpe?g|png|gif|webp)|video\/(mp4|quicktime|webm)|application\/(pdf|zip|octet-stream)|text\/(plain|html))$/,
+};
 
 function rejectPhoto(ext: string, mimetype: string, buffer: Buffer): never {
   // HEIC·AVIF·동영상은 "....ftyp<종류>"로 시작한다. 파일 이름은 남기지 않는다(개인정보가 들 수 있음)
   const brand = startsWith(buffer, [0x66, 0x74, 0x79, 0x70], 4)
     ? buffer.toString("latin1", 8, 12).replace(/[^a-z0-9]/gi, "")
     : "none";
-  const why = { ext: ext || "none", mimetype: mimetype.slice(0, 60), brand };
+  const why = {
+    ext: ext ? (KNOWN_REJECTED.ext.test(ext) ? ext : "other") : "none",
+    mimetype: KNOWN_REJECTED.mimetype.test(mimetype) ? mimetype : "other",
+    brand: /^(heic|heix|hevc|mif1|msf1|avif|avis|isom|mp4[12]|qt)$/.test(brand)
+      ? brand
+      : brand === "none"
+        ? "none"
+        : "other",
+  };
   LoggerUtil.log(`올릴 수 없는 사진 - ${JSON.stringify(why)}`);
   SentryUtil.captureExceptionThrottled(
-    `upload-rejected:${why.ext}:${why.mimetype}:${brand}`,
+    `upload-rejected:${why.ext}:${why.mimetype}:${why.brand}`,
     REJECT_REPORT_INTERVAL_MS,
     new Error("올릴 수 없는 사진 형식"),
     "warning",

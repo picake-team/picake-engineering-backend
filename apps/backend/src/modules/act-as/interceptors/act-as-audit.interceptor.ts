@@ -8,6 +8,7 @@ import {
 import { HTTP_CODE_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
 import { Observable, catchError, concatMap, from, throwError } from "rxjs";
+import { localizeKnownException } from "@apps/backend/common/interceptors/error-response.interceptor";
 import type { ActAsActor } from "@apps/backend/modules/auth/types/auth.types";
 import { ActAsAuditService } from "@apps/backend/modules/act-as/services/act-as-audit.service";
 
@@ -22,6 +23,12 @@ export class ActAsAuditInterceptor implements NestInterceptor {
     private readonly audit: ActAsAuditService,
     private readonly reflector: Reflector,
   ) {}
+
+  /** 실제로 나갈 응답 코드(그사이 바뀜 409·본문 너무 큼 413은 오류 필터가 바꾼다) */
+  private statusOf(err: unknown): number {
+    const known = localizeKnownException(err);
+    return known instanceof HttpException ? known.getStatus() : 500;
+  }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== "http") return next.handle();
@@ -40,13 +47,9 @@ export class ActAsAuditInterceptor implements NestInterceptor {
         return data;
       }),
       catchError((err: unknown) =>
-        from(
-          this.audit.record(
-            actor.sessionId,
-            req,
-            err instanceof HttpException ? err.getStatus() : 500,
-          ),
-        ).pipe(concatMap(() => throwError(() => err))),
+        from(this.audit.record(actor.sessionId, req, this.statusOf(err))).pipe(
+          concatMap(() => throwError(() => err)),
+        ),
       ),
     );
   }

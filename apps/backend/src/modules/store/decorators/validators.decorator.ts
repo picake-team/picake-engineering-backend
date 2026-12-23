@@ -29,8 +29,8 @@ export class IsValidLogoImageUrlConstraint implements ValidatorConstraintInterfa
       return false;
     }
 
-    // 허용된 이미지 확장자 검증 (.jpg, .jpeg, .png, .webp)
-    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp"];
+    // 허용된 이미지 확장자 검증. 올리기는 내용으로 형식을 정해 이름만 .jpg인 GIF는 .gif로 저장된다(12-23)
+    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
     const urlLower = trimmed.toLowerCase();
 
     // URL에서 확장자 추출 (쿼리 파라미터 이전까지)
@@ -59,7 +59,7 @@ export class IsValidLogoImageUrlConstraint implements ValidatorConstraintInterfa
       return "이미지 파일 확장자가 필요합니다.";
     }
     if (this.errorType === "확장자오류") {
-      return "jpg, jpeg, png, webp 형식의 이미지만 사용할 수 있어요.";
+      return "이 사진은 로고로 쓸 수 없어요. JPG·PNG 사진으로 골라 주세요.";
     }
     return "올바른 이미지 URL 형식이 아닙니다.";
   }
