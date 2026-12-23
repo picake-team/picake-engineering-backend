@@ -105,7 +105,8 @@ export const NAVER_BOOKING_OPTION_QUERY = `query Option($input: OptionParams!) {
 
 /** 네이버 예약 에러 메시지 */
 export const NAVER_BOOKING_ERROR_MESSAGES = {
-  NOT_CONNECTED: "스토어에 네이버 매장을 먼저 연결해 주세요. (스토어 수정 → 네이버 플레이스)",
+  NOT_CONNECTED:
+    "스토어에 네이버 매장을 먼저 연결해 주세요. (스토어 탭 → 스토어 정보 → 네이버에서 가져오기)",
   ITEM_NOT_FOUND: "네이버에서 이 상품을 찾지 못했어요. 네이버에서 지웠거나 숨긴 상품일 수 있어요.",
   FETCH_FAILED:
     "네이버 예약에서 상품을 가져오지 못했어요. 잠시 후 다시 시도하거나 직접 입력해 주세요.",
@@ -126,7 +127,7 @@ export const NAVER_PRODUCT_WARNINGS = {
   NO_SIZE_OPTION:
     "사이즈로 볼 수 있는 옵션이 없어요. 사이즈(도시락·미니·1~3호)와 가격을 직접 정해 주세요.",
   MENU_LIKE:
-    "이 네이버 상품은 여러 상품을 옵션으로 묶어 둔 것 같아요(예: 포장주문). 옵션마다 '이 옵션만 상품으로 가져오기'로 하나씩 가져오면 더 잘 맞아요.",
+    "이 네이버 상품은 여러 상품을 옵션으로 묶어 둔 것 같아요(예: 포장주문). 상품 등록에서 옵션마다 하나씩 가져오면 더 잘 맞아요.",
   VISIT_ITEM:
     "네이버에서 매장 방문(테이블) 예약으로 만든 상품이에요. 픽업 상품과 맞지 않을 수 있으니 내용을 꼭 확인해 주세요.",
   OPTION_AS_PRODUCT: (itemName: string) =>

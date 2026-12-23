@@ -66,7 +66,7 @@ export const NAVER_PLACE_PREFILL_WARNINGS = {
     `네이버 영업시간(${time})이 30분 단위가 아니라서 자동으로 채우지 않았어요.`,
   HOURS_OVERNIGHT: "자정을 넘기는 영업시간은 자동으로 채우지 않았어요.",
   HOURS_DIFFER_BY_DAY: (days: string) =>
-    `영업시간이 다른 요일이 있어요: ${days}. 날짜별 예외로 따로 설정해 주세요.`,
+    `영업시간이 다른 요일이 있어요: ${days}. 캘린더에서 날짜별로 바꿔 주세요.`,
   BREAK_HOURS: "네이버의 브레이크타임은 Picake에 저장되지 않아요.",
   UNKNOWN_DAYS: (days: string) => `${days}요일은 네이버에 영업 정보가 없어 휴무로 넣지 않았어요.`,
   VIRTUAL_PHONE: "네이버 안심번호(0507)예요. 실제 연락처로 바꾸는 걸 권장해요.",

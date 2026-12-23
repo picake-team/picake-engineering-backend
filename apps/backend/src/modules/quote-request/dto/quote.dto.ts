@@ -96,6 +96,15 @@ export class QuoteDeclineInputDto {
 
 /** 견적으로 예약하기(기획 I-01) */
 export class ReserveQuoteDto {
+  @ApiPropertyOptional({
+    description:
+      "손님이 예약 창에서 본 견적. 다른 기기에서 다시 골라 지금 고른 견적과 다르면 400(옛 화면은 보내지 않음)",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  quoteId?: string;
+
   @ApiProperty({
     description: "픽업 일시(ISO, 가게 영업 시간 안)",
     example: "2026-11-21T05:00:00.000Z",

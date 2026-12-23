@@ -297,7 +297,12 @@ export class OrderUserActionService {
 
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { orderStatus: true, refundBankAccountNumber: true },
+      select: {
+        orderStatus: true,
+        refundBankName: true,
+        refundBankAccountNumber: true,
+        refundAccountHolderName: true,
+      },
     });
     if (!order) {
       throw new NotFoundException(ORDER_ERROR_MESSAGES.NOT_FOUND);
@@ -305,6 +310,14 @@ export class OrderUserActionService {
 
     if ((order.orderStatus as OrderStatus) !== OrderStatus.CANCEL_REFUND_PENDING) {
       throw new BadRequestException(ORDER_ERROR_MESSAGES.INVALID_USER_ORDER_ACTION);
+    }
+    // 두 번 누르거나 응답을 놓쳐 같은 계좌를 다시 보낸 것 — 사장님에게 "환불 계좌를 고쳤어요"가 가지 않게(12-23 검토)
+    if (
+      order.refundBankName === dto.bankName &&
+      order.refundBankAccountNumber === dto.bankAccountNumber &&
+      order.refundAccountHolderName === dto.accountHolderName
+    ) {
+      return { id: orderId };
     }
 
     // 그사이 사장님이 환불 완료로 바꿨으면 계좌를 고치지 않는다

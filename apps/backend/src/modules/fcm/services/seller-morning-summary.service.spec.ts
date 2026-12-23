@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildMorningSummaryCopy,
   formatKstTime,
-  kstClock,
 } from "@apps/backend/modules/fcm/services/seller-morning-summary.service";
+import { kstClock } from "@apps/backend/common/utils/kst-clock.util";
 
 describe("kstClock", () => {
   it("UTC 전날 밤 11시 30분은 한국 날짜로 다음 날 8시다", () => {

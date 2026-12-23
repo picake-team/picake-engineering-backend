@@ -561,6 +561,29 @@ export class ChatService {
     }
   }
 
+  /**
+   * 방의 마지막 글(`last`)과 이 글에 딸린 칸(`own` — 내 쪽 읽음 등)을 적는다. 같은 순간 상대가 쓴 더 새 글이 먼저 적혔으면
+   * 그 글을 마지막 글로 두고 `own`만 고친다 — 전에는 늦게 온 저장이 덮어써 상대의 새 글이 안 읽음·답할 채팅에서
+   * 사라졌다(12-23 검토: 동시에 누르기)
+   */
+  private async setLastMessage(
+    threadId: string,
+    at: Date,
+    last: Pick<
+      Prisma.ChatThreadUpdateManyMutationInput,
+      "lastMessageSender" | "lastMessagePreview" | "shopReadAt"
+    >,
+    own: Prisma.ChatThreadUpdateManyMutationInput,
+  ): Promise<void> {
+    const { count } = await this.prisma.chatThread.updateMany({
+      where: { id: threadId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lte: at } }] },
+      data: { ...own, ...last, lastMessageAt: at },
+    });
+    if (count === 0) {
+      await this.prisma.chatThread.updateMany({ where: { id: threadId }, data: own });
+    }
+  }
+
   private async afterSend(threadId: string, sender: Side, last: MessageRow) {
     const now = last.createdAt;
     const preview = buildPreview({
@@ -569,23 +592,22 @@ export class ChatService {
       imageCount: last.imageUrls.length,
       kind: last.kind,
     });
-    await this.prisma.chatThread.update({
-      where: { id: threadId },
-      data: {
-        lastMessageAt: now,
-        lastMessageSender: sender,
-        lastMessagePreview: cutText(preview, 80),
-        ...(sender === "CONSUMER"
-          ? // 손님이 다시 말을 걸면 "다른 가게를 골랐어요" 잠금이 풀린다
-            {
-              lastConsumerMessageAt: now,
-              consumerReadAt: now,
-              consumerSeenAt: now,
-              shopLockedAt: null,
-            }
-          : { shopReadAt: now, shopSeenAt: now }),
-      },
-    });
+    const own =
+      sender === "CONSUMER"
+        ? // 손님이 다시 말을 걸면 "다른 가게를 골랐어요" 잠금이 풀린다
+          {
+            lastConsumerMessageAt: now,
+            consumerReadAt: now,
+            consumerSeenAt: now,
+            shopLockedAt: null,
+          }
+        : { shopReadAt: now, shopSeenAt: now };
+    await this.setLastMessage(
+      threadId,
+      now,
+      { lastMessageSender: sender, lastMessagePreview: cutText(preview, 80) },
+      own,
+    );
     // 견적 요청서만 있던 방도 누가 한 번 쓰면 손님 목록에 보인다
     await this.prisma.chatThread.updateMany({
       where: { id: threadId, consumerListedAt: null },
@@ -1344,17 +1366,12 @@ export class ChatService {
     });
     if (created) {
       const now = row.createdAt;
-      await this.prisma.chatThread.update({
-        where: { id: thread.id },
-        data: {
-          lastMessageAt: now,
-          lastMessageSender: "CONSUMER",
-          lastMessagePreview: CHAT_QUOTE_PREVIEWS.REQUEST,
-          lastConsumerMessageAt: now,
-          consumerReadAt: now,
-          shopLockedAt: null,
-        },
-      });
+      await this.setLastMessage(
+        thread.id,
+        now,
+        { lastMessageSender: "CONSUMER", lastMessagePreview: CHAT_QUOTE_PREVIEWS.REQUEST },
+        { lastConsumerMessageAt: now, consumerReadAt: now, shopLockedAt: null },
+      );
       void this.notify.afterQuoteEvent({
         threadId: thread.id,
         seller: {
@@ -1404,20 +1421,22 @@ export class ChatService {
     });
     if (created) {
       const now = row.createdAt;
-      await this.prisma.chatThread.update({
-        where: { id: thread.id },
-        data: {
-          lastMessageAt: now,
+      await this.setLastMessage(
+        thread.id,
+        now,
+        {
           lastMessageSender: "SHOP",
           lastMessagePreview: input.edited
             ? CHAT_QUOTE_PREVIEWS.QUOTE_EDITED
             : CHAT_QUOTE_PREVIEWS.QUOTE,
+        },
+        {
           shopReadAt: now,
           shopSeenAt: now,
           consumerListedAt: thread.consumerListedAt ?? now,
           ...(unreadBefore ? {} : { consumerReadAt: now }),
         },
-      });
+      );
       void this.notify.afterQuoteEvent({ threadId: thread.id });
     }
     return thread.id;
@@ -1458,17 +1477,19 @@ export class ChatService {
       cardSnapshot: this.orderSnapshot(input.order) as Prisma.InputJsonValue,
     });
     const now = row.createdAt;
-    await this.prisma.chatThread.update({
-      where: { id: thread.id },
-      data: {
-        lastMessageAt: now,
+    await this.setLastMessage(
+      thread.id,
+      now,
+      {
         lastMessagePreview: CHAT_QUOTE_PREVIEWS.RESERVED,
+        ...(shopUnread ? {} : { lastMessageSender: "SYSTEM" as const, shopReadAt: now }),
+      },
+      {
         consumerReadAt: now,
         consumerSeenAt: now,
-        ...(shopUnread ? {} : { lastMessageSender: "SYSTEM" as const, shopReadAt: now }),
         consumerListedAt: thread.consumerListedAt ?? now,
       },
-    });
+    );
     void this.notify.afterQuoteEvent({ threadId: thread.id });
     return thread.id;
   }
@@ -1491,19 +1512,18 @@ export class ChatService {
       cardSnapshot: input.snapshot as Prisma.InputJsonValue,
     });
     const now = row.createdAt;
-    await this.prisma.chatThread.update({
-      where: { id: thread.id },
-      data: {
-        lastMessageAt: now,
-        lastMessageSender: "CONSUMER",
-        lastMessagePreview: CHAT_QUOTE_PREVIEWS.CHOSEN,
+    await this.setLastMessage(
+      thread.id,
+      now,
+      { lastMessageSender: "CONSUMER", lastMessagePreview: CHAT_QUOTE_PREVIEWS.CHOSEN },
+      {
         lastConsumerMessageAt: now,
         consumerReadAt: now,
         consumerSeenAt: now,
         consumerListedAt: thread.consumerListedAt ?? now,
         shopLockedAt: null,
       },
-    });
+    );
     void this.notify.afterQuoteEvent({
       threadId: thread.id,
       seller: {
@@ -1561,10 +1581,12 @@ export class ChatService {
       // 같은 손님이 이 가게에 보낸 다른 요청이 아직 답을 기다리면 "답할 것"에 남긴다
       // (전에는 끝난 요청 하나 때문에 열려 있는 요청까지 사장님 할 일에서 사라졌다)
       if (await this.hasOtherOpenRequestCard(t.id, t.shopId, requestId, now)) continue;
-      await this.prisma.chatThread.update({
-        where: { id: t.id },
+      // 읽은 뒤 손님이 새 글을 썼으면(마지막 글이 바뀜) 답할 것에서 빼지 않는다
+      const { count } = await this.prisma.chatThread.updateMany({
+        where: { id: t.id, lastMessageAt: t.lastMessageAt },
         data: { lastMessageSender: "SYSTEM", shopReadAt: t.lastMessageAt ?? now },
       });
+      if (count === 0) continue;
       void this.notify.afterQuoteEvent({ threadId: t.id });
       retired += 1;
     }

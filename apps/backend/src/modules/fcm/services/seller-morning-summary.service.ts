@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { NotificationAppSurface } from "@apps/backend/infra/database/prisma/generated/client";
+import { kstClock } from "@apps/backend/common/utils/kst-clock.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
@@ -32,21 +33,6 @@ export const MORNING_SUMMARY_START_HOUR_KST = 8;
 export const MORNING_SUMMARY_END_HOUR_KST = 11;
 
 const KST_TIME_ZONE = "Asia/Seoul";
-
-/** Asia/Seoul 기준 날짜(YYYY-MM-DD)와 시(0~23) */
-export function kstClock(now: Date): { dateKey: string; hour: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: KST_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return { dateKey: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
-}
 
 /** "11:00" (Asia/Seoul) */
 export function formatKstTime(date: Date): string {

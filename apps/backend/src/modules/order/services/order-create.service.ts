@@ -427,6 +427,14 @@ export class OrderCreateService {
       try {
         const created = await this.prisma.$transaction(
           async (tx) => {
+            // 요청 줄을 먼저 잠그고 아직 이 견적이 고른 견적인지 본다. 같은 순간 다른 견적으로 다시 고르면(QuoteService.choose도
+            // 이 줄을 잠근다) 고르지 않은 가게에 예약이 남고, 새로 고른 견적으로도 예약돼 두 가게가 만들 수 있었다(12-23 검토)
+            const chosen = await tx.$queryRaw<{ id: string }[]>`
+              SELECT r.id FROM quote_requests r JOIN quotes q ON q.target_id = r.chosen_target_id
+              WHERE q.id = ${input.quoteId} AND r.status = 'CONNECTED' FOR UPDATE OF r`;
+            if (chosen.length === 0) {
+              throw new BadRequestException(ORDER_ERROR_MESSAGES.QUOTE_CHOICE_CHANGED);
+            }
             // 두 번 눌러도 예약은 하나만(견적 줄을 잠그고 살아 있는 예약이 있는지 본다)
             await tx.$queryRaw`SELECT id FROM quotes WHERE id = ${input.quoteId} FOR UPDATE`;
             // 잠그기 전에 읽은 금액으로 만들면, 그 사이 사장님이 고친 금액과 주문 금액이 달라졌다(11-18 검토)

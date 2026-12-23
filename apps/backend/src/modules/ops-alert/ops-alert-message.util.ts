@@ -624,6 +624,72 @@ export function buildVerificationSmsFailureMessage(
   });
 }
 
+/** 솔라피가 말없이 멈추는 까닭(SolapiHealthService가 하루 한 번 본다, 12-23 검토) */
+export type SolapiHealthProblem =
+  | { kind: "UNREACHABLE"; reason: string }
+  | { kind: "LOW_BALANCE"; won: number }
+  | { kind: "SENDER_MISSING" }
+  | { kind: "SENDER_INACTIVE"; status: string }
+  | { kind: "SENDER_EXPIRING"; days: number; expireAt: Date };
+
+function solapiHealthField(problem: SolapiHealthProblem): { name: string; value: string } {
+  switch (problem.kind) {
+    case "UNREACHABLE":
+      return {
+        name: "솔라피에 물어보지 못했어요",
+        value: `${problem.reason} — API 키가 꺼졌을 수 있어요(콘솔 → API Key 관리)`,
+      };
+    case "LOW_BALANCE":
+      return {
+        name: "잔액이 얼마 안 남았어요",
+        value: `${problem.won.toLocaleString("ko-KR")}원 — 콘솔에서 충전해 주세요`,
+      };
+    case "SENDER_MISSING":
+      return {
+        name: "발신번호가 목록에 없어요",
+        value: "콘솔 → 발신번호에서 다시 등록해 주세요",
+      };
+    case "SENDER_INACTIVE":
+      return {
+        name: "발신번호를 쓸 수 없는 상태예요",
+        value: `${problem.status} — 콘솔 → 발신번호를 확인해 주세요`,
+      };
+    case "SENDER_EXPIRING": {
+      const day = new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul",
+        month: "long",
+        day: "numeric",
+      }).format(problem.expireAt);
+      const when =
+        problem.days < 0
+          ? `${day}에 끝났어요`
+          : problem.days === 0
+            ? "오늘 끝나요"
+            : `${problem.days}일 뒤(${day}) 끝나요`;
+      return {
+        name: `발신번호 인증이 ${when}`,
+        value: "저절로 연장되지 않아요. 콘솔 → 발신번호에서 연장해 주세요(그 번호로 본인 인증)",
+      };
+    }
+  }
+}
+
+export function buildSolapiHealthMessage(
+  alert: { problems: SolapiHealthProblem[]; at: Date },
+  ctx: OpsAlertContext,
+) {
+  // 만료가 아직 넉넉히 남은 것만이면 주황, 이미 멈췄거나 곧 멈추면 빨강
+  const urgent = alert.problems.some((p) => p.kind !== "SENDER_EXPIRING" || p.days <= 7);
+  return embed(ctx, {
+    title: "⚠️ 문자·알림톡이 멈출 수 있어요 (솔라피)",
+    hint: "그대로 두면 가입 인증번호 문자(구글·애플 가입, 번호 바꾸기)와 손님·사장님 알림톡이 가지 않아요. console.solapi.com에서 고쳐 주세요.",
+    fields: alert.problems.map((p) => ({ ...solapiHealthField(p), inline: false })),
+    footer: "솔라피 상태 (매일 10시에 봐요)",
+    at: alert.at,
+    color: urgent ? "urgent" : "default",
+  });
+}
+
 /**
  * 같은 일의 알림을 일정 시간에 한 번만 보낸다(메모리, 서버를 다시 켜면 처음부터).
  * take()가 숫자를 돌려주면 지금 보낸다(그 숫자는 그동안 참은 개수), null이면 참는다.

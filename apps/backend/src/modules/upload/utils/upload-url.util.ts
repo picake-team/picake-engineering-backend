@@ -36,6 +36,8 @@ export function canonicalUploadUrlPrefix(opts: UploadUrlOptions): string | null 
 }
 
 export function isAllowedUploadUrl(url: string): boolean {
+  // 목록용 작은 사진 주소는 저장하지 않는다(큰 사진을 지울 때만 같이 지워진다)
+  if (isSmallPhotoUrl(url)) return false;
   const prefixes = getAllowedUploadUrlPrefixes();
   if (prefixes.length === 0) {
     return url.startsWith("https://");
@@ -71,9 +73,32 @@ export function uploadUrlOptionsFromEnv(): UploadUrlOptions {
   };
 }
 
-/** 업로드 API가 만드는 키(`uploads/<시각>_<무작위>.<확장자>`, 한 조각)인지. 이 모양만 지운다 */
+/**
+ * 목록용 작은 사진. 큰 사진을 올릴 때 같이 만들어지면 큰 사진 이름 끝에 `_t`가 붙고(`uploads/1_ab_t.jpg`) 작은 사진은
+ * 같은 이름의 `_s`(`uploads/1_ab_s.jpg`)다. DB·API에는 큰 사진 주소만 있고 웹이 작은 사진 주소를 만들어 쓴다
+ * (web `smallPhotoUrl` — 이름 규칙을 바꾸면 같이).
+ */
+const WITH_SMALL = /_t(\.(?:jpg|png|webp))$/;
+const SMALL = /_s\.(?:jpg|png|webp)$/;
+
+/** 목록용 작은 사진 주소인지(뒤에 ?·#이 붙어도) */
+export const isSmallPhotoUrl = (url: string): boolean =>
+  /\/uploads\/[^/?#]*_s\.(?:jpg|png|webp)(?:[?#]|$)/.test(url);
+
+/** 큰 사진 키 → 작은 사진이 있다고 적은 키 */
+export const markWithSmall = (key: string): string => key.replace(/(\.[^./]+)$/, "_t$1");
+
+/** 큰 사진 키에 딸린 작은 사진 키. 없는 사진이면 null */
+export const smallPhotoKey = (key: string): string | null =>
+  WITH_SMALL.test(key) ? key.replace(WITH_SMALL, "_s$1") : null;
+
+/**
+ * 업로드 API가 만드는 키(`uploads/<시각>_<무작위>.<확장자>`, 한 조각)인지. 이 모양만 받고 지운다.
+ * 작은 사진(`_s`)은 아니다 — 큰 사진을 지울 때만 같이 지운다. DB에 주소가 없어 "아무도 안 쓰는 파일"로 보이므로, 남의 작은 사진
+ * 주소를 자기 프로필로 넣었다 바꾸면 그 상품 목록 사진이 지워진다
+ */
 export function isUploadKey(key: string): boolean {
-  return /^uploads\/[^/]+$/.test(key) && !key.includes("..");
+  return /^uploads\/[^/]+$/.test(key) && !key.includes("..") && !SMALL.test(key);
 }
 
 /** 키를 주소에 넣는 꼴로(조각마다 인코딩, UploadCreateService와 같음) */

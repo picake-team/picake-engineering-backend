@@ -40,7 +40,7 @@ export function buildUserOrderNotificationCopy(
   if (toStatus === OrderStatus.PAYMENT_PENDING) {
     return {
       title: "이제 입금해 주세요",
-      body: "스토어가 예약을 확인했어요. 주문에 표시된 계좌로 입금해 주세요. 입금 마감은 주문 화면에 표시된 시각까지이며, 픽업 일정에 따라 더 짧을 수 있어요. 마감이 지나면 주문이 자동으로 취소될 수 있어요.",
+      body: "스토어가 예약을 확인했어요. 예약 상세에 있는 계좌로 입금해 주세요. 입금까지 남은 시간도 예약 상세에서 볼 수 있어요. 시간이 지나면 예약이 자동으로 취소될 수 있어요.",
     };
   }
 
@@ -90,7 +90,7 @@ export function buildUserOrderNotificationCopy(
     if (isSellerStatusUpdate(payload)) {
       return {
         title: "스토어에서 주문이 취소되었어요",
-        body: "스토어 사정으로 예약을 진행할 수 없어 주문이 취소되었어요. 자세한 내용은 주문 상세를 확인하거나 스토어에 문의해 주세요.",
+        body: "스토어 사정으로 예약을 진행할 수 없어 주문이 취소되었어요. 자세한 내용은 예약 상세를 확인하거나 스토어에 문의해 주세요.",
       };
     }
     return null;
@@ -100,14 +100,14 @@ export function buildUserOrderNotificationCopy(
     if (isUserAction(payload)) {
       return {
         title: "취소·환불 요청을 보냈어요",
-        body: "스토어에서 확인한 뒤 처리해요. 결과는 알림과 주문 화면에서 안내드릴게요.",
+        body: "스토어에서 확인한 뒤 처리해요. 결과는 알림과 예약 상세에서 안내드릴게요.",
       };
     }
     // 사장님이 입금된 예약을 취소한 경우. 환불 계좌가 비어 있어 입력을 묻는다(11-15 운영자, 전에는 묻지 않음)
     if (isSellerStatusUpdate(payload)) {
       return {
         title: "환불받을 계좌를 알려 주세요",
-        body: "가게 사정으로 예약이 취소됐어요. 주문 상세에서 계좌를 넣으면 가게가 환불을 보내요.",
+        body: "가게 사정으로 예약이 취소됐어요. 예약 상세에서 계좌를 넣으면 가게가 환불을 보내요.",
       };
     }
     // 관리자가 취소완료 주문을 되돌린 경우. 대개 계좌가 비어 있지만, 마감 뒤 "입금했어요"로 이미 남긴 손님도 있어(P-20)
@@ -115,7 +115,7 @@ export function buildUserOrderNotificationCopy(
     if (isAdminStatusUpdate(payload)) {
       return {
         title: "환불 처리가 시작됐어요",
-        body: "입금이 확인되어 환불을 진행해요. 환불받으실 계좌를 아직 알려 주지 않으셨다면 주문 상세에서 입력해 주세요.",
+        body: "입금이 확인되어 환불을 진행해요. 환불받으실 계좌를 아직 알려 주지 않으셨다면 예약 상세에서 입력해 주세요.",
       };
     }
     return null;
@@ -124,7 +124,7 @@ export function buildUserOrderNotificationCopy(
   if (toStatus === OrderStatus.CANCEL_REFUND_COMPLETED) {
     return {
       title: "환불이 완료되었어요",
-      body: "환불 처리 내역은 주문 상세에서 확인할 수 있어요.",
+      body: "환불 처리 내역은 예약 상세에서 확인할 수 있어요.",
     };
   }
 
@@ -142,7 +142,7 @@ export function buildUserOrderNotificationCopy(
 export function buildPickupReminderNotificationCopy(): UserOrderNotificationCopy {
   return {
     title: "내일 픽업이에요",
-    body: "예약하신 상품을 내일 픽업하는 날이에요. 시간에 맞춰 방문해 주세요.",
+    body: "내일은 예약하신 상품을 픽업하는 날이에요. 시간에 맞춰 방문해 주세요.",
   };
 }
 
@@ -163,6 +163,6 @@ export function buildPaymentReminderNotificationCopy(): UserOrderNotificationCop
 export function buildPaymentFinalReminderNotificationCopy(): UserOrderNotificationCopy {
   return {
     title: "입금 마감 30분 전이에요",
-    body: "곧 예약이 자동으로 취소돼요. 아직이라면 지금 입금해 주시고, 이미 입금하셨다면 '입금완료했어요'를 눌러주세요.",
+    body: "곧 예약이 자동으로 취소돼요. 아직이라면 지금 입금해 주시고, 이미 입금하셨다면 '입금 완료했어요'를 눌러 주세요.",
   };
 }

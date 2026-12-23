@@ -4,6 +4,7 @@ import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { ChatService } from "@apps/backend/modules/chat/services/chat.service";
+import { ORDER_ERROR_MESSAGES } from "@apps/backend/modules/order/constants/order.constants";
 import { OrderCreateService } from "@apps/backend/modules/order/services/order-create.service";
 import {
   QUOTE_ERROR_MESSAGES,
@@ -63,6 +64,10 @@ export class QuoteReservationService {
       },
     });
     if (!target?.quote) throw new BadRequestException(QUOTE_ERROR_MESSAGES.RESERVE_NOT_CHOSEN);
+    // 예약 창을 열어 둔 사이 다른 기기에서 다시 골랐으면, 금액이 같아도 화면에서 본 가게가 아닌 곳에 예약되지 않게(12-23 검토)
+    if (dto.quoteId && dto.quoteId !== target.quote.id) {
+      throw new BadRequestException(ORDER_ERROR_MESSAGES.QUOTE_CHOICE_CHANGED);
+    }
     if (!target.storeId) throw new BadRequestException(QUOTE_ERROR_MESSAGES.RESERVE_UNENTERED);
 
     // 예약자 칸을 비우면 가입한 이름·번호(상품 예약 창과 같게)

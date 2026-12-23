@@ -3,10 +3,12 @@ import { ConfigService } from "@nestjs/config";
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import {
   encodeUploadKey,
+  markWithSmall,
+  smallPhotoKey,
   uploadUrlToKey,
 } from "@apps/backend/modules/upload/utils/upload-url.util";
 import { FileValidator } from "../utils/file-validator.util";
-import { shrinkImage } from "../utils/image-shrink.util";
+import { makeSmallImage, shrinkImage } from "../utils/image-shrink.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 
@@ -75,35 +77,37 @@ export class UploadCreateService {
    * @returns 업로드된 파일의 URL
    */
   async uploadFile(file: { originalname: string; mimetype: string; buffer: Buffer }) {
-    // 파일 검증 (크기, 타입, 이름 등)
+    // 파일 검증(크기, 내용이 사진인지). 저장할 이름·형식도 내용으로 정해 준다
     const validated = FileValidator.validateFile(file);
 
     // 저장 전에 사진을 줄인다(긴 변 1600px, 사진 속 정보 지움). 실패하면 원본 그대로(image-shrink.util.ts)
-    const shrunk = await shrinkImage(file);
-    const uniqueFilename = shrunk
+    const shrunk = await shrinkImage({ mimetype: validated.mimetype, buffer: file.buffer });
+    const stored = {
+      buffer: shrunk?.buffer ?? file.buffer,
+      mimetype: shrunk?.mimetype ?? validated.mimetype,
+    };
+    let uniqueFilename = shrunk
       ? replaceExtension(validated.uniqueFilename, shrunk.ext)
       : validated.uniqueFilename;
     if (shrunk) {
       LoggerUtil.log(
-        `사진 줄임: ${file.buffer.length} → ${shrunk.buffer.length} bytes (${file.mimetype} → ${shrunk.mimetype})`,
+        `사진 줄임: ${file.buffer.length} → ${shrunk.buffer.length} bytes (${validated.mimetype} → ${shrunk.mimetype})`,
       );
     }
 
     try {
-      // S3에 업로드
-      const command = new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: uniqueFilename, // 고유 파일명 사용 (경로 탐색 방지 및 중복 방지)
-        Body: shrunk?.buffer ?? file.buffer,
-        ContentType: shrunk?.mimetype ?? file.mimetype,
-        // 파일 이름이 올릴 때마다 새로 생기고(시각_무작위) 같은 주소의 내용이 바뀌지 않으므로 CDN·브라우저가 오래 둔다.
-        // 손님 웹은 이 주소를 그대로 받는다(Vercel 사진 변환을 거치지 않음, 2026-12-02)
-        CacheControl: "public, max-age=31536000, immutable",
-        // 추가 보안 설정
-        ServerSideEncryption: "AES256", // S3 서버 측 암호화
-      });
-
-      await this.s3Client.send(command);
+      // 목록용 작은 사진부터 올리고, 올라갔을 때만 큰 사진 이름에 그 표시(_t)를 붙인다(upload-url.util smallPhotoKey)
+      const withSmall = markWithSmall(uniqueFilename);
+      const smallKey = smallPhotoKey(withSmall);
+      const hasSmall = await this.putSmall(smallKey, stored);
+      if (hasSmall) uniqueFilename = withSmall;
+      try {
+        await this.put(uniqueFilename, stored);
+      } catch (error) {
+        // 작은 사진만 남으면 주소가 어디에도 없어 지울 길이 없다
+        if (hasSmall && smallKey) await this.remove(smallKey).catch(() => undefined);
+        throw error;
+      }
 
       // 최종 파일 URL 생성 (특수문자 URL 인코딩)
       // CloudFront가 설정되어 있으면 CloudFront URL 사용, 없으면 S3 URL 사용
@@ -138,8 +142,46 @@ export class UploadCreateService {
     }
   }
 
+  /** S3에 올린다 */
+  private async put(key: string, file: { buffer: Buffer; mimetype: string }): Promise<void> {
+    await this.s3Client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key, // 고유 파일명 사용 (경로 탐색 방지 및 중복 방지)
+        Body: file.buffer,
+        ContentType: file.mimetype,
+        // 파일 이름이 올릴 때마다 새로 생기고(시각_무작위) 같은 주소의 내용이 바뀌지 않으므로 CDN·브라우저가 오래 둔다.
+        // 손님 웹은 이 주소를 그대로 받는다(Vercel 사진 변환을 거치지 않음, 2026-12-02)
+        CacheControl: "public, max-age=31536000, immutable",
+        // 추가 보안 설정
+        ServerSideEncryption: "AES256", // S3 서버 측 암호화
+      }),
+    );
+  }
+
+  private async remove(key: string): Promise<void> {
+    await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  /** 목록용 작은 사진을 만들어 올린다. 못 만들거나 못 올리면 false — 큰 사진만으로 모두 된다 */
+  private async putSmall(
+    key: string | null,
+    stored: { buffer: Buffer; mimetype: string },
+  ): Promise<boolean> {
+    if (!key) return false;
+    const small = await makeSmallImage(stored);
+    if (!small) return false;
+    try {
+      await this.put(key, { buffer: small, mimetype: stored.mimetype });
+      return true;
+    } catch (error) {
+      SentryUtil.captureException(error, "warning", { module: "upload", operation: "put-small" });
+      return false;
+    }
+  }
+
   /**
-   * 이 서비스가 올린 파일을 지운다(탈퇴 때 견적 요청 사진 등). 하나가 실패해도 나머지는 계속 지우고,
+   * 이 서비스가 올린 파일을 지운다(탈퇴 때 견적 요청 사진 등). 목록용 작은 사진이 딸려 있으면 같이. 하나가 실패해도 나머지는 계속 지우고,
    * 실패는 기록만 한다(호출한 일을 막지 않음). 지운 개수를 돌려준다.
    */
   async deleteFilesByUrl(urls: string[]): Promise<number> {
@@ -152,7 +194,9 @@ export class UploadCreateService {
       });
       if (!key) continue;
       try {
-        await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+        const small = smallPhotoKey(key);
+        if (small) await this.remove(small);
+        await this.remove(key);
         deleted += 1;
       } catch (error) {
         LoggerUtil.log(

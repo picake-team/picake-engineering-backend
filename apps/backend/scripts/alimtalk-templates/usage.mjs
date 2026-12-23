@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * 지난 N일 동안 SOLAPI로 보낸 메시지를 읽기만 해서 템플릿·날짜·받는 사람별로 센다(알림톡이 너무 많이 가는지 확인).
+ * 맨 아래에 잔액 구간·발신번호 상태와 만료일·실패한 건의 날짜도 찍는다(12-23 검토: 30일 안 쓴 키는 꺼지고 발신번호 자동 연장이 없어짐).
  * 공개 레포 Actions 로그에 남으므로 휴대폰 번호·내용은 찍지 않는다. 받는 사람은 많이 받은 순서로 A, B, C…로만 쓴다.
  *
- * 실행: alimtalk-usage-* 태그 push(워크플로 alimtalk-templates.yml). 로컬: SOLAPI_API_KEY·SOLAPI_API_SECRET 넣고 node usage.mjs
+ * 실행: alimtalk-usage-* 태그 push(워크플로 alimtalk-templates.yml, 60일 치는 alimtalk-usage-60d-*). 로컬: SOLAPI_API_KEY·SOLAPI_API_SECRET 넣고 node usage.mjs
  */
 /* global process, console, fetch, URLSearchParams */
 import { createHmac, randomBytes } from "node:crypto";
@@ -11,7 +12,10 @@ import { appendFileSync } from "node:fs";
 
 const API = "https://api.solapi.com";
 const { SOLAPI_API_KEY, SOLAPI_API_SECRET, GITHUB_STEP_SUMMARY } = process.env;
-const DAYS = Number(process.env.USAGE_DAYS || 7);
+// 기간: 태그에 -60d-처럼 적거나(alimtalk-usage-60d-1223) USAGE_DAYS로. 없으면 7일
+const DAYS = Number(
+  process.env.USAGE_DAYS || process.env.GITHUB_REF_NAME?.match(/-(\d{1,3})d(?:-|$)/)?.[1] || 7,
+);
 
 if (!SOLAPI_API_KEY || !SOLAPI_API_SECRET) {
   console.error("SOLAPI_API_KEY·SOLAPI_API_SECRET가 없습니다.");
@@ -52,10 +56,12 @@ try {
 
 // 메시지 목록(페이지 넘기기)
 const start = new Date(Date.now() - DAYS * 24 * 3600 * 1000).toISOString();
+// endDate를 같이 주지 않으면 기간이 걸리지 않고 처음부터 다 나온다(12-23 확인)
+const end = new Date().toISOString();
 const messages = [];
 let startKey = "";
 for (let page = 0; page < 40; page++) {
-  const q = new URLSearchParams({ limit: "500", startDate: start });
+  const q = new URLSearchParams({ limit: "500", startDate: start, endDate: end });
   if (startKey) q.set("startKey", startKey);
   const r = await get(`/messages/v4/list?${q}`);
   const list = r.messageList ?? {};
@@ -174,6 +180,47 @@ for (const m of messages)
   );
 p("");
 p(`결과 코드: ${[...codes.entries()].map(([k, v]) => `${k}=${v}`).join(", ")} (4000이 성공)`);
+// 성공(4000)이 아닌 건: 날짜·종류·코드만
+for (const m of messages.filter((x) => String(x.statusCode) !== "4000"))
+  p(`- 실패 ${kstDay(created(m))} ${kstHour(created(m))}시 · ${label(m)} · ${m.statusCode}`);
+
+// 지금 상태(공개 로그라 금액·번호는 찍지 않는다)
+p("");
+p("### 지금 상태");
+try {
+  const { balance = 0, point = 0 } = await get("/cash/v1/balance");
+  const sum = Number(balance) + Number(point);
+  const step = [1000, 3000, 5000, 10000, 30000, 100000].filter((n) => sum >= n).pop();
+  p(`- 잔액: ${step ? `${step.toLocaleString()}원 이상` : "1,000원 미만"}`);
+} catch (e) {
+  p(`- 잔액을 못 읽음: ${e.message.slice(0, 120)}`);
+}
+try {
+  const r = await get("/senderid/v1/numbers");
+  // 응답 모양이 문서에 없어 칸 이름과 "날짜·상태처럼 보이는 값"만 찍는다(번호·이름은 찍지 않는다)
+  const safe = (v) =>
+    typeof v === "string"
+      ? /^\d{4}-\d{2}-\d{2}T/.test(v)
+        ? kstDay(v)
+        : /^[A-Z_]{4,12}$/.test(v)
+          ? v
+          : "글"
+      : v === null
+        ? "없음"
+        : typeof v === "boolean"
+          ? String(v)
+          : typeof v;
+  const list = Array.isArray(r.senderIds) ? r.senderIds : Object.values(r.senderIds ?? {});
+  p(`- 발신번호 ${list.length}개(등록 한도 ${r.limit ?? "?"}개)`);
+  for (const n of list)
+    p(
+      `  - ${Object.entries(n)
+        .map(([k, v]) => `${k}=${safe(v)}`)
+        .join(", ")}`,
+    );
+} catch (e) {
+  p(`- 발신번호를 못 읽음: ${e.message.replace(/\d{8,}/g, "…").slice(0, 160)}`);
+}
 
 const text = out.join("\n");
 console.log(text);

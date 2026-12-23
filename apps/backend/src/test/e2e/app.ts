@@ -5,6 +5,7 @@ import { Test } from "@nestjs/testing";
 import { AppModule } from "@apps/backend/app.module";
 import { API_PREFIX } from "@apps/backend/common/constants/app.constants";
 import { applyLargeJsonBodyRoutes } from "@apps/backend/common/config/body-limit.config";
+import { applyCompression } from "@apps/backend/common/config/compression.config";
 import { createGlobalPipes } from "@apps/backend/common/config/global-pipes.config";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { NotificationOrderDispatchService } from "@apps/backend/modules/notification/services/notification-order-dispatch.service";
@@ -35,7 +36,8 @@ export async function createTestApp(): Promise<INestApplication> {
     .compile();
 
   app = moduleRef.createNestApplication();
-  // main.ts와 같게: 사진 읽기(POST 그 경로 하나)만 JSON 한도를 올린다(app.init() 전에)
+  // main.ts와 같게: 응답 줄이기, 사진 읽기(POST 그 경로 하나)만 JSON 한도를 올린다(app.init() 전에)
+  applyCompression(app);
   applyLargeJsonBodyRoutes(app);
 
   // Sentry로 실제 이벤트가 나가지 않도록: nodeEnv만 등록해 SentryUtil.enabled()가 false를 반환하게 함.
