@@ -27,6 +27,19 @@ export type NaverPlaceStorePrefill = {
   longitude: number | null;
 };
 
+/** 프로필이 아닌 인스타그램 주소의 첫 칸(사장님 웹 contact-channel.util과 같게) */
+const NOT_INSTAGRAM_PROFILE = [
+  "p",
+  "reel",
+  "reels",
+  "stories",
+  "explore",
+  "tv",
+  "share",
+  "accounts",
+  "_u",
+];
+
 /**
  * 인스타그램 URL에서 계정 ID를 꺼낸다. (예: http://instagram.com/anemonesi → anemonesi)
  */
@@ -36,7 +49,7 @@ export function extractInstagramId(url: string | null): string | null {
     const parsed = new URL(url);
     if (!/(^|\.)instagram\.com$/i.test(parsed.hostname)) return null;
     const id = parsed.pathname.split("/").filter(Boolean)[0];
-    return id && /^[A-Za-z0-9._]+$/.test(id) && !["p", "reel", "stories"].includes(id) ? id : null;
+    return id && /^[A-Za-z0-9._]+$/.test(id) && !NOT_INSTAGRAM_PROFILE.includes(id) ? id : null;
   } catch {
     return null;
   }
