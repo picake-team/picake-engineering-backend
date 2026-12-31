@@ -9,6 +9,7 @@ import {
   isPaymentExpiredCancelSource,
   isReservationRequestedOnCreate,
   isSellerStatusUpdate,
+  isSellerSuspended,
 } from "@apps/backend/modules/notification/utils/user-order-notification-transition.util";
 
 /**
@@ -233,7 +234,8 @@ export function buildUserOrderAlimtalkPayload(
       if (isPaymentExpiredCancelSource(payload)) {
         return emit(T.CANCEL_COMPLETED_PAYMENT_EXPIRED, { ...base });
       }
-      if (isSellerStatusUpdate(payload)) {
+      // 사장님이 정지돼 취소된 예약도 같은 템플릿("스토어 사정으로 취소") — 까닭 칸에 입금하지 말라는 글이 들어간다
+      if (isSellerStatusUpdate(payload) || isSellerSuspended(payload)) {
         return emit(T.CANCEL_COMPLETED_BY_SELLER, {
           ...base,
           "#{취소사유}": clipReason(order.sellerCancelReason),

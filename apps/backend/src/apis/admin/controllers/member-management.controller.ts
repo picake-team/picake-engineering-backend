@@ -31,11 +31,13 @@ import {
   MemberConsumerListResponseDto,
 } from "@apps/backend/modules/member-management/dto/member-management-consumer.dto";
 import {
+  MemberSellerActiveResponseDto,
   MemberSellerItemResponseDto,
   MemberSellerListQueryDto,
   MemberSellerListResponseDto,
 } from "@apps/backend/modules/member-management/dto/member-management-seller.dto";
 import { MemberManagementService } from "@apps/backend/modules/member-management/services/member-management.service";
+import { SellerOpenOrdersResponseDto } from "@apps/backend/modules/order/dto/order-admin-action.dto";
 
 /**
  * 회원(구매자·판매자) 관리 컨트롤러
@@ -44,9 +46,11 @@ import { MemberManagementService } from "@apps/backend/modules/member-management
 @ApiExtraModels(
   MemberConsumerItemResponseDto,
   MemberConsumerListResponseDto,
+  MemberSellerActiveResponseDto,
   MemberSellerItemResponseDto,
   MemberSellerListResponseDto,
   PaginationMetaResponseDto,
+  SellerOpenOrdersResponseDto,
   UpdateMemberActiveDto,
 )
 @Controller(`${AUDIENCE.ADMIN}/member-management`)
@@ -124,15 +128,33 @@ export class AdminMemberManagementController {
     return await this.memberManagementService.listSellers(query);
   }
 
+  @Get("sellers/:id/open-orders")
+  @UseGuards(HumanAdminGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 판매자의 진행 중 예약 수",
+    description:
+      "정지하기 전에 보여 줄 수입니다. 입금 전 예약은 정지하면 취소되고, 입금한 예약은 그대로 남습니다. 심사용·예시 스토어의 예시 주문은 세지 않습니다.",
+  })
+  @SwaggerResponse(200, { dataDto: SellerOpenOrdersResponseDto })
+  @SwaggerAuthResponses()
+  @SwaggerResponse(404, {
+    dataExample: createMessageObject(MEMBER_MANAGEMENT_ERROR_MESSAGES.SELLER_NOT_FOUND),
+  })
+  async countSellerOpenOrders(@Param("id") id: string) {
+    return await this.memberManagementService.countSellerOpenOrders(id);
+  }
+
   @Patch("sellers/:id/active")
   @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "(로그인 필요) 판매자 계정 활성/비활성 변경",
     description:
-      "isActive: false면 로그인·인증 API 이용이 차단됩니다. 계정·연관 데이터는 유지되며, 다시 활성하면 기존과 동일하게 이용할 수 있습니다. 탈퇴한 회원은 변경할 수 없습니다.",
+      "isActive: false면 로그인·인증 API 이용이 차단되고, 입금 전 예약이 취소되면서 손님에게 알림이 갑니다(다시 활성해도 돌아오지 않음). " +
+      "계정·스토어·입금한 예약은 유지되며, 다시 활성하면 기존과 동일하게 이용할 수 있습니다. 탈퇴한 회원은 변경할 수 없습니다.",
   })
-  @SwaggerResponse(200, { dataDto: MemberSellerItemResponseDto })
+  @SwaggerResponse(200, { dataDto: MemberSellerActiveResponseDto })
   @SwaggerAuthResponses()
   @SwaggerResponse(400, {
     dataExample: createMessageObject(MEMBER_MANAGEMENT_ERROR_MESSAGES.MEMBER_WITHDRAWN),

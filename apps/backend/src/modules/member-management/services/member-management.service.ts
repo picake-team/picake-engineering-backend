@@ -6,12 +6,13 @@ import {
   MemberConsumerListResponseDto,
 } from "@apps/backend/modules/member-management/dto/member-management-consumer.dto";
 import {
-  MemberSellerItemResponseDto,
+  MemberSellerActiveResponseDto,
   MemberSellerListQueryDto,
   MemberSellerListResponseDto,
 } from "@apps/backend/modules/member-management/dto/member-management-seller.dto";
 import { MemberConsumerService } from "@apps/backend/modules/member-management/services/member-consumer.service";
 import { MemberSellerService } from "@apps/backend/modules/member-management/services/member-seller.service";
+import { SellerOpenOrdersResponseDto } from "@apps/backend/modules/order/dto/order-admin-action.dto";
 
 /**
  * 회원(구매자·판매자) 관리 서비스
@@ -41,10 +42,14 @@ export class MemberManagementService {
     return await this.memberSellerService.list(query);
   }
 
+  async countSellerOpenOrders(sellerId: string): Promise<SellerOpenOrdersResponseDto> {
+    return await this.memberSellerService.countOpenOrders(sellerId);
+  }
+
   async updateSellerActive(
     sellerId: string,
     dto: UpdateMemberActiveDto,
-  ): Promise<MemberSellerItemResponseDto> {
+  ): Promise<MemberSellerActiveResponseDto> {
     return await this.memberSellerService.updateActive(sellerId, dto);
   }
 }

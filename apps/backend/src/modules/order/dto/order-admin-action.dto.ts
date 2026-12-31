@@ -76,3 +76,15 @@ export class AdminRevertToRefundPendingRequestDto {
   @MaxLength(2000)
   reason: string;
 }
+
+/** 사장님 한 명의 진행 중 예약 수(정지 확인 창) */
+export class SellerOpenOrdersResponseDto {
+  @ApiProperty({ description: "입금 전 예약 수 — 정지하면 취소되고 손님에게 알림이 간다" })
+  unpaid: number;
+
+  @ApiProperty({
+    description:
+      "입금한 예약 수(환불을 기다리는 예약 포함) — 정지해도 그대로라 운영자가 손님에게 연락한다",
+  })
+  paid: number;
+}

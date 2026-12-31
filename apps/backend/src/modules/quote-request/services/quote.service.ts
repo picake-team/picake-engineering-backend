@@ -772,6 +772,7 @@ export class QuoteService {
         !notOrderable(t) &&
         !(t.shopId && blockedShopIds.has(t.shopId)) &&
         canChoose(r, t.id, now, stalled),
+      storeNotOrderable: notOrderable(t),
       threadId: (t.shopId && threadIds.get(t.shopId)) ?? null,
     }));
     if (withQuote.some((t) => !t.quote!.consumerSeenAt)) {

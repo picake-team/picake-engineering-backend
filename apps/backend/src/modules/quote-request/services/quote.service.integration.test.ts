@@ -210,6 +210,7 @@ describe("견적 ② (integration)", () => {
     await setActive(false);
     const suspended = await t.quotes.consumerSection(t.consumer.id, requestId);
     expect(suspended.quotes[0].canChoose).toBe(false);
+    expect(suspended.quotes[0].storeNotOrderable).toBe(true);
     await expect(t.quotes.choose(t.consumer.id, requestId, quoteId)).rejects.toThrow(
       "지금은 이 가게에 예약할 수 없어요.",
     );
@@ -219,7 +220,9 @@ describe("견적 ② (integration)", () => {
 
     await setActive(true);
     await t.quotes.choose(t.consumer.id, requestId, quoteId);
-    expect((await t.quotes.consumerSection(t.consumer.id, requestId)).canReserve).toBe(true);
+    const chosen = await t.quotes.consumerSection(t.consumer.id, requestId);
+    expect(chosen.canReserve).toBe(true);
+    expect(chosen.quotes[0].storeNotOrderable).toBe(false);
 
     await setActive(false);
     expect((await t.quotes.consumerSection(t.consumer.id, requestId)).canReserve).toBe(false);

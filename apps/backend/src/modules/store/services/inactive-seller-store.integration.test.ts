@@ -196,6 +196,8 @@ describe("탈퇴한 사장님 가게·예시 스토어를 주소로 열 때 (int
 
     const suspended = await storeList.getStoreByIdForUser(suspendedStore.id);
     expect(suspended.id).toBe(suspendedStore.id);
+    // 화면은 이 값으로 견적 입구를 감추고 "지금은 예약을 받지 않는 가게"라고 알린다
+    expect(suspended.acceptsReservations).toBe(false);
     const suspendedFeeds = await feedList.getFeedsByStoreIdForUser(suspendedStore.id, {
       page: 1,
       limit: 20,
@@ -246,6 +248,7 @@ describe("탈퇴한 사장님 가게·예시 스토어를 주소로 열 때 (int
     const forUser = await storeList.getStoreByIdForUser(store.id);
     expect(forUser).not.toHaveProperty("detailAddress");
     expect(forUser).not.toHaveProperty("userId");
+    expect(forUser.acceptsReservations).toBe(true);
     const listed = await storeList.getStoresForUser({ page: 1, limit: 20 } as any);
     expect(listed.data[0]).not.toHaveProperty("detailAddress");
 

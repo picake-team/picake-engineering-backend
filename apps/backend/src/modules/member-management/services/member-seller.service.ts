@@ -8,7 +8,7 @@ import {
 } from "@apps/backend/modules/member-management/constants/member-management.constants";
 import { UpdateMemberActiveDto } from "@apps/backend/modules/member-management/dto/member-management-common.dto";
 import {
-  MemberSellerItemResponseDto,
+  MemberSellerActiveResponseDto,
   MemberSellerListQueryDto,
   MemberSellerListResponseDto,
 } from "@apps/backend/modules/member-management/dto/member-management-seller.dto";
@@ -16,13 +16,18 @@ import {
   buildMemberSearchWhere,
   buildMemberStatusWhere,
 } from "@apps/backend/modules/member-management/utils/member-list-query.util";
+import { SellerOpenOrdersResponseDto } from "@apps/backend/modules/order/dto/order-admin-action.dto";
+import { OrderSellerSuspendService } from "@apps/backend/modules/order/services/order-seller-suspend.service";
 
 /**
  * 판매자 계정 목록·상태 변경 서비스
  */
 @Injectable()
 export class MemberSellerService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly orderSellerSuspendService: OrderSellerSuspendService,
+  ) {}
 
   /**
    * 판매자 목록 조회 (검색·상태·검증 상태 필터·페이지네이션, 최신 가입순)
@@ -58,13 +63,26 @@ export class MemberSellerService {
     };
   }
 
+  /** 정지하기 전에 보여 줄 진행 중 예약 수 */
+  async countOpenOrders(sellerId: string): Promise<SellerOpenOrdersResponseDto> {
+    const seller = await this.prisma.seller.findUnique({
+      where: { id: sellerId },
+      select: { id: true },
+    });
+    if (!seller) {
+      throw new NotFoundException(MEMBER_MANAGEMENT_ERROR_MESSAGES.SELLER_NOT_FOUND);
+    }
+    return this.orderSellerSuspendService.countOpenOrders(sellerId);
+  }
+
   /**
-   * 판매자 계정 활성/비활성 변경 (탈퇴 회원은 변경 불가)
+   * 판매자 계정 활성/비활성 변경 (탈퇴 회원은 변경 불가).
+   * 정지하면 입금 전 예약을 취소하고 손님에게 알린다 — 새 예약은 정지한 순간부터 받지 않으므로 정지를 먼저 한다.
    */
   async updateActive(
     sellerId: string,
     dto: UpdateMemberActiveDto,
-  ): Promise<MemberSellerItemResponseDto> {
+  ): Promise<MemberSellerActiveResponseDto> {
     const seller = await this.prisma.seller.findUnique({
       where: { id: sellerId },
       select: { id: true, withdrawnAt: true },
@@ -82,8 +100,11 @@ export class MemberSellerService {
       data: { isActive: dto.isActive },
       select: MEMBER_SELLER_SELECT,
     });
+    const canceledOrderCount = dto.isActive
+      ? 0
+      : await this.orderSellerSuspendService.cancelUnpaidOrders(sellerId);
 
-    return mapSellerRow(updated);
+    return { ...mapSellerRow(updated), canceledOrderCount };
   }
 }
 

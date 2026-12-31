@@ -4,7 +4,10 @@ import {
 } from "@apps/backend/modules/notification/utils/user-order-alimtalk.util";
 import { describe, expect, it, vi } from "vitest";
 
-import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
+import {
+  ORDER_SELLER_SUSPENDED_CANCEL_REASON,
+  OrderStatus,
+} from "@apps/backend/modules/order/constants/order.constants";
 import { ORDER_STATUS_TRANSITION_SOURCE } from "@apps/backend/modules/order/types/order-lifecycle.types";
 
 // 운영자가 되돌린 경우의 템플릿은 카카오 검수 승인 뒤에 ID가 들어가므로, 테스트에서는 ID가 있다고 두고 확인한다
@@ -84,6 +87,22 @@ describe("취소환불대기 알림톡", () => {
 
   it("손님이 직접 환불을 요청하면 보내지 않는다(본인이 한 일)", () => {
     expect(toRefundPending(ORDER_STATUS_TRANSITION_SOURCE.USER_ACTION)).toBeNull();
+  });
+});
+
+describe("사장님 정지로 취소된 예약 알림톡", () => {
+  it("가게 취소와 같은 템플릿에 입금하지 말라는 까닭을 넣어 보낸다", () => {
+    const payload = buildUserOrderAlimtalkPayload(
+      {
+        fromStatus: OrderStatus.PAYMENT_PENDING,
+        toStatus: OrderStatus.CANCEL_COMPLETED,
+        source: ORDER_STATUS_TRANSITION_SOURCE.SELLER_SUSPENDED,
+      } as never,
+      { ...order, sellerCancelReason: ORDER_SELLER_SUSPENDED_CANCEL_REASON },
+    );
+    expect(payload?.templateId).toBe(USER_ORDER_ALIMTALK_TEMPLATE_IDS.CANCEL_COMPLETED_BY_SELLER);
+    // 잘리지 않고 그대로 들어간다(#{취소사유} 300자)
+    expect(payload?.variables["#{취소사유}"]).toBe(ORDER_SELLER_SUSPENDED_CANCEL_REASON);
   });
 });
 
