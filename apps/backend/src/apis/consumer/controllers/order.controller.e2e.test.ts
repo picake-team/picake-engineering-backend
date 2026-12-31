@@ -63,7 +63,8 @@ describe("POST /v1/consumer/orders (e2e)", () => {
       .set("Authorization", `Bearer ${accessToken}`)
       .send(buildOrderBody(product.id));
 
-    expect(res.status).toBe(201);
+    // 실패하면 서버가 말한 까닭이 바로 보이게 응답을 같이 적는다(시험에서는 서버 로그가 꺼져 있다)
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
     // 전역 SuccessResponseInterceptor가 씌우는 공통 응답 포맷까지 실제로 확인
     expect(res.body.success).toBe(true);
     expect(res.body.data).toHaveProperty("id");
