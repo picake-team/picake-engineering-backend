@@ -38,6 +38,7 @@ import {
   AdminTotpVerifyLoginRequestDto,
 } from "@apps/backend/modules/auth/dto/auth-admin.dto";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
+import type { AdminAccessRequest } from "@apps/backend/modules/admin-access-log/services/admin-access-log.service";
 import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
 
 /** 세션(액세스 토큰) 유효 확인 API 공통 응답 — DB 조회 없음 */
@@ -256,8 +257,8 @@ export class AuthService {
   /**
    * 관리자 로그인 2단계 — TOTP 코드 검증 후 토큰 쌍 발급
    */
-  async adminVerifyTotpLogin(dto: AdminTotpVerifyLoginRequestDto) {
-    return this.authAdminService.verifyTotpLogin(dto);
+  async adminVerifyTotpLogin(dto: AdminTotpVerifyLoginRequestDto, req: AdminAccessRequest) {
+    return this.authAdminService.verifyTotpLogin(dto, req);
   }
 
   /**

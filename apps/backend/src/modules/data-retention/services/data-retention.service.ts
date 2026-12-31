@@ -67,6 +67,14 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
             where: { startedAt: { lt: before(now, { years: DATA_RETENTION.ACT_AS_LOG_YEARS }) } },
           })
         ).count,
+      adminAccessLogs: async () =>
+        (
+          await this.prisma.adminAccessLog.deleteMany({
+            where: {
+              createdAt: { lt: before(now, { years: DATA_RETENTION.ADMIN_ACCESS_LOG_YEARS }) },
+            },
+          })
+        ).count,
     };
     const result: Record<string, number> = {};
     for (const [name, run] of Object.entries(jobs)) {

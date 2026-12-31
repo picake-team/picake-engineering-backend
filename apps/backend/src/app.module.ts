@@ -11,7 +11,8 @@ import { ErrorResponseInterceptor } from "@apps/backend/common/interceptors/erro
 import { MaintenanceGuard } from "@apps/backend/common/guards/maintenance.guard";
 import { AppThrottlerGuard } from "@apps/backend/common/guards/app-throttler.guard";
 import { ActAsAuditModule } from "@apps/backend/modules/act-as/act-as-audit.module";
-import { ActAsAuditInterceptor } from "@apps/backend/modules/act-as/interceptors/act-as-audit.interceptor";
+import { AdminAccessLogModule } from "@apps/backend/modules/admin-access-log/admin-access-log.module";
+import { AdminAuditInterceptor } from "@apps/backend/modules/admin-access-log/interceptors/admin-audit.interceptor";
 import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-retention.module";
 
 /**
@@ -46,6 +47,9 @@ import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-r
     // 운영자 대신 입력(기획 I-41) 요청 기록 — 전역(가드·인터셉터가 씀)
     ActAsAuditModule,
 
+    // 관리자 접속 기록 — 전역(인터셉터·관리자 로그인이 씀)
+    AdminAccessLogModule,
+
     // 보관 기간이 지난 기록 지우기(하루 한 번)
     DataRetentionModule,
 
@@ -64,10 +68,10 @@ import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-r
       provide: APP_INTERCEPTOR,
       useClass: SuccessResponseInterceptor,
     },
-    // 운영자 대신 입력(기획 I-41) 중 요청을 모두 남김(대리 출입증 요청만, 사장님 요청은 그대로 지나감)
+    // 관리자 요청과 가게 대신 입력(기획 I-41) 중 요청을 모두 남김(손님·사장님 요청은 그대로 지나감)
     {
       provide: APP_INTERCEPTOR,
-      useClass: ActAsAuditInterceptor,
+      useClass: AdminAuditInterceptor,
     },
     // 전역 Error Response Interceptor 등록 // 예외 처리를 통일된 형태로 처리
     {
