@@ -3,6 +3,7 @@ import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import { ADMIN_PERMISSION_ROUTES } from "@apps/backend/modules/admin-access-log/constants/admin-access-log.constants";
 import {
   DATA_RETENTION,
   EMPTIED_STORE_BUSINESS_NO,
@@ -72,6 +73,13 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
           await this.prisma.adminAccessLog.deleteMany({
             where: {
               createdAt: { lt: before(now, { years: DATA_RETENTION.ADMIN_ACCESS_LOG_YEARS }) },
+              NOT: {
+                createdAt: {
+                  gte: before(now, { years: DATA_RETENTION.ADMIN_PERMISSION_LOG_YEARS }),
+                },
+                method: { notIn: ["GET", "HEAD"] },
+                OR: ADMIN_PERMISSION_ROUTES.map((route) => ({ route: { startsWith: route } })),
+              },
             },
           })
         ).count,

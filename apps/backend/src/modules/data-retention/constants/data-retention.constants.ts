@@ -11,6 +11,8 @@ export const DATA_RETENTION = {
   ACT_AS_LOG_YEARS: 1,
   /** 관리자 접속 기록(개인정보의 안전성 확보조치 기준 제8조 ① — 1년 이상, 회원이 5만 명을 넘으면 2년) */
   ADMIN_ACCESS_LOG_YEARS: 1,
+  /** 그 가운데 관리자 권한을 주고 거둔 기록(같은 기준 제5조 ③ — 최소 3년) */
+  ADMIN_PERMISSION_LOG_YEARS: 3,
   /** 하루 한 번(켜질 때도 한 번) */
   INTERVAL_MS: 24 * 60 * 60 * 1000,
 } as const;

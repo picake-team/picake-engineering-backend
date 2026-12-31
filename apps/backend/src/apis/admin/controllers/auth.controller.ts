@@ -43,8 +43,8 @@ export class AdminAuthController {
   @SwaggerResponse(409, {
     dataExample: { message: AUTH_ERROR_MESSAGES.USERNAME_ALREADY_EXISTS },
   })
-  async register(@Body() dto: AdminRegisterRequestDto) {
-    return await this.authService.adminRegister(dto);
+  async register(@Body() dto: AdminRegisterRequestDto, @Request() req: AdminAccessRequest) {
+    return await this.authService.adminRegister(dto, req);
   }
 
   // 비밀번호·인증 앱 6자리를 마구 넣어 보지 못하게(분당 10번, 전체 기본은 100번)

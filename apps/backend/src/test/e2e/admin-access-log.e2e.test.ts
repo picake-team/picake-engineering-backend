@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { ADMIN_API_KEY_HEADER } from "@apps/backend/modules/admin-api-key/constants/admin-api-key.constants";
 import { AdminApiKeyService } from "@apps/backend/modules/admin-api-key/services/admin-api-key.service";
+import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
+import { JwtUtil } from "@apps/backend/modules/auth/utils/jwt.util";
 import { setupActAs } from "@apps/backend/test/e2e/act-as.helper";
 import { getTestApp } from "@apps/backend/test/e2e/app";
 import { createTestConsumer } from "@apps/backend/test/integration/factories";
@@ -100,6 +102,43 @@ describe("관리자 접속 기록 (e2e)", () => {
     expect((await t.logs()).map((l) => [l.adminUsername, l.route, l.status])).toEqual([
       ["api-key:매일 브리핑", "/admin/statistics/users", 200],
       [t.admin.username, "/admin/auth/login/totp-verify", 200],
+    ]);
+  });
+
+  it("관리자 권한은 가입·승인·탈퇴까지 남아, 계정을 지운 뒤에도 언제 주고 거뒀는지 안다", async () => {
+    const t = await setup();
+    const { requireApproval } = await t.prisma.adminConfig.upsert({
+      where: { id: "default" },
+      create: { requireApproval: true },
+      update: { requireApproval: true },
+    });
+    expect(requireApproval).toBe(true);
+
+    const account = {
+      username: `new_${randomBytes(4).toString("hex")}`,
+      password: `Aa1!${randomBytes(12).toString("hex")}`,
+    };
+    const { body } = await t.http.post("/v1/admin/auth/register").send(account).expect(201);
+    const id: string = body.data.id;
+    await t.http
+      .patch(`/v1/admin/admin-management/requests/${id}`)
+      .set("Authorization", t.adminAuth)
+      .send({ approvalStatus: "APPROVED" })
+      .expect(200);
+    const auth = await getTestApp()
+      .get(JwtUtil)
+      .generateAccessToken({ sub: id, aud: AUDIENCE.ADMIN });
+    await t.http
+      .post("/v1/admin/mypage/withdraw")
+      .set("Authorization", `Bearer ${auth}`)
+      .send({ reason: "그만둠" })
+      .expect(200);
+
+    expect(await t.prisma.admin.count({ where: { id } })).toBe(0);
+    expect((await t.logs()).map((l) => [l.adminUsername, l.route, l.targetIds, l.status])).toEqual([
+      [account.username, "/admin/auth/register", [], 201],
+      [t.admin.username, "/admin/admin-management/requests/:id", [id], 200],
+      [account.username, "/admin/mypage/withdraw", [], 200],
     ]);
   });
 

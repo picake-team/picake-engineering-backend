@@ -62,7 +62,10 @@ export class AuthAdminService {
   /**
    * 관리자 회원가입
    */
-  async register(dto: AdminRegisterRequestDto): Promise<AdminRegisterResponseDto> {
+  async register(
+    dto: AdminRegisterRequestDto,
+    req: AdminAccessRequest,
+  ): Promise<AdminRegisterResponseDto> {
     const exists = await this.prisma.admin.findUnique({ where: { username: dto.username } });
     if (exists) {
       throw new ConflictException(AUTH_ERROR_MESSAGES.USERNAME_ALREADY_EXISTS);
@@ -77,6 +80,8 @@ export class AuthAdminService {
       data: { username: dto.username, passwordHash, approvalStatus, approvedAt },
       select: { id: true, username: true, approvalStatus: true, createdAt: true },
     });
+    // 탈퇴하면 계정 줄이 지워져, 언제 권한을 받았는지는 이 기록에만 남는다
+    await this.accessLog.record(admin, req, 201);
 
     return {
       id: admin.id,
