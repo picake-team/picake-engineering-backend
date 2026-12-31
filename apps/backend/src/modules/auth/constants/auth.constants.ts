@@ -52,6 +52,7 @@ export const AUTH_ERROR_MESSAGES = {
   ADMIN_TOTP_PENDING_TOKEN_INVALID: "유효하지 않은 임시 토큰입니다. 다시 로그인해주세요.",
   ADMIN_ACCOUNT_INVALID_STATE: "계정 상태가 올바르지 않아요.",
   ADMIN_ACCOUNT_NOT_FOUND: "계정을 찾을 수 없어요.",
+  LOGIN_END_ACCOUNT_NOT_FOUND: "없거나 탈퇴한 계정이에요.",
   TOTP_SETUP_REQUIRED: "먼저 TOTP 설정을 시작해주세요.",
   OTP_CODE_INVALID: "OTP 코드가 올바르지 않아요.",
   ADMIN_API_KEY_INVALID: "유효하지 않거나 비활성화된 관리자 API 키예요.",
@@ -113,6 +114,7 @@ export const AUTH_SUCCESS_MESSAGES = {
   ACCOUNT_WITHDRAWN: "회원 탈퇴가 완료됐어요.",
   ACCESS_TOKEN_REFRESHED: "새로운 Access Token이 발급됐어요.",
   LOGOUT_SUCCESS: "로그아웃이 완료됐어요.",
+  LOGINS_ENDED: "모든 기기에서 로그아웃했어요.",
   ADMIN_TOTP_ENABLED: "Google OTP 2단계 인증이 활성화됐어요.",
 } as const;
 
@@ -274,6 +276,8 @@ export const KAKAO_SERVICE_TERMS = {
 export const JWT_EXPIRATION = {
   ACCESS_TOKEN: "30d",
   REFRESH_TOKEN: "30d",
+  /** 관리자는 손님 정보를 보는 화면이라 짧게. 관리자 웹은 한 시간 쓰지 않으면 스스로 로그아웃한다 */
+  ADMIN_TOKEN: "12h",
   /** 가입표 — 휴대폰 인증·약관 동의까지 넉넉하게 */
   REGISTER_TICKET: "30m",
 } as const;

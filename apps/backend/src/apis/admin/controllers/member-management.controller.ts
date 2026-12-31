@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from "@nestjs/common";
@@ -16,7 +17,12 @@ import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-respons
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
 import { PaginationMetaResponseDto } from "@apps/backend/common/dto/pagination-response.dto";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
-import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
+import {
+  AUDIENCE,
+  AUTH_ERROR_MESSAGES,
+  AUTH_SUCCESS_MESSAGES,
+} from "@apps/backend/modules/auth/constants/auth.constants";
+import { LoginSessionService } from "@apps/backend/modules/login-session/services/login-session.service";
 import { MEMBER_MANAGEMENT_ERROR_MESSAGES } from "@apps/backend/modules/member-management/constants/member-management.constants";
 import { UpdateMemberActiveDto } from "@apps/backend/modules/member-management/dto/member-management-common.dto";
 import {
@@ -46,7 +52,10 @@ import { MemberManagementService } from "@apps/backend/modules/member-management
 @Controller(`${AUDIENCE.ADMIN}/member-management`)
 @Auth({ isPublic: false, audiences: [AUDIENCE.ADMIN] })
 export class AdminMemberManagementController {
-  constructor(private readonly memberManagementService: MemberManagementService) {}
+  constructor(
+    private readonly memberManagementService: MemberManagementService,
+    private readonly loginSessionService: LoginSessionService,
+  ) {}
 
   @Get("consumers")
   @UseGuards(HumanAdminGuard)
@@ -82,6 +91,24 @@ export class AdminMemberManagementController {
     return await this.memberManagementService.updateConsumerActive(id, dto);
   }
 
+  @Post("consumers/:id/end-logins")
+  @UseGuards(HumanAdminGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 구매자의 모든 기기 로그인 끊기",
+    description:
+      "휴대폰을 잃어버린 손님처럼 들어와 있는 로그인을 모두 끊습니다. 계정은 그대로라 다시 로그인하면 쓸 수 있습니다.",
+  })
+  @SwaggerResponse(200, { dataExample: createMessageObject(AUTH_SUCCESS_MESSAGES.LOGINS_ENDED) })
+  @SwaggerAuthResponses()
+  @SwaggerResponse(404, {
+    dataExample: createMessageObject(AUTH_ERROR_MESSAGES.LOGIN_END_ACCOUNT_NOT_FOUND),
+  })
+  async endConsumerLogins(@Param("id") id: string) {
+    await this.loginSessionService.endAll(AUDIENCE.CONSUMER, id);
+    return createMessageObject(AUTH_SUCCESS_MESSAGES.LOGINS_ENDED);
+  }
+
   @Get("sellers")
   @UseGuards(HumanAdminGuard)
   @HttpCode(HttpStatus.OK)
@@ -115,5 +142,22 @@ export class AdminMemberManagementController {
   })
   async updateSellerActive(@Param("id") id: string, @Body() dto: UpdateMemberActiveDto) {
     return await this.memberManagementService.updateSellerActive(id, dto);
+  }
+
+  @Post("sellers/:id/end-logins")
+  @UseGuards(HumanAdminGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 판매자의 모든 기기 로그인 끊기",
+    description: "구매자와 같습니다. 진행 중인 가게 대신 입력은 끝나지 않습니다.",
+  })
+  @SwaggerResponse(200, { dataExample: createMessageObject(AUTH_SUCCESS_MESSAGES.LOGINS_ENDED) })
+  @SwaggerAuthResponses()
+  @SwaggerResponse(404, {
+    dataExample: createMessageObject(AUTH_ERROR_MESSAGES.LOGIN_END_ACCOUNT_NOT_FOUND),
+  })
+  async endSellerLogins(@Param("id") id: string) {
+    await this.loginSessionService.endAll(AUDIENCE.SELLER, id);
+    return createMessageObject(AUTH_SUCCESS_MESSAGES.LOGINS_ENDED);
   }
 }

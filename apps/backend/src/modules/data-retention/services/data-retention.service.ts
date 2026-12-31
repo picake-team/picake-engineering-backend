@@ -59,6 +59,8 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
             where: { usedAt: { lt: before(now, { months: DATA_RETENTION.LOCATION_LOG_MONTHS }) } },
           })
         ).count,
+      expiredTokens: async () =>
+        (await this.prisma.revokedToken.deleteMany({ where: { expiresAt: { lt: now } } })).count,
       actAsLogs: async () =>
         (
           await this.prisma.adminActAsSession.deleteMany({

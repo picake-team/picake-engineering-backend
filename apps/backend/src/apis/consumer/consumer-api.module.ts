@@ -8,6 +8,7 @@ import { ConsumerStoreController } from "@apps/backend/apis/consumer/controllers
 import { ConsumerOrderController } from "@apps/backend/apis/consumer/controllers/order.controller";
 import { ConsumerMypageController } from "@apps/backend/apis/consumer/controllers/mypage.controller";
 import { AuthModule } from "@apps/backend/modules/auth/auth.module";
+import { LoginSessionModule } from "@apps/backend/modules/login-session/login-session.module";
 import { ProductModule } from "@apps/backend/modules/product/product.module";
 import { UploadModule } from "@apps/backend/modules/upload/upload.module";
 import { StoreModule } from "@apps/backend/modules/store/store.module";
@@ -49,6 +50,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
   imports: [
     UploadModule,
     AuthModule,
+    LoginSessionModule,
     HomeBannerModule,
     SearchTrendModule,
     FcmModule,

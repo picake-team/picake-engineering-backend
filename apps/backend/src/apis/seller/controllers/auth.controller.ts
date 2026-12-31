@@ -3,6 +3,7 @@ import type { Response } from "express";
 import { ApiTags, ApiOperation, ApiConsumes } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "@apps/backend/modules/auth/auth.service";
+import { LoginSessionService } from "@apps/backend/modules/login-session/services/login-session.service";
 import { FindAccountRequestDto } from "@apps/backend/modules/auth/dto/auth-find-account.dto";
 import { ReviewLoginRequestDto } from "@apps/backend/modules/auth/dto/auth-review-login.dto";
 import {
@@ -42,7 +43,10 @@ import { createMessageObject } from "@apps/backend/common/utils/message.util";
 @Controller(`${AUDIENCE.SELLER}/auth`)
 @Auth({ isPublic: true })
 export class SellerAuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly loginSessionService: LoginSessionService,
+  ) {}
 
   @Post("google/login")
   @HttpCode(HttpStatus.OK)
@@ -336,6 +340,21 @@ export class SellerAuthController {
       audience: AUDIENCE.SELLER,
     });
     return createMessageObject(AUTH_SUCCESS_MESSAGES.PHONE_VERIFICATION_CONFIRMED);
+  }
+
+  @Post("logout")
+  @Auth({ isPublic: false, audiences: [AUDIENCE.SELLER] })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 로그아웃",
+    description:
+      "지금 쓴 액세스 토큰을 만료 때까지 받지 않습니다. 같은 계정의 다른 기기 로그인은 그대로입니다.",
+  })
+  @SwaggerResponse(200, { dataExample: createMessageObject(AUTH_SUCCESS_MESSAGES.LOGOUT_SUCCESS) })
+  @SwaggerAuthResponses()
+  async logout(@Request() req: Parameters<LoginSessionService["logout"]>[0]) {
+    await this.loginSessionService.logout(req);
+    return createMessageObject(AUTH_SUCCESS_MESSAGES.LOGOUT_SUCCESS);
   }
 
   @AllowActAs()

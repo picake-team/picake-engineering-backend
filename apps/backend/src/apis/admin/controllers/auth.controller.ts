@@ -2,6 +2,8 @@ import { Controller, Post, Get, Body, HttpCode, HttpStatus, Request } from "@nes
 import { Throttle } from "@nestjs/throttler";
 import { ApiTags, ApiOperation, ApiExtraModels } from "@nestjs/swagger";
 import { AuthService } from "@apps/backend/modules/auth/auth.service";
+import { LoginSessionService } from "@apps/backend/modules/login-session/services/login-session.service";
+import { createMessageObject } from "@apps/backend/common/utils/message.util";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
@@ -26,7 +28,10 @@ import {
 @Controller(`${AUDIENCE.ADMIN}/auth`)
 @Auth({ isPublic: true })
 export class AdminAuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly loginSessionService: LoginSessionService,
+  ) {}
 
   // 공개 API라 한 곳에서 계정을 많이 만들지 못하게(시간당 5번). 승인 설정이 꺼져 있으면 가입 즉시 관리자라 더 조인다
   @Post("register")
@@ -115,6 +120,21 @@ export class AdminAuthController {
     @Body() dto: AdminTotpEnableRequestDto,
   ) {
     return await this.authService.adminEnableTotp(req.user.sub, dto);
+  }
+
+  @Post("logout")
+  @Auth({ isPublic: false, audiences: [AUDIENCE.ADMIN] })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 로그아웃",
+    description:
+      "지금 쓴 액세스 토큰을 만료 때까지 받지 않습니다. 같은 계정의 다른 기기 로그인은 그대로입니다.",
+  })
+  @SwaggerResponse(200, { dataExample: createMessageObject(AUTH_SUCCESS_MESSAGES.LOGOUT_SUCCESS) })
+  @SwaggerAuthResponses()
+  async logout(@Request() req: Parameters<LoginSessionService["logout"]>[0]) {
+    await this.loginSessionService.logout(req);
+    return createMessageObject(AUTH_SUCCESS_MESSAGES.LOGOUT_SUCCESS);
   }
 
   @Get("me")

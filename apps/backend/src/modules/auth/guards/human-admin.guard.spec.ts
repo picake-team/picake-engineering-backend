@@ -63,8 +63,16 @@ describe("사람 관리자 전용 경로(12-23 검토 — 관리자 API 키가 �
     const guarded: Array<[{ prototype: object }, string[]]> = [
       [
         AdminMemberManagementController,
-        ["listConsumers", "updateConsumerActive", "listSellers", "updateSellerActive"],
+        [
+          "listConsumers",
+          "updateConsumerActive",
+          "endConsumerLogins",
+          "listSellers",
+          "updateSellerActive",
+          "endSellerLogins",
+        ],
       ],
+      [AdminManagementController, ["endLogins"]],
       [AdminOrderManagementController, ["getOrder", "revertToRefundPending"]],
       [
         AdminQuoteRequestManagementController,

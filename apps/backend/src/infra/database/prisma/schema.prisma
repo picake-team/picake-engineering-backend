@@ -18,18 +18,20 @@ datasource db {
 
 /// 관리자 계정 (web-admin 전용) — ID/비밀번호 + Google OTP 2단계 인증
 model Admin {
-  id             String              @id @default(cuid())
-  username       String              @unique
-  passwordHash   String              @map("password_hash")
-  totpSecret     String?             @map("totp_secret")
-  isTotpEnabled  Boolean             @default(false) @map("is_totp_enabled")
-  isActive       Boolean             @default(true) @map("is_active")
+  id               String              @id @default(cuid())
+  username         String              @unique
+  passwordHash     String              @map("password_hash")
+  totpSecret       String?             @map("totp_secret")
+  isTotpEnabled    Boolean             @default(false) @map("is_totp_enabled")
+  isActive         Boolean             @default(true) @map("is_active")
   /// 가입 승인 상태 (requireApproval 설정이 켜진 경우에만 의미 있음)
-  approvalStatus AdminApprovalStatus @default(PENDING) @map("approval_status")
-  approvedAt     DateTime?           @map("approved_at")
-  rejectedAt     DateTime?           @map("rejected_at")
-  createdAt      DateTime            @default(now()) @map("created_at")
-  lastLoginAt    DateTime?           @map("last_login_at")
+  approvalStatus   AdminApprovalStatus @default(PENDING) @map("approval_status")
+  approvedAt       DateTime?           @map("approved_at")
+  rejectedAt       DateTime?           @map("rejected_at")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  lastLoginAt      DateTime?           @map("last_login_at")
+  /// 이보다 먼저 만든 출입증은 받지 않는다(모든 기기 로그인 끊기)
+  tokensValidAfter DateTime?           @map("tokens_valid_after")
 
   @@index([username])
   @@index([approvalStatus])
@@ -55,6 +57,15 @@ model AdminApiKey {
 
   @@index([isActive])
   @@map("admin_api_keys")
+}
+
+/// 로그아웃한 출입증. 원문은 저장하지 않고(SHA-256), 만료된 줄은 하루 정리에서 지운다
+model RevokedToken {
+  tokenHash String   @id @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("revoked_tokens")
 }
 
 /// 관리자 전역 설정 (싱글톤 — id = "default")
@@ -150,10 +161,12 @@ model Consumer {
   /// 네이버 `refresh_token` (AES-256-GCM 암호화, `TokenEncryptionUtil`) — 탈퇴 때 연결 끊기(토큰 폐기)용으로만 사용
   naverRefreshToken String? @map("naver_refresh_token")
 
-  createdAt      DateTime  @default(now()) @map("created_at")
-  lastLoginAt    DateTime? @map("last_login_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  lastLoginAt      DateTime? @map("last_login_at")
   /// 가입 때 "만 14세 이상" 확인한 시각(약관 제5조·개인정보보호법 제22조의2, 법무 LG-02). 11-26 전 가입자는 null
-  ageConfirmedAt DateTime? @map("age_confirmed_at")
+  ageConfirmedAt   DateTime? @map("age_confirmed_at")
+  /// 이보다 먼저 만든 출입증은 받지 않는다(모든 기기 로그인 끊기)
+  tokensValidAfter DateTime? @map("tokens_valid_after")
 
   productLikes            ProductLike[]
   storeLikes              StoreLike[]
@@ -480,10 +493,12 @@ model Seller {
   /// 판매자 온보딩·검증 단계 (스토어 생성 후 갱신)
   sellerVerificationStatus SellerVerificationStatus @default(REGISTERED) @map("seller_verification_status")
 
-  createdAt      DateTime  @default(now()) @map("created_at")
-  lastLoginAt    DateTime? @map("last_login_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  lastLoginAt      DateTime? @map("last_login_at")
   /// 가입 때 "만 14세 이상" 확인한 시각(판매자 약관 제5조, 법무 LG-02). 11-26 전 가입자는 null
-  ageConfirmedAt DateTime? @map("age_confirmed_at")
+  ageConfirmedAt   DateTime? @map("age_confirmed_at")
+  /// 이보다 먼저 만든 출입증은 받지 않는다(모든 기기 로그인 끊기)
+  tokensValidAfter DateTime? @map("tokens_valid_after")
 
   stores                  Store[]
   sellerNotifications     UserNotification[]

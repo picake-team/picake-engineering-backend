@@ -13,8 +13,18 @@ import {
 } from "@apps/backend/modules/auth/constants/auth.constants";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import {
+  hashLoginToken,
+  isIssuedBeforeCutoff,
+} from "@apps/backend/modules/login-session/utils/login-token.util";
 import { ACT_AS_ALLOWED_ADMINS_ENV } from "@apps/backend/modules/act-as/constants/act-as.constants";
 import { parseActAsAllowedAdmins } from "@apps/backend/modules/act-as/utils/act-as-allowed-admins.util";
+
+/** `Authorization: Bearer <token>`의 출입증. 없거나 비어 있으면 null → `AuthGuard`에서 optional/public과 조합해 처리 */
+function bearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  return header?.startsWith("Bearer ") ? header.substring(7) || null : null;
+}
 
 /**
  * JWT 전략 (passport-jwt)
@@ -25,7 +35,8 @@ import { parseActAsAllowedAdmins } from "@apps/backend/modules/act-as/utils/act-
  * 1. `Authorization: Bearer <token>` 에서 액세스 토큰 문자열 추출 (`jwtFromRequest`)
  * 2. `JWT_SECRET` 으로 서명 검증·만료 검사 (passport-jwt, `validate` 호출 전에 처리)
  * 3. `validate` 에서 `type === access`, `sub`·`aud` 존재 여부 확인
- * 4. `aud` 가 consumer/seller/admin 인 경우 DB에서 해당 계정을 조회해 비활성 여부·`phone`·(seller면) 사업자 검증 상태 등 최신 값을 붙여 반환
+ * 4. 로그아웃한 출입증(`revoked_tokens`)이거나 모든 기기 로그인을 끊은 시각(`tokens_valid_after`) 전에 만든 것이면 거부
+ * 5. `aud` 가 consumer/seller/admin 인 경우 DB에서 해당 계정을 조회해 비활성 여부·`phone`·(seller면) 사업자 검증 상태 등 최신 값을 붙여 반환
  *
  * 발급 페이로드는 {@link JwtUtil} 기준 `sub`, `aud`, `type`(access|refresh|totp_pending|totp_setup_pending) 및 `iat`/`exp` 이다.
  * 역할·권한을 JWT에 넣지 않고, 필요한 필드는 매 요청 DB 조회로 맞춘다.
@@ -45,22 +56,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     super({
-      /** Bearer 가 없거나 비어 있으면 `null` → `AuthGuard` 쪽에서 optional/public 과 조합해 처리 */
-      jwtFromRequest: (req: Request) => {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-          return null;
-        }
-
-        const accessToken = authHeader.substring(7);
-
-        if (!accessToken) {
-          return null;
-        }
-        return accessToken;
-      },
+      jwtFromRequest: bearerToken,
       secretOrKey: jwtSecret,
+      /** 로그아웃한 출입증인지 보려면 원문이 있어야 한다 */
+      passReqToCallback: true,
       /** `false`: 만료 토큰은 전략 단계에서 거부 (검증 오류는 주로 `AuthGuard.handleRequest`에서 메시지 매핑) */
       ignoreExpiration: false,
     });
@@ -72,7 +71,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * @param payload — 최소 `sub`, `aud`, `type`(access), 표준 클레임 `iat`/`exp` 포함
    * @returns `AuthenticatedUser` (`req.user`)
    */
-  async validate(payload: JwtVerifiedPayload): Promise<AuthenticatedUser> {
+  async validate(req: Request, payload: JwtVerifiedPayload): Promise<AuthenticatedUser> {
     try {
       if (!payload.sub || !payload.aud) {
         // 내용(가입표면 번호·이름·이메일)은 남기지 않는다
@@ -102,6 +101,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         LoggerUtil.log(`JWT 검증 실패: 잘못된 토큰 타입 - type: ${payload.type}`);
         throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_WRONG_TYPE);
       }
+
+      await this.assertNotLoggedOut(req);
 
       if (payload.aud === AUDIENCE.CONSUMER) {
         return await this.validateConsumer(payload);
@@ -142,6 +143,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
   }
 
+  /** 로그아웃한 출입증이면 거부한다 */
+  private async assertNotLoggedOut(req: Request): Promise<void> {
+    const token = bearerToken(req);
+    if (!token) return;
+    const revoked = await this.prisma.revokedToken.findUnique({
+      where: { tokenHash: hashLoginToken(token) },
+      select: { tokenHash: true },
+    });
+    if (revoked) throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_EXPIRED);
+  }
+
+  /** 모든 기기 로그인을 끊은 뒤면 그 전에 만든 출입증을 거부한다(운영자 대신 입력 출입증은 세션으로 따로 끝낸다) */
+  private assertIssuedAfterCutoff(payload: JwtVerifiedPayload, cutoff: Date | null): void {
+    if (payload.type === TOKEN_TYPES.ACCESS && isIssuedBeforeCutoff(payload.iat, cutoff)) {
+      throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_EXPIRED);
+    }
+  }
+
   /** `aud === consumer`: 계정 존재·활성 여부 확인 후 표시용 `loginId`(googleId) 등을 채운다. */
   private async validateConsumer(payload: JwtVerifiedPayload): Promise<AuthenticatedUser> {
     const c = await this.prisma.consumer.findUnique({
@@ -154,6 +173,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         appleId: true,
         naverId: true,
         isActive: true,
+        tokensValidAfter: true,
       },
     });
 
@@ -164,6 +184,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!c.isActive) {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_ACCOUNT_INACTIVE);
     }
+    this.assertIssuedAfterCutoff(payload, c.tokensValidAfter);
 
     const loginType = c.kakaoId
       ? ("kakao" as const)
@@ -188,7 +209,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   private async validateAdmin(payload: JwtVerifiedPayload): Promise<AuthenticatedUser> {
     const admin = await this.prisma.admin.findUnique({
       where: { id: payload.sub },
-      select: { id: true, username: true, isActive: true, approvalStatus: true },
+      select: {
+        id: true,
+        username: true,
+        isActive: true,
+        approvalStatus: true,
+        tokensValidAfter: true,
+      },
     });
 
     if (!admin) {
@@ -198,6 +225,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!admin.isActive || admin.approvalStatus !== "APPROVED") {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_ACCOUNT_INACTIVE);
     }
+    this.assertIssuedAfterCutoff(payload, admin.tokensValidAfter);
 
     return {
       ...payload,
@@ -306,6 +334,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         naverId: true,
         isActive: true,
         sellerVerificationStatus: true,
+        tokensValidAfter: true,
       },
     });
 
@@ -316,6 +345,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!s.isActive) {
       throw new UnauthorizedException(AUTH_ERROR_MESSAGES.ACCESS_TOKEN_ACCOUNT_INACTIVE);
     }
+    this.assertIssuedAfterCutoff(payload, s.tokensValidAfter);
 
     const loginType = s.kakaoId
       ? ("kakao" as const)
