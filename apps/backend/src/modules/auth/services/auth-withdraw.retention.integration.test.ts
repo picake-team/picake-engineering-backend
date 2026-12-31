@@ -307,7 +307,7 @@ describe("탈퇴 뒤 보관과 파기 (integration)", () => {
     expect(byId.get(answered)?.quote?.contacts).toEqual([]);
   });
 
-  it("위치 이용 기록은 6개월, 가게 대신 입력 기록과 관리자 접속 기록은 1년 뒤에 지운다", async () => {
+  it("위치 이용 기록은 6개월, 가게 대신 입력 기록과 관리자 접속 기록은 1년(권한을 주고 거둔 줄은 3년) 뒤에 지운다", async () => {
     const prisma = getTestPrisma();
     const { retention } = setup(prisma);
     const now = new Date("2027-12-31T03:00:00Z");
@@ -332,21 +332,38 @@ describe("탈퇴 뒤 보관과 파기 (integration)", () => {
         },
       });
     }
+    const accessLog = (createdAt: string, method: string, route: string) => ({
+      adminId: "admin-1",
+      adminUsername: "operator",
+      method,
+      route,
+      status: 200,
+      createdAt: new Date(createdAt),
+    });
+    const keep = [
+      accessLog("2027-01-01T00:00:00Z", "GET", "/admin/member-management/consumers"),
+      // 관리자 권한을 주고 거둔 줄은 3년
+      accessLog("2025-01-02T00:00:00Z", "PATCH", "/admin/admin-management/requests/:id"),
+      accessLog("2025-01-02T00:00:01Z", "DELETE", "/admin/api-keys/:id"),
+      accessLog("2025-01-02T00:00:02Z", "POST", "/admin/mypage/withdraw"),
+    ];
     await prisma.adminAccessLog.createMany({
-      data: ["2026-12-30T00:00:00Z", "2027-01-01T00:00:00Z"].map((createdAt) => ({
-        adminId: "admin-1",
-        adminUsername: "operator",
-        method: "GET",
-        route: "/admin/member-management/consumers",
-        status: 200,
-        createdAt: new Date(createdAt),
-      })),
+      data: [
+        ...keep,
+        accessLog("2026-12-30T00:00:00Z", "GET", "/admin/member-management/consumers"),
+        // 권한 화면을 보기만 한 줄은 1년, 권한을 준 줄도 3년이 지나면 지운다
+        accessLog("2026-12-30T00:00:00Z", "GET", "/admin/admin-management/accounts"),
+        accessLog("2024-12-30T00:00:00Z", "POST", "/admin/api-keys"),
+      ],
     });
     expect(await retention.runOnce(now)).toMatchObject({
       locationLogs: 1,
       actAsLogs: 1,
-      adminAccessLogs: 1,
+      adminAccessLogs: 3,
     });
+    expect(
+      (await prisma.adminAccessLog.findMany()).map((l) => l.createdAt.getTime()).sort(),
+    ).toEqual(keep.map((l) => l.createdAt.getTime()).sort());
     expect((await prisma.locationUsageLog.findMany()).map((l) => l.usedAt.toISOString())).toEqual([
       "2027-07-02T00:00:00.000Z",
     ]);

@@ -243,8 +243,8 @@ export class AuthService {
   /**
    * 관리자 회원가입 - ID·비밀번호
    */
-  async adminRegister(dto: AdminRegisterRequestDto) {
-    return this.authAdminService.register(dto);
+  async adminRegister(dto: AdminRegisterRequestDto, req: AdminAccessRequest) {
+    return this.authAdminService.register(dto, req);
   }
 
   /**
