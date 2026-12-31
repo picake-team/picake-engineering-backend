@@ -232,12 +232,6 @@ export class StoreManagementDetailResponseDto extends StoreManagementItemRespons
   @ApiProperty({ description: "개업일자" })
   openingDate: string;
 
-  @ApiProperty({ description: "업종" })
-  businessSector: string;
-
-  @ApiProperty({ description: "업태" })
-  businessType: string;
-
   @ApiProperty({ nullable: true, description: "통신판매사업자 인허가관리번호 (선택)" })
   permissionManagementNumber: string | null;
 

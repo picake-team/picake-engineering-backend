@@ -79,8 +79,6 @@ export function buildReviewStoreCreateData(sellerId: string): Prisma.StoreUnchec
     representativeName: "픽케이크",
     openingDate: "20260101",
     businessName: SELLER_REVIEW_SAMPLE.STORE_NAME,
-    businessSector: "제과점업",
-    businessType: "제조업",
     bankName: StoreBankName.KAKAO_BANK,
     bankAccountNumber: encryptBankAccountNumber("0000-00-0000000"),
     accountHolderName: "픽케이크",

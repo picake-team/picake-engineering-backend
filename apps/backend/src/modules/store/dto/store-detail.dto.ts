@@ -162,18 +162,6 @@ export class StoreResponseDto extends OmitType(StoreAddressDto, ["detailAddress"
   businessName?: string;
 
   @ApiPropertyOptional({
-    description: "업종(사장님 본인 가게 조회에만)",
-    example: BUSINESS_SWAGGER_EXAMPLES.B_SECTOR,
-  })
-  businessSector?: string;
-
-  @ApiPropertyOptional({
-    description: "업태(사장님 본인 가게 조회에만)",
-    example: BUSINESS_SWAGGER_EXAMPLES.B_TYPE,
-  })
-  businessType?: string;
-
-  @ApiPropertyOptional({
     description: "통신판매사업자 인허가관리번호(사장님 본인 가게 조회에만, 받지 않았으면 null)",
     example: BUSINESS_SWAGGER_EXAMPLES.PRMMI_MNNO,
     nullable: true,

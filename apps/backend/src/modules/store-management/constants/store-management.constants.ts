@@ -88,8 +88,6 @@ export const STORE_MANAGEMENT_DETAIL_SELECT = {
   representativeName: true,
   openingDate: true,
   businessName: true,
-  businessSector: true,
-  businessType: true,
   permissionManagementNumber: true,
   bankAccountNumber: true,
   bankName: true,

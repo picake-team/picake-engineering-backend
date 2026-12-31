@@ -242,96 +242,6 @@ export class IsValidBusinessNameConstraint implements ValidatorConstraintInterfa
 }
 
 /**
- * 업태 유효성 검증 제약 조건
- */
-@ValidatorConstraint({ name: "isValidBusinessSector", async: false })
-export class IsValidBusinessSectorConstraint implements ValidatorConstraintInterface {
-  private errorType: string = "";
-
-  validate(businessSector: string): boolean {
-    if (typeof businessSector !== "string" || !businessSector.trim()) {
-      this.errorType = "미입력";
-      return false;
-    }
-
-    const trimmed = businessSector.trim();
-
-    // 2자 미만 체크
-    if (trimmed.length < 2) {
-      this.errorType = "2자미만";
-      return false;
-    }
-
-    // 50자 초과 체크
-    if (trimmed.length > 50) {
-      this.errorType = "50자초과";
-      return false;
-    }
-
-    this.errorType = "";
-    return true;
-  }
-
-  defaultMessage(): string {
-    if (this.errorType === "미입력") {
-      return "업태를 입력해주세요.";
-    }
-    if (this.errorType === "2자미만") {
-      return "업태는 2자 이상 입력해주세요.";
-    }
-    if (this.errorType === "50자초과") {
-      return "업태는 50자 이하로 입력해주세요.";
-    }
-    return "업태를 입력해주세요.";
-  }
-}
-
-/**
- * 종목 유효성 검증 제약 조건
- */
-@ValidatorConstraint({ name: "isValidBusinessType", async: false })
-export class IsValidBusinessTypeConstraint implements ValidatorConstraintInterface {
-  private errorType: string = "";
-
-  validate(businessType: string): boolean {
-    if (typeof businessType !== "string" || !businessType.trim()) {
-      this.errorType = "미입력";
-      return false;
-    }
-
-    const trimmed = businessType.trim();
-
-    // 2자 미만 체크
-    if (trimmed.length < 2) {
-      this.errorType = "2자미만";
-      return false;
-    }
-
-    // 50자 초과 체크
-    if (trimmed.length > 50) {
-      this.errorType = "50자초과";
-      return false;
-    }
-
-    this.errorType = "";
-    return true;
-  }
-
-  defaultMessage(): string {
-    if (this.errorType === "미입력") {
-      return "종목을 입력해주세요.";
-    }
-    if (this.errorType === "2자미만") {
-      return "종목은 2자 이상 입력해주세요.";
-    }
-    if (this.errorType === "50자초과") {
-      return "종목은 50자 이하로 입력해주세요.";
-    }
-    return "종목을 입력해주세요.";
-  }
-}
-
-/**
  * 인허가관리번호 유효성 검증 제약 조건
  */
 @ValidatorConstraint({ name: "isValidPermissionManagementNumber", async: false })
@@ -452,20 +362,6 @@ export function IsValidStartDate(validationOptions?: ValidationOptions) {
  */
 export function IsValidBusinessName(validationOptions?: ValidationOptions) {
   return createValidatorDecorator(new IsValidBusinessNameConstraint(), validationOptions);
-}
-
-/**
- * 업태 유효성 검증 데코레이터
- */
-export function IsValidBusinessSector(validationOptions?: ValidationOptions) {
-  return createValidatorDecorator(new IsValidBusinessSectorConstraint(), validationOptions);
-}
-
-/**
- * 종목 유효성 검증 데코레이터
- */
-export function IsValidBusinessType(validationOptions?: ValidationOptions) {
-  return createValidatorDecorator(new IsValidBusinessTypeConstraint(), validationOptions);
 }
 
 /**

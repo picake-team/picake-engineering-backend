@@ -118,8 +118,6 @@ export const SWAGGER_EXAMPLES = {
   P_NM: "홍길동", // 대표자명
   START_DT: "20230101", // 개업일자
   B_NM: "Picake", // 상호명
-  B_SECTOR: "도매 및 소매업", // 업태명
-  B_TYPE: "전자상거래 소매 중개업", // 종목명
   B_ADR: "사업장 주소", // 사업장 주소
   B_STT: B_STT.ACTIVE, // 납세자상태
   B_STT_CD: B_STT_CD.ACTIVE, // 납세자상태 코드

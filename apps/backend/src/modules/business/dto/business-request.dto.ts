@@ -1,15 +1,14 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsValidBusinessNo,
   IsValidRepresentativeName,
   IsValidStartDate,
   IsValidBusinessName,
-  IsValidBusinessSector,
-  IsValidBusinessType,
   IsValidPermissionManagementNumber,
 } from "@apps/backend/modules/business/decorators/validators.decorator";
 import { SWAGGER_EXAMPLES } from "@apps/backend/modules/business/constants/business.contants";
 import { Transform } from "class-transformer";
+import { IsOptional, IsString, MaxLength } from "class-validator";
 
 /**
  * 사업자등록번호 진위확인 요청 DTO
@@ -47,21 +46,19 @@ export class BusinessValidationRequestDto {
   @IsValidBusinessName()
   b_nm: string; // 상호명
 
-  @ApiProperty({
-    description: `업태명: (1) 모든 공백(앞뒤 포함)에 대해 무시하고 검색됨 예) '서 비 스' -> '서비스' 로 검색됨)`,
-    example: SWAGGER_EXAMPLES.B_SECTOR,
-  })
-  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
-  @IsValidBusinessSector()
-  b_sector: string; // 업태명
+  // 업태·종목은 2026-12-31부터 받지 않는다(국세청 확인에도 손님 고지에도 쓰지 않던 칸 — 첫 화면 6칸 → 4칸).
+  // 모르는 칸이 오면 400이라, 예전 화면이 보내도 막지 않게 자리만 두고 저장하지 않는다
+  @ApiPropertyOptional({ description: "(쓰지 않음) 업태 — 예전 화면 호환용", deprecated: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  b_sector?: string;
 
-  @ApiProperty({
-    description: "종목명 (1) 모든 공백(앞뒤 포함)에 대해 무시하고 검색됨 (주업태명과 동일))",
-    example: SWAGGER_EXAMPLES.B_TYPE,
-  })
-  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
-  @IsValidBusinessType()
-  b_type: string; // 종목명
+  @ApiPropertyOptional({ description: "(쓰지 않음) 종목 — 예전 화면 호환용", deprecated: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  b_type?: string;
 }
 
 /**

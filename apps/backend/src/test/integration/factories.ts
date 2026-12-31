@@ -56,8 +56,6 @@ export async function createTestStore(
       representativeName: "홍길동",
       openingDate: "20200101",
       businessName: "테스트 사업자",
-      businessSector: "제조업",
-      businessType: "베이커리",
       permissionManagementNumber: "제0000-0000호",
       // standardOpenTime === standardCloseTime === "00:00" => 하루 전체 영업 (스키마 기본값과 동일)
       ...overrides,
