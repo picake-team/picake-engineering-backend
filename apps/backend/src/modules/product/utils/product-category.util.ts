@@ -152,6 +152,12 @@ const KEYWORD_CATEGORY: ReadonlyArray<readonly [ProductCategoryType, readonly st
       "1주년",
       "주년",
       "결혼기념일",
+      "발렌타인",
+      "발렌타인데이",
+      "밸런타인",
+      "밸런타인데이",
+      "화이트데이",
+      "빼빼로데이",
     ],
   ],
   [
