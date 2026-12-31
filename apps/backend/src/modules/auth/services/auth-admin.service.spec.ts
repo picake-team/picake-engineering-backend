@@ -24,6 +24,7 @@ import {
 import { AuthAdminService } from "@apps/backend/modules/auth/services/auth-admin.service";
 
 const SECRET = speakeasy.generateSecret({ length: 20 }).base32;
+const REQUEST = { method: "POST", originalUrl: "/v1/admin/auth/login/totp-verify", ip: "1.2.3.4" };
 
 function makeService(admin: Record<string, unknown> | null = null) {
   const row = admin ?? {
@@ -42,17 +43,19 @@ function makeService(admin: Record<string, unknown> | null = null) {
     generateTokenPair: vi.fn().mockResolvedValue({ accessToken: "a", refreshToken: "r" }),
   };
   const opsAlert = { notifyAdminLoginOtpLocked: vi.fn().mockResolvedValue(true) };
+  const accessLog = { record: vi.fn().mockResolvedValue(undefined) };
   const service = new AuthAdminService(
     prisma as never,
     jwtUtil as never,
     {} as never,
     opsAlert as never,
+    accessLog as never,
   );
-  return { service, prisma, jwtUtil, opsAlert };
+  return { service, prisma, jwtUtil, opsAlert, accessLog };
 }
 
 const verify = (service: AuthAdminService, totpCode: string) =>
-  service.verifyTotpLogin({ totpPendingToken: "pending", totpCode } as never);
+  service.verifyTotpLogin({ totpPendingToken: "pending", totpCode } as never, REQUEST);
 
 /** 맞을 수 없는 코드(지금 코드와 앞뒤 30초 코드를 피함) */
 function wrongCode(): string {
@@ -84,12 +87,19 @@ describe("관리자 로그인 2단계 OTP(12-22 검토)", () => {
   });
 
   it("맞는 코드는 한 번만 — 같은 코드로 두 번 들어가지 않는다", async () => {
-    const { service, jwtUtil } = makeService();
+    const { service, jwtUtil, accessLog } = makeService();
     const good = speakeasy.totp({ secret: SECRET, encoding: "base32" });
     await expect(verify(service, good)).resolves.toEqual({ accessToken: "a", refreshToken: "r" });
     await expect(verify(service, good)).rejects.toBeInstanceOf(BadRequestException);
     await expect(verify(service, good)).rejects.toThrow(ACT_AS_ERROR_MESSAGES.OTP_REUSED);
     expect(jwtUtil.generateTokenPair).toHaveBeenCalledTimes(1);
+    // 들어온 한 번만 접속 기록에 남긴다
+    expect(accessLog.record).toHaveBeenCalledTimes(1);
+    expect(accessLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "admin-1", username: "operator" }),
+      REQUEST,
+      200,
+    );
   });
 });
 

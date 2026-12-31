@@ -9,6 +9,8 @@ export const DATA_RETENTION = {
   LOCATION_LOG_MONTHS: 6,
   /** 운영자 대신 입력 기록(판매자 약관 "입력 대행") */
   ACT_AS_LOG_YEARS: 1,
+  /** 관리자 접속 기록(개인정보의 안전성 확보조치 기준 제8조 ① — 1년 이상, 회원이 5만 명을 넘으면 2년) */
+  ADMIN_ACCESS_LOG_YEARS: 1,
   /** 하루 한 번(켜질 때도 한 번) */
   INTERVAL_MS: 24 * 60 * 60 * 1000,
 } as const;

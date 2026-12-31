@@ -1088,6 +1088,28 @@ model AdminActAsAction {
   @@map("admin_act_as_actions")
 }
 
+/// 관리자 접속 기록(개인정보의 안전성 확보조치 기준 제8조): 누가·언제·어디서·누구 것을·무엇을. 1년 뒤 지운다.
+/// 검색어·보낸 값·응답 내용은 적지 않는다. 계정·주문이 지워져도 기록은 남게 FK 없이 값만 둔다.
+model AdminAccessLog {
+  id            String   @id @default(cuid())
+  /// 관리자 계정 id(관리자 API 키로 부르면 키 id)
+  adminId       String   @map("admin_id")
+  /// 그때의 아이디(키는 "api-key:이름")
+  adminUsername String   @map("admin_username") @db.VarChar(120)
+  ip            String?  @db.VarChar(45)
+  method        String   @db.VarChar(8)
+  /// 경로 틀(예: "/admin/member-management/consumers")
+  route         String   @db.VarChar(160)
+  /// 보거나 고친 회원·주문·견적·스토어 id(목록이면 그 쪽에 나온 모두)
+  targetIds     String[] @default([]) @map("target_ids")
+  status        Int
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([adminId, createdAt])
+  @@map("admin_access_logs")
+}
+
 // Store feed model for store feed posts
 model StoreFeed {
   // Primary Key
