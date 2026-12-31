@@ -1,4 +1,5 @@
 import { PrismaClient } from "@apps/backend/infra/database/prisma/generated/client";
+import { REVIEW_LOGIN_ACCOUNT_PHONE_MARKER } from "@apps/backend/modules/auth/constants/auth.constants";
 import { assertTestDatabase } from "@apps/backend/test/integration/db";
 
 /**
@@ -157,8 +158,20 @@ async function upsertProduct(storeId: string) {
   });
 }
 
+/**
+ * 시험 손님(심사용 로그인)의 지난 예약·견적을 비운다. 한 사람이 하루에 할 수 있는 예약과 진행 중인 견적 수에 제한이 있어,
+ * 같은 테스트 DB로 여러 번 돌리면 화면이 멀쩡해도 실패했다(2026-12-31)
+ */
+async function clearTesterHistory() {
+  const where = { consumer: { phone: REVIEW_LOGIN_ACCOUNT_PHONE_MARKER } };
+  await prisma.order.deleteMany({ where });
+  await prisma.quoteRequest.deleteMany({ where });
+}
+
 async function main() {
   assertTestDatabase();
+
+  await clearTesterHistory();
 
   const seller = await upsertSeller();
   const store = await upsertStore(seller.id);
