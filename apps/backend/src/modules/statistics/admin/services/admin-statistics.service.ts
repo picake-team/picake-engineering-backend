@@ -4,6 +4,7 @@ import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import {
   ADMIN_STATISTICS_DAILY_TRENDS_MAX_DAYS,
   ADMIN_STATISTICS_ERROR_MESSAGES,
+  ADMIN_STATISTICS_EXCLUDED_STORE_BUSINESS_NOS,
   ADMIN_STATISTICS_GMV_ORDER_STATUSES,
   ADMIN_STATISTICS_RECENT_DAYS_LONG,
   ADMIN_STATISTICS_RECENT_DAYS_SHORT,
@@ -27,11 +28,20 @@ import {
   kstYmdRangeToUtcBounds,
 } from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
 import { koreaCalendarDayStartUtc } from "@apps/backend/modules/order/utils/order-list-query.util";
-import { NOT_DEMO_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
+import { NOT_SAMPLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  SAMPLE_CONSUMER_PHONE_MARKERS,
+  SAMPLE_SELLER_PHONE_MARKERS,
+} from "@apps/backend/modules/auth/constants/auth.constants";
+
+const COUNTED_STORE_WHERE = {
+  businessNo: { notIn: ADMIN_STATISTICS_EXCLUDED_STORE_BUSINESS_NOS },
+};
 
 /**
  * 관리자(전사) 통계.
  * DB가 원본(source of truth)인 지표만 다룹니다 — 가입·스토어·주문(GMV)·입점 요청.
+ * 앱 심사용 계정·가게와 예시 스토어·예시 주문은 모두 뺀다(picake-hq 브리핑·주간 수집도 이 숫자를 그대로 쓴다).
  * 행동 데이터(페이지뷰·퍼널 등)는 PostHog에서 봅니다.
  */
 @Injectable()
@@ -55,17 +65,17 @@ export class AdminStatisticsService {
 
   /** 주문·GMV 통계 (GET /admin/statistics/orders). */
   async getOrders(): Promise<AdminStatisticsOrdersResponseDto> {
-    // 예시 스토어의 예시 주문은 세지 않는다(사장님이 가입 뒤 둘러보는 가게, store.constants)
-    const notDemo = { store: NOT_DEMO_STORE_WHERE };
+    // 심사용 가게·예시 스토어의 예시 주문은 세지 않는다(store.constants)
+    const notSample = { store: NOT_SAMPLE_STORE_WHERE };
     const [total, ordersByStatus, gmvAggregate] = await Promise.all([
-      this.prisma.order.count({ where: notDemo }),
+      this.prisma.order.count({ where: notSample }),
       this.prisma.order.groupBy({
         by: ["orderStatus"],
-        where: notDemo,
+        where: notSample,
         _count: { _all: true },
       }),
       this.prisma.order.aggregate({
-        where: { ...notDemo, orderStatus: { in: ADMIN_STATISTICS_GMV_ORDER_STATUSES } },
+        where: { ...notSample, orderStatus: { in: ADMIN_STATISTICS_GMV_ORDER_STATUSES } },
         _sum: { totalPrice: true },
       }),
     ]);
@@ -86,9 +96,9 @@ export class AdminStatisticsService {
    */
   async getStores(): Promise<AdminStatisticsStoresResponseDto> {
     const { todayStart, last7DaysStart, last30DaysStart } = this.getRecentDateBounds();
-    // 예시 스토어는 세지 않는다(실제 스토어를 만들면 지워지는 가게)
+    // 심사용·예시 스토어와 사장님이 탈퇴한 스토어는 세지 않는다
     const businessVerifiedSeller = {
-      ...NOT_DEMO_STORE_WHERE,
+      ...COUNTED_STORE_WHERE,
       seller: { sellerVerificationStatus: SellerVerificationStatus.BUSINESS_VERIFIED },
     };
 
@@ -102,15 +112,15 @@ export class AdminStatisticsService {
       businessVerifiedLast7Days,
       businessVerifiedLast30Days,
     ] = await Promise.all([
-      this.prisma.store.count({ where: NOT_DEMO_STORE_WHERE }),
+      this.prisma.store.count({ where: COUNTED_STORE_WHERE }),
       this.prisma.store.count({
-        where: { ...NOT_DEMO_STORE_WHERE, createdAt: { gte: todayStart } },
+        where: { ...COUNTED_STORE_WHERE, createdAt: { gte: todayStart } },
       }),
       this.prisma.store.count({
-        where: { ...NOT_DEMO_STORE_WHERE, createdAt: { gte: last7DaysStart } },
+        where: { ...COUNTED_STORE_WHERE, createdAt: { gte: last7DaysStart } },
       }),
       this.prisma.store.count({
-        where: { ...NOT_DEMO_STORE_WHERE, createdAt: { gte: last30DaysStart } },
+        where: { ...COUNTED_STORE_WHERE, createdAt: { gte: last30DaysStart } },
       }),
       this.prisma.store.count({ where: businessVerifiedSeller }),
       this.prisma.store.count({
@@ -207,22 +217,21 @@ export class AdminStatisticsService {
     last7DaysStart: Date,
     last30DaysStart: Date,
   ): Promise<AdminStatisticsSignupStatDto> {
-    const [total, today, last7Days, last30Days, withdrawn] =
+    const count = (where: { createdAt?: { gte: Date }; withdrawnAt?: { not: null } }) =>
       target === "consumer"
-        ? await Promise.all([
-            this.prisma.consumer.count(),
-            this.prisma.consumer.count({ where: { createdAt: { gte: todayStart } } }),
-            this.prisma.consumer.count({ where: { createdAt: { gte: last7DaysStart } } }),
-            this.prisma.consumer.count({ where: { createdAt: { gte: last30DaysStart } } }),
-            this.prisma.consumer.count({ where: { withdrawnAt: { not: null } } }),
-          ])
-        : await Promise.all([
-            this.prisma.seller.count(),
-            this.prisma.seller.count({ where: { createdAt: { gte: todayStart } } }),
-            this.prisma.seller.count({ where: { createdAt: { gte: last7DaysStart } } }),
-            this.prisma.seller.count({ where: { createdAt: { gte: last30DaysStart } } }),
-            this.prisma.seller.count({ where: { withdrawnAt: { not: null } } }),
-          ]);
+        ? this.prisma.consumer.count({
+            where: { ...where, phone: { notIn: SAMPLE_CONSUMER_PHONE_MARKERS } },
+          })
+        : this.prisma.seller.count({
+            where: { ...where, phone: { notIn: SAMPLE_SELLER_PHONE_MARKERS } },
+          });
+    const [total, today, last7Days, last30Days, withdrawn] = await Promise.all([
+      count({}),
+      count({ createdAt: { gte: todayStart } }),
+      count({ createdAt: { gte: last7DaysStart } }),
+      count({ createdAt: { gte: last30DaysStart } }),
+      count({ withdrawnAt: { not: null } }),
+    ]);
 
     return { total, today, last7Days, last30Days, withdrawn };
   }

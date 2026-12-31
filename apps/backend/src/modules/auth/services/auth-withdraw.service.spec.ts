@@ -47,11 +47,14 @@ describe("AuthWithdrawService.withdraw", () => {
     vi.clearAllMocks();
     prismaMock.order.count.mockResolvedValue(0);
     prismaMock.consumer.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.seller.updateMany.mockResolvedValue({ count: 1 });
+    // 나눠 보관할 주문·정리할 스토어 없음(실제로 옮기고 비우는 것은 auth-withdraw.retention.integration.test.ts)
+    prismaMock.order.findMany.mockResolvedValue([]);
+    prismaMock.store.findMany.mockResolvedValue([]);
     // 지운 상품·가게 하트(DELETE … RETURNING)
     prismaMock.$queryRaw.mockResolvedValue([]);
-    // 트랜잭션은 같은 목으로 바로 돌린다(손님 탈퇴는 함수, 사장님 탈퇴는 목록)
-    prismaMock.$transaction.mockImplementation((async (work: any) =>
-      typeof work === "function" ? work(prismaMock) : Promise.all(work)) as any);
+    // 트랜잭션은 같은 목으로 바로 돌린다
+    prismaMock.$transaction.mockImplementation((async (work: any) => work(prismaMock)) as any);
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -540,15 +543,11 @@ describe("AuthWithdrawService.withdraw", () => {
       expect(prismaMock.store.deleteMany).not.toHaveBeenCalled();
     });
 
-    it("직접 적은 주문(기획 I-42): 내보낸 캘린더 주소를 끊고 주문·사진을 지운다", async () => {
+    it("직접 적은 주문(기획 I-42)과 그 사진을 지운다(내보낸 캘린더 주소는 스토어 정리에서 끊는다)", async () => {
       prismaMock.seller.findUnique.mockResolvedValue({ id: "seller-1", withdrawnAt: null } as any);
 
       await service.withdraw(AUDIENCE.SELLER, "seller-1", "탈퇴 사유");
 
-      expect(prismaMock.store.updateMany).toHaveBeenCalledWith({
-        where: { sellerId: "seller-1" },
-        data: { calendarFeedToken: null },
-      });
       expect(manualOrderMock.deleteAllForSeller).toHaveBeenCalledWith("seller-1");
     });
 

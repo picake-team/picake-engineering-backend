@@ -596,6 +596,23 @@ export function buildAlimtalkFailureMessage(alert: AlimtalkFailureAlert, ctx: Op
   });
 }
 
+/** 앱 알림을 보내지 못함 — 휴대폰 하나가 아니라 구글·애플 키나 장애라 모든 앱 알림이 같이 멈췄을 수 있다 */
+export function buildPushFailureMessage(alert: VerificationSmsFailureAlert, ctx: OpsAlertContext) {
+  return embed(ctx, {
+    title: "⚠️ 앱 알림을 보내지 못했어요",
+    hint: "손님·사장님 휴대폰 알림이 안 갔을 수 있어요(알림톡은 따로 가요). 한 번뿐이면 구글·애플의 잠깐 장애예요. 계속 실패하면 파이어베이스 서비스 키와 애플 알림 키를 확인해 주세요. 10분에 한 번만 알려요.",
+    fields: [
+      { name: "이유", value: alert.reason, inline: false },
+      ...(alert.suppressed > 0
+        ? [{ name: "같은 실패 더", value: `${alert.suppressed}번(10분 안)`, inline: false }]
+        : []),
+    ],
+    footer: "앱 알림 실패",
+    at: alert.at,
+    color: "urgent",
+  });
+}
+
 export interface VerificationSmsFailureAlert {
   reason: string;
   /** 앞 10분 동안 더 실패해 따로 알리지 않은 수 */

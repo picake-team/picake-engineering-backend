@@ -8,7 +8,12 @@ import {
 } from "@apps/backend/modules/product/dto/product-list.dto";
 import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
-import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
+import {
+  PRODUCT_ERROR_MESSAGES,
+  SortBy,
+} from "@apps/backend/modules/product/constants/product.constants";
+import { LocationUsagePurpose } from "@apps/backend/infra/database/prisma/generated/client";
+import { LocationUsageService } from "@apps/backend/modules/data-retention/services/location-usage.service";
 import {
   ProductResponseDto,
   CakeSizeOptionResponseDto,
@@ -45,6 +50,7 @@ export class ConsumerProductController {
   constructor(
     private readonly productService: ProductService,
     private readonly recentViewService: RecentViewService,
+    private readonly locationUsage: LocationUsageService,
   ) {}
 
   /**
@@ -64,6 +70,9 @@ export class ConsumerProductController {
     @Query() query: GetProductsRequestDto,
     @Request() req: { user?: JwtVerifiedPayload },
   ) {
+    if (query.sortBy === SortBy.DISTANCE && query.page === 1) {
+      void this.locationUsage.record(req.user?.sub, LocationUsagePurpose.NEARBY_SORT);
+    }
     return await this.productService.getProductsForUser(query, req.user);
   }
 

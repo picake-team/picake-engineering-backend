@@ -22,8 +22,13 @@ import { createTestConsumer } from "@apps/backend/test/integration/factories";
 const SECRET = "kakao-integration-secret";
 const issuer = new JwtUtil(new JwtService({ secret: SECRET }), {} as any);
 
-const CONSUMER_TAGS = ["picake_c_tos", "picake_c_privacy", "picake_c_third_party"];
-const SELLER_TAGS = ["picake_s_tos", "picake_s_privacy"];
+const CONSUMER_TAGS = [
+  "user_age_check",
+  "picake_c_tos",
+  "picake_c_privacy",
+  "picake_c_third_party",
+];
+const SELLER_TAGS = ["user_age_check", "picake_s_tos", "picake_s_privacy"];
 
 function buildService() {
   const prisma = getTestPrisma();
@@ -105,6 +110,8 @@ describe("카카오 한 번에 가입 (integration)", () => {
     const saved = await prisma.consumer.findUnique({ where: { kakaoId } });
     expect(saved?.phone).toBe("01033334444");
     expect(saved?.isPhoneVerified).toBe(true);
+    // 만 14세 이상은 카카오의 연령 동의로 확인한 시각을 남긴다(법무 LG-02)
+    expect(saved?.ageConfirmedAt).toBeInstanceOf(Date);
     expect(authPhoneService.checkPhoneVerificationStatus).not.toHaveBeenCalled();
     const recorded = termsService.recordConsumerAgreementsInTransaction.mock
       .calls[0][2] as string[];
@@ -160,13 +167,40 @@ describe("카카오 한 번에 가입 (integration)", () => {
         registerToken: await ticket({
           providerId: kakaoId,
           phone: "01033334444",
-          terms: ["picake_c_tos", "picake_c_privacy"],
+          terms: ["user_age_check", "picake_c_tos", "picake_c_privacy"],
         }),
         useTicketPhone: true,
         name: "약관모자람",
       } as KakaoRegisterRequestDto),
     ).rejects.toThrow(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     expect(await prisma.consumer.count({ where: { kakaoId } })).toBe(0);
+  });
+
+  it("카카오에서 만 14세 이상만 못 받았으면 화면에서 확인해야 가입한다", async () => {
+    const prisma = getTestPrisma();
+    const kakaoId = `kakao-${randomUUID()}`;
+    const { service } = buildService();
+    const dto = {
+      registerToken: await ticket({
+        providerId: kakaoId,
+        phone: "01033334444",
+        terms: CONSUMER_TAGS.filter((t) => t !== "user_age_check"),
+      }),
+      useTicketPhone: true,
+      name: "나이확인",
+      agreedToTerms: true,
+      agreedToPrivacy: true,
+      agreedToThirdParty: true,
+    } as KakaoRegisterRequestDto;
+
+    await expect(service.consumerKakaoRegisterWithPhone(dto)).rejects.toThrow(
+      AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED,
+    );
+    expect(await prisma.consumer.count({ where: { kakaoId } })).toBe(0);
+
+    await service.consumerKakaoRegisterWithPhone({ ...dto, agreedToAge14: true });
+    const saved = await prisma.consumer.findUnique({ where: { kakaoId } });
+    expect(saved?.ageConfirmedAt).toBeInstanceOf(Date);
   });
 
   it("손님 가입표에 사장님 약관 태그가 있어도 손님 약관으로 치지 않는다", async () => {

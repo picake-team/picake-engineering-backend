@@ -255,6 +255,7 @@ describe("AuthGoogleOauthService.consumerGoogleRegisterWithPhone — 이미 가�
         agreedToTerms: true,
         agreedToPrivacy: true,
         agreedToThirdParty: true,
+        agreedToAge14: true,
       } as any),
     ).rejects.toMatchObject({
       response: expect.objectContaining({

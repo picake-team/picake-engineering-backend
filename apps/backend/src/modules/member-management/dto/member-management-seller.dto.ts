@@ -108,6 +108,12 @@ export class MemberSellerItemResponseDto {
   createdAt: Date;
 }
 
+/** 판매자 상태 변경 응답 — 정지하면서 취소한 예약 수를 같이 준다 */
+export class MemberSellerActiveResponseDto extends MemberSellerItemResponseDto {
+  @ApiProperty({ description: "정지하면서 취소한 입금 전 예약 수(손님에게 알림이 감). 활성이면 0" })
+  canceledOrderCount: number;
+}
+
 /**
  * 판매자 목록 조회 응답 DTO (페이지네이션)
  */

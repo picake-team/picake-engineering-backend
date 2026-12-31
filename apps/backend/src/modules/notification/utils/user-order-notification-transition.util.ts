@@ -50,6 +50,11 @@ export function isSellerStatusUpdate(ctx: Pick<OrderStatusTransitionPayload, "so
   return ctx.source === ORDER_STATUS_TRANSITION_SOURCE.SELLER_STATUS_UPDATE;
 }
 
+/** 운영자가 사장님을 정지해 입금 전 예약이 취소됨 */
+export function isSellerSuspended(ctx: Pick<OrderStatusTransitionPayload, "source">): boolean {
+  return ctx.source === ORDER_STATUS_TRANSITION_SOURCE.SELLER_SUSPENDED;
+}
+
 /** 사용자 직접 액션 (입금 완료·취소·환불 요청 등) */
 export function isUserAction(ctx: Pick<OrderStatusTransitionPayload, "source">): boolean {
   return ctx.source === ORDER_STATUS_TRANSITION_SOURCE.USER_ACTION;

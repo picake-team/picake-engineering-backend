@@ -41,6 +41,9 @@ export const ORDER_ERROR_MESSAGES = {
   SELLER_NO_SHOW_REASON_REQUIRED: "노쇼 처리 시 노쇼 사유를 입력해 주세요.",
   SELLER_CANCEL_REFUND_PENDING_REASON_REQUIRED: "취소환불대기로 변경할 때 사유를 입력해 주세요.",
   ORDER_CREATE_FAILED: "예약을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+  TOO_MANY_ORDERS: "오늘은 예약을 더 할 수 없어요. 내일 다시 해 주세요.",
+  TOO_MANY_ORDERS_FOR_PHONE:
+    "이 번호로는 오늘 예약을 더 할 수 없어요. 예약자 번호를 내 번호로 바꾸거나 내일 다시 해 주세요.",
   /** 픽업 일시가 스토어 영업 캘린더(정기 휴무·표준 시간·일별 예외)에 맞지 않음 */
   PICKUP_OUTSIDE_STORE_BUSINESS_HOURS: "선택한 픽업 일시가 스토어 영업시간에 포함되지 않아요.",
   /** 구매자가 옵션을 고르는 사이 판매자가 사이즈·추가 옵션을 바꿈 (409) */
@@ -50,6 +53,20 @@ export const ORDER_ERROR_MESSAGES = {
   INVALID_OPTION_SELECTION: "선택한 옵션을 다시 확인해주세요.",
   INVALID_OPTION_TEXT: "입력한 옵션 문구를 다시 확인해주세요.",
   INVALID_OPTION_IMAGE: "첨부한 사진을 다시 확인해주세요.",
+} as const;
+
+/** 사장님이 정지돼 취소된 예약의 까닭 — 손님 주문 상세와 알림톡(#{취소사유})에 그대로 보인다 */
+export const ORDER_SELLER_SUSPENDED_CANCEL_REASON =
+  "가게 사정으로 예약을 이어 갈 수 없게 되었어요. 아직 입금하지 않으셨다면 입금하지 말아 주세요. 이미 입금하셨다면 고객센터로 알려 주세요.";
+
+/**
+ * 24시간 안에 만들 수 있는 예약 수. 예약마다 사장님과 예약자 번호로 알림톡이 가는데, 예약자 번호는 인증하지 않는다.
+ * 막지 않으면 모르는 사람 번호를 적어 픽케이크 이름으로 계속 보낼 수 있다
+ */
+export const ORDER_DAILY_LIMIT = {
+  PER_CONSUMER: 10,
+  /** 가입한 자기 번호가 아닌 같은 번호로(여러 계정을 합쳐서) */
+  PER_OTHER_PHONE: 3,
 } as const;
 
 /**

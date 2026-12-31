@@ -166,6 +166,7 @@ export class StoreListService {
     // 탈퇴한 사장님 가게·예시 스토어는 없는 가게(정지는 지금처럼 열림)
     const store = await this.prisma.store.findFirst({
       where: { id: storeId, ...CUSTOMER_VIEWABLE_STORE_WHERE },
+      include: { seller: { select: { isActive: true } } },
     });
 
     if (!store) {
@@ -192,6 +193,7 @@ export class StoreListService {
       this.prisma,
     )) as StoreResponseDto;
     storeResponse.isLiked = isLiked;
+    storeResponse.acceptsReservations = store.seller.isActive;
 
     return storeResponse;
   }

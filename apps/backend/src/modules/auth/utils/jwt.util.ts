@@ -2,6 +2,7 @@ import { JwtService } from "@nestjs/jwt";
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  AUDIENCE,
   AUTH_ERROR_MESSAGES,
   TOKEN_TYPES,
   JWT_EXPIRATION,
@@ -36,12 +37,13 @@ export class JwtUtil {
     };
 
     // 액세스 토큰과 리프레시 토큰 생성
+    const isAdmin = payload.aud === AUDIENCE.ADMIN;
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(accessTokenPayload, {
-        expiresIn: JWT_EXPIRATION.ACCESS_TOKEN,
+        expiresIn: isAdmin ? JWT_EXPIRATION.ADMIN_TOKEN : JWT_EXPIRATION.ACCESS_TOKEN,
       }),
       this.jwtService.signAsync(refreshTokenPayload, {
-        expiresIn: JWT_EXPIRATION.REFRESH_TOKEN,
+        expiresIn: isAdmin ? JWT_EXPIRATION.ADMIN_TOKEN : JWT_EXPIRATION.REFRESH_TOKEN,
       }),
     ]);
 

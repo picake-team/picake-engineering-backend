@@ -106,8 +106,6 @@ async function upsertStore(sellerId: string) {
       representativeName: "E2E 대표자",
       openingDate: "20200101",
       businessName: "E2E 테스트 사업자",
-      businessSector: "제조업",
-      businessType: "베이커리",
       permissionManagementNumber: FIXTURE.STORE.PERMISSION_MANAGEMENT_NUMBER,
       // 주문 생성 DTO가 pickupAddress 등을 필수로 요구하므로 채워야 함
       address: FIXTURE.STORE.ADDRESS,

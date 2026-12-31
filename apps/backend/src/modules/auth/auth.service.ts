@@ -240,13 +240,6 @@ export class AuthService {
   }
 
   /**
-   * 헤더 기반 인증 — 클라이언트에서 토큰 삭제로 처리; 서버는 동작 없음
-   */
-  logout(): void {
-    // 헤더 기반 인증에서는 클라이언트에서 토큰을 삭제하면 되므로 서버에서는 별도 처리 불필요
-  }
-
-  /**
    * 관리자 회원가입 - ID·비밀번호
    */
   async adminRegister(dto: AdminRegisterRequestDto) {

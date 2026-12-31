@@ -328,7 +328,7 @@ export class AuthNaverOauthService {
     const normalizedPhone = this.resolveRegisterPhone(dto, ticket);
 
     // 1. 필수 약관 동의 — 네이버는 약관을 동의 화면에 넣을 수 없어 늘 가입 화면에서 받는다
-    if (!agreedToTerms || !agreedToPrivacy || !agreedToThirdParty) {
+    if (!agreedToTerms || !agreedToPrivacy || !agreedToThirdParty || !agreedToAge14) {
       throw new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     }
 
@@ -372,7 +372,7 @@ export class AuthNaverOauthService {
             name: trimmedName,
             nickname: buildInitialNickname(),
             isPhoneVerified: true,
-            ageConfirmedAt: agreedToAge14 === true ? new Date() : null,
+            ageConfirmedAt: new Date(), // 만 14세 확인 — 위에서 필수로 걸렀다(법무 LG-02)
             lastLoginAt: new Date(),
           },
         });
@@ -403,7 +403,7 @@ export class AuthNaverOauthService {
     const trimmedName = name.trim();
     const normalizedPhone = this.resolveRegisterPhone(dto, ticket);
 
-    if (!agreedToTerms || !agreedToPrivacy) {
+    if (!agreedToTerms || !agreedToPrivacy || !agreedToAge14) {
       throw new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     }
 
@@ -447,7 +447,7 @@ export class AuthNaverOauthService {
             name: trimmedName,
             nickname: buildInitialNickname(),
             isPhoneVerified: true,
-            ageConfirmedAt: agreedToAge14 === true ? new Date() : null,
+            ageConfirmedAt: new Date(), // 만 14세 확인 — 위에서 필수로 걸렀다(법무 LG-02)
             lastLoginAt: new Date(),
             sellerVerificationStatus: "REGISTERED",
           },

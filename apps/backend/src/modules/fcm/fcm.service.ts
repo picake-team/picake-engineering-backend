@@ -3,11 +3,18 @@ import { ConfigService } from "@nestjs/config";
 import * as admin from "firebase-admin";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
 import {
   FCM_MAX_MULTICAST_TOKENS,
   SendFcmTokensParams,
   SendFcmTokensResult,
 } from "@apps/backend/modules/fcm/types/fcm-push.types";
+
+/** 앱을 지웠거나 알림 토큰이 바뀐 휴대폰 — 늘 있는 일이라 토큰만 지운다 */
+const STALE_TOKEN_CODES: ReadonlySet<string | undefined> = new Set([
+  "messaging/invalid-registration-token",
+  "messaging/registration-token-not-registered",
+]);
 
 /**
  * Firebase Admin SDK 래퍼 (손님·판매자 앱 대상 — picake-engineering-app, 예전 Flutter 앱도 같은 구조로 받음).
@@ -20,7 +27,10 @@ import {
 export class FcmService implements OnModuleInit {
   private app: admin.app.App | null = null;
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly opsAlertService: OpsAlertService,
+  ) {}
 
   onModuleInit(): void {
     const projectId = this.configService.get<string>("FIREBASE_PROJECT_ID");
@@ -68,6 +78,15 @@ export class FcmService implements OnModuleInit {
 
   get isEnabled(): boolean {
     return this.app !== null;
+  }
+
+  /** 휴대폰 쪽 문제가 아닌 실패(애플·구글 키가 틀림, 장애). 모든 앱 알림이 같이 멈췄을 수 있어 사람이 봐야 한다 */
+  private reportFailure(error: unknown): void {
+    SentryUtil.captureExceptionThrottled("fcm-send", 10 * 60 * 1000, error, "error", {
+      module: "fcm",
+      operation: "send-to-tokens",
+    });
+    this.opsAlertService.notifyPushFailure(error);
   }
 
   private static sanitizeTokens(tokens: string[]): string[] {
@@ -141,13 +160,9 @@ export class FcmService implements OnModuleInit {
         failureCount += response.failureCount;
 
         response.responses.forEach((resp: admin.messaging.SendResponse, idx: number) => {
-          if (
-            !resp.success &&
-            (resp.error?.code === "messaging/invalid-registration-token" ||
-              resp.error?.code === "messaging/registration-token-not-registered")
-          ) {
-            invalidTokenSet.add(chunk[idx]);
-          }
+          if (resp.success) return;
+          if (STALE_TOKEN_CODES.has(resp.error?.code)) invalidTokenSet.add(chunk[idx]);
+          else this.reportFailure(resp.error);
         });
       }
 
@@ -161,10 +176,7 @@ export class FcmService implements OnModuleInit {
       LoggerUtil.log(
         `[FcmService] sendToTokens 실패: ${e instanceof Error ? e.message : String(e)}`,
       );
-      SentryUtil.captureException(e, "error", {
-        module: "fcm",
-        operation: "send-to-tokens",
-      });
+      this.reportFailure(e);
     }
 
     return {

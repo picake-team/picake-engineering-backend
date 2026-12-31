@@ -135,6 +135,13 @@ export class StoreResponseDto extends OmitType(StoreAddressDto, ["detailAddress"
   })
   isDemo: boolean;
 
+  @ApiPropertyOptional({
+    description:
+      "지금 예약·견적을 받는 가게인지(손님 가게 상세에만). 정지한 사장님 가게는 화면은 열리지만 false — 견적 입구를 감추고 안내 글을 보인다",
+    example: true,
+  })
+  acceptsReservations?: boolean;
+
   // 사업자 정보 원본은 사장님 본인 가게 조회에만 보낸다. 손님 화면은 쓰지 않고, 판매자 개인정보 처리방침
   // 제4조(구매자에게 제공하는 항목)에도 없다(개인정보 최소 제공, hq 법무 LG-01 2026-12-21)
   @ApiPropertyOptional({
@@ -160,18 +167,6 @@ export class StoreResponseDto extends OmitType(StoreAddressDto, ["detailAddress"
     example: BUSINESS_SWAGGER_EXAMPLES.B_NM,
   })
   businessName?: string;
-
-  @ApiPropertyOptional({
-    description: "업종(사장님 본인 가게 조회에만)",
-    example: BUSINESS_SWAGGER_EXAMPLES.B_SECTOR,
-  })
-  businessSector?: string;
-
-  @ApiPropertyOptional({
-    description: "업태(사장님 본인 가게 조회에만)",
-    example: BUSINESS_SWAGGER_EXAMPLES.B_TYPE,
-  })
-  businessType?: string;
 
   @ApiPropertyOptional({
     description: "통신판매사업자 인허가관리번호(사장님 본인 가게 조회에만, 받지 않았으면 null)",

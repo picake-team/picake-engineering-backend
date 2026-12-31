@@ -348,7 +348,7 @@ export class AuthGoogleOauthService {
     const normalizedPhone = PhoneUtil.normalizePhone(phone);
 
     // 1. 필수 약관 동의 여부 검증
-    if (!agreedToTerms || !agreedToPrivacy || !agreedToThirdParty) {
+    if (!agreedToTerms || !agreedToPrivacy || !agreedToThirdParty || !agreedToAge14) {
       throw new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     }
 
@@ -395,7 +395,7 @@ export class AuthGoogleOauthService {
             name: trimmedName,
             nickname: buildInitialNickname(),
             isPhoneVerified: true,
-            ageConfirmedAt: agreedToAge14 === true ? new Date() : null,
+            ageConfirmedAt: now, // 만 14세 확인 — 위에서 필수로 걸렀다(법무 LG-02)
             lastLoginAt: now,
           },
         });
@@ -432,7 +432,7 @@ export class AuthGoogleOauthService {
     const normalizedPhone = PhoneUtil.normalizePhone(phone);
 
     // 1. 필수 약관 동의 여부 검증
-    if (!agreedToTerms || !agreedToPrivacy) {
+    if (!agreedToTerms || !agreedToPrivacy || !agreedToAge14) {
       throw new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     }
 
@@ -479,7 +479,7 @@ export class AuthGoogleOauthService {
             name: trimmedName,
             nickname: buildInitialNickname(),
             isPhoneVerified: true,
-            ageConfirmedAt: agreedToAge14 === true ? new Date() : null,
+            ageConfirmedAt: now, // 만 14세 확인 — 위에서 필수로 걸렀다(법무 LG-02)
             lastLoginAt: now,
             sellerVerificationStatus: "REGISTERED",
           },

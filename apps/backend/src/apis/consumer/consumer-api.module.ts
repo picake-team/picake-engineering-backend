@@ -8,6 +8,7 @@ import { ConsumerStoreController } from "@apps/backend/apis/consumer/controllers
 import { ConsumerOrderController } from "@apps/backend/apis/consumer/controllers/order.controller";
 import { ConsumerMypageController } from "@apps/backend/apis/consumer/controllers/mypage.controller";
 import { AuthModule } from "@apps/backend/modules/auth/auth.module";
+import { LoginSessionModule } from "@apps/backend/modules/login-session/login-session.module";
 import { ProductModule } from "@apps/backend/modules/product/product.module";
 import { UploadModule } from "@apps/backend/modules/upload/upload.module";
 import { StoreModule } from "@apps/backend/modules/store/store.module";
@@ -37,6 +38,8 @@ import { StoreEntryRequestModule } from "@apps/backend/modules/store-entry-reque
 import { ConsumerStoreEntryRequestController } from "@apps/backend/apis/consumer/controllers/store-entry-request.controller";
 import { QuoteRequestModule } from "@apps/backend/modules/quote-request/quote-request.module";
 import { ConsumerQuoteRequestController } from "@apps/backend/apis/consumer/controllers/quote-request.controller";
+import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-retention.module";
+import { ConsumerLocationUsageController } from "@apps/backend/apis/consumer/controllers/location-usage.controller";
 import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/controllers/quote-link.controller";
 
 /**
@@ -47,6 +50,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
   imports: [
     UploadModule,
     AuthModule,
+    LoginSessionModule,
     HomeBannerModule,
     SearchTrendModule,
     FcmModule,
@@ -64,6 +68,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     StoreEntryRequestModule,
     QuoteRequestModule,
     ChatModule,
+    DataRetentionModule,
   ],
   controllers: [
     ConsumerQuoteLinkController,
@@ -86,6 +91,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     ConsumerStoreEntryRequestController,
     ConsumerQuoteRequestController,
     ConsumerChatController,
+    ConsumerLocationUsageController,
   ],
 })
 export class ConsumerApiModule {}

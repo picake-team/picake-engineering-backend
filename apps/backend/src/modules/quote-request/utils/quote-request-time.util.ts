@@ -21,6 +21,12 @@ export function kstDateHourToDate(ymd: string, hour: number): Date {
   return new Date(Date.UTC(y, m - 1, d, hour) - KST_OFFSET_MS);
 }
 
+/** 그 시각이 든 한국 날짜에서 `plusDays`일 뒤 날이 끝나는 때(다음 날 0시) */
+export function kstDayEnd(date: Date, plusDays = 0): Date {
+  const kstDay = Math.floor((date.getTime() + KST_OFFSET_MS) / DAY_MS);
+  return new Date((kstDay + 1 + plusDays) * DAY_MS - KST_OFFSET_MS);
+}
+
 /** YYYY-MM-DD가 실제로 있는 날짜인지(2월 30일 등을 막는다) */
 export function isRealYmd(ymd: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;

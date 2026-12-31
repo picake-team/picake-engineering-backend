@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
 import { ORDER_STATUS_TRANSITION_SOURCE } from "@apps/backend/modules/order/types/order-lifecycle.types";
 
+import { buildSellerOrderNotificationCopy } from "./seller-order-notification-copy.util";
 import { buildUserOrderNotificationCopy } from "./user-order-notification-copy.util";
 
 describe("buildUserOrderNotificationCopy — 자동 취소", () => {
@@ -19,6 +20,18 @@ describe("buildUserOrderNotificationCopy — 자동 취소", () => {
         })?.title,
       ).toBe("가게가 확인하지 않아 예약이 취소되었어요");
     }
+  });
+
+  it("사장님이 정지돼 취소되면 스토어가 아니라 고객센터로 안내하고, 사장님에게는 만들지 않는다", () => {
+    const payload = {
+      fromStatus: OrderStatus.PAYMENT_PENDING,
+      toStatus: OrderStatus.CANCEL_COMPLETED,
+      source: ORDER_STATUS_TRANSITION_SOURCE.SELLER_SUSPENDED,
+    };
+    const copy = buildUserOrderNotificationCopy(payload);
+    expect(copy?.title).toBe("가게 사정으로 예약이 취소되었어요");
+    expect(copy?.body).toContain("고객센터");
+    expect(buildSellerOrderNotificationCopy(payload)).toBeNull();
   });
 
   it("입금대기 만료·손님 취소 문구는 그대로", () => {

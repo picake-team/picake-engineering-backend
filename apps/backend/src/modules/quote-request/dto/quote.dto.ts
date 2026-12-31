@@ -199,6 +199,10 @@ export class ConsumerQuoteDto extends QuoteDto {
   @ApiProperty({ description: "손님이 아직 보지 않은 견적(처음 열기 전)" }) unseen!: boolean;
   @ApiProperty() chosen!: boolean;
   @ApiProperty() canChoose!: boolean;
+  @ApiProperty({
+    description: "지금 예약을 받지 않는 가게(정지·탈퇴한 사장님) — 왜 고를 수 없는지 카드에 적는다",
+  })
+  storeNotOrderable!: boolean;
   @ApiProperty({ nullable: true, type: String, description: "이 가게와의 채팅방" })
   threadId!: string | null;
 }

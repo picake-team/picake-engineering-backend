@@ -93,7 +93,15 @@ const THREAD_SELECT = {
       name: true,
       storeId: true,
       unentered: true,
-      store: { select: { id: true, name: true, logoImageUrl: true, sellerId: true } },
+      store: {
+        select: {
+          id: true,
+          name: true,
+          logoImageUrl: true,
+          sellerId: true,
+          seller: { select: { withdrawnAt: true } },
+        },
+      },
     },
   },
 } satisfies Prisma.ChatThreadSelect;
@@ -194,7 +202,14 @@ export class ChatService {
   private async ensureShopForStore(storeId: string) {
     const store = await this.prisma.store.findUnique({
       where: { id: storeId },
-      select: { id: true, name: true, sellerId: true, chatInquiryVisible: true, businessNo: true },
+      select: {
+        id: true,
+        name: true,
+        sellerId: true,
+        chatInquiryVisible: true,
+        businessNo: true,
+        seller: { select: { withdrawnAt: true } },
+      },
     });
     if (!store) throw new NotFoundException(CHAT_ERROR_MESSAGES.STORE_NOT_FOUND);
     const shop = await this.prisma.shop.upsert({
@@ -225,7 +240,7 @@ export class ChatService {
     return count > 0;
   }
 
-  /** 입점 전 가게 방: 이 손님 요청에 이 가게가 견적을 보냈고 대화 기간(고른 뒤 14일·마감 뒤 7일) 안인가 */
+  /** 입점 전 가게 방: 이 손님 요청에 이 가게가 견적을 보냈고 대화 기간(`linkChatOpenUntil`) 안인가 */
   private async unenteredOpen(thread: {
     consumerId: string;
     shopId: string;
@@ -247,6 +262,7 @@ export class ChatService {
             closedAt: true,
             chosenTargetId: true,
             chosenAt: true,
+            pickupStartAt: true,
           },
         },
       },
@@ -265,7 +281,10 @@ export class ChatService {
 
   private writeState(side: Side, thread: ThreadRow, ctx: WriteContext): ChatWriteStateDto {
     const unentered = thread.shop.unentered && !thread.shop.storeId;
-    const shopHasStore = unentered ? ctx.unenteredOpen : !!thread.shop.storeId;
+    // 탈퇴한 사장님 방은 볼 수만 있다 — 읽을 사람이 없는데 계속 보낼 수 있었다(12-23 검토)
+    const shopHasStore = unentered
+      ? ctx.unenteredOpen
+      : !!thread.shop.store && !thread.shop.store.seller.withdrawnAt;
     const leftMessage = unentered
       ? CHAT_ERROR_MESSAGES.UNENTERED_CLOSED
       : CHAT_ERROR_MESSAGES.SHOP_LEFT;
@@ -917,6 +936,10 @@ export class ChatService {
     // 예시 스토어(가입한 사장님이 먼저 둘러보는 가게)는 손님 문의를 받지 않는다. 링크로 열어도 새 대화는 막는다
     if (isDemoStoreBusinessNo(store.businessNo)) {
       throw new ForbiddenException(CHAT_ERROR_MESSAGES.INQUIRY_OFF);
+    }
+    // 탈퇴한 사장님 가게: 지난 주문 화면에서 문의를 눌러도 읽을 사람이 없다
+    if (store.seller.withdrawnAt) {
+      throw new ForbiddenException(CHAT_ERROR_MESSAGES.SHOP_LEFT);
     }
 
     let card: { kind: "ORDER" | "PRODUCT"; refId: string; snapshot: CardSnapshot } | undefined;
