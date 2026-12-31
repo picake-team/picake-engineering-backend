@@ -37,6 +37,8 @@ import { StoreEntryRequestModule } from "@apps/backend/modules/store-entry-reque
 import { ConsumerStoreEntryRequestController } from "@apps/backend/apis/consumer/controllers/store-entry-request.controller";
 import { QuoteRequestModule } from "@apps/backend/modules/quote-request/quote-request.module";
 import { ConsumerQuoteRequestController } from "@apps/backend/apis/consumer/controllers/quote-request.controller";
+import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-retention.module";
+import { ConsumerLocationUsageController } from "@apps/backend/apis/consumer/controllers/location-usage.controller";
 import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/controllers/quote-link.controller";
 
 /**
@@ -64,6 +66,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     StoreEntryRequestModule,
     QuoteRequestModule,
     ChatModule,
+    DataRetentionModule,
   ],
   controllers: [
     ConsumerQuoteLinkController,
@@ -86,6 +89,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     ConsumerStoreEntryRequestController,
     ConsumerQuoteRequestController,
     ConsumerChatController,
+    ConsumerLocationUsageController,
   ],
 })
 export class ConsumerApiModule {}

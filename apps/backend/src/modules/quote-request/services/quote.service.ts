@@ -569,6 +569,8 @@ export class QuoteService {
   async linkMessages(token: string, query: ChatMessagesQueryDto): Promise<ChatMessagesDto | null> {
     const t = await this.targetByToken(token);
     if (!t.shopId || t.storeId) return null;
+    // 대화 기간이 끝나면 읽지도 못한다 — 링크를 가진 사람이 손님 글을 계속 볼 수 있었다(12-23 검토, 처리방침 제3조)
+    if (linkChatOpenUntil(t.quoteRequest, t.id).getTime() <= Date.now()) return null;
     // 링크는 요청 하나에 대한 것이라, 같은 손님이 이 가게에 다시 요청해도 이번 요청이 온 뒤 대화만 보인다(운영자 11-12)
     return this.chat.messagesForLink(
       { consumerId: t.quoteRequest.consumerId, shopId: t.shopId },

@@ -23,6 +23,8 @@ import { AuthAppleOauthService } from "@apps/backend/modules/auth/services/auth-
 import { AuthKakaoOauthService } from "@apps/backend/modules/auth/services/auth-kakao-oauth.service";
 import { AuthNaverOauthService } from "@apps/backend/modules/auth/services/auth-naver-oauth.service";
 import { UploadService } from "@apps/backend/modules/upload/upload.service";
+import { separateWithdrawnOrderContacts } from "@apps/backend/modules/data-retention/utils/withdrawn-order-contact.util";
+import { closeStoresOfWithdrawnSeller } from "@apps/backend/modules/data-retention/utils/withdrawn-store.util";
 
 /**
  * 회원 탈퇴 — 계정을 "익명화 후 비활성화" 처리합니다(하드 삭제 아님).
@@ -43,8 +45,9 @@ import { UploadService } from "@apps/backend/modules/upload/upload.service";
  *   (먼저 끊고 DB 저장이 실패하면 계정은 살아 있는데 카카오만 끊긴 반쯤 탈퇴가 된다).
  * - 견적 요청(사진 포함)은 계약이 아니라 보관 의무가 없어 지웁니다(QuoteRequestCleanupService).
  * - 케이크 디자인 모음 좋아요(DesignLike)도 지웁니다(디자인별 좋아요 수에서 빠지게).
- * - 주문(Order)·주문상품(OrderItem)·약관동의이력은 그대로 보존됩니다(법정 보존기간 경과 후 별도
- *   배치로 파기 필요 — 현재 미구현, 후속 작업).
+ * - 주문(Order)·주문상품(OrderItem)·약관동의이력은 남기되, 주문에 든 이름·번호·환불 계좌·사유는 따로 보관하는 표로 옮겨
+ *   스토어 화면에서 사라집니다(5년 뒤 `DataRetentionService`가 지움).
+ * - 사장님 스토어의 정산 계좌·연락처는 바로 지우고, 주문이 없던 스토어는 상품·사진까지 비웁니다(`closeStoresOfWithdrawnSeller`).
  */
 import { QuoteRequestCleanupService } from "@apps/backend/modules/quote-request/services/quote-request-cleanup.service";
 import { ChatCleanupService } from "@apps/backend/modules/chat/services/chat-cleanup.service";
@@ -147,6 +150,10 @@ export class AuthWithdrawService {
           await this.deleteLikesAndRecentViews(tx, accountId);
           // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
           await tx.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
+          await tx.userNotification.deleteMany({ where: { consumerId: accountId } });
+          await tx.consumerNotificationPreference.deleteMany({ where: { consumerId: accountId } });
+          // 지난 주문의 이름·번호·환불 계좌·사유는 나눠 보관하고 스토어 화면에서 안 보이게 한다(처리방침 제4조)
+          await separateWithdrawnOrderContacts(tx, { consumerId: accountId });
           await tx.phoneVerification.updateMany(this.anonymizedVerifications(accountId, row.phone));
           await tx.consumer.update({
             where: { id: accountId },
@@ -222,28 +229,39 @@ export class AuthWithdrawService {
       } else {
         await this.assertNoActiveOrdersForSeller(accountId);
       }
-      await this.prisma.$transaction([
-        this.prisma.seller.update({
-          where: { id: accountId },
-          data: {
-            ...this.buildAnonymizedWithdrawalData(accountId, reason),
-            appleId: null,
-            appleEmail: null,
-            appleRefreshToken: null,
-          },
-        }),
-        this.prisma.phoneVerification.updateMany(
-          this.anonymizedVerifications(accountId, row.phone),
-        ),
-      ]);
-      // 탈퇴한 판매자의 휴대폰으로 더 이상 푸시가 가지 않게 판매자 앱 토큰을 지움
-      await this.prisma.sellerFcmToken.deleteMany({ where: { sellerId: accountId } });
-      // 직접 적은 주문(기획 I-42)은 Picake 거래가 아닌 사장님 장부라 남길 까닭이 없다. 다른 캘린더로 내보낸
-      // 주소를 먼저 끊고, 손님 이름·사진이 있어 행과 사진 파일을 지운다(사진 지우기 실패는 탈퇴를 막지 않음)
-      await this.prisma.store.updateMany({
-        where: { sellerId: accountId },
-        data: { calendarFeedToken: null },
-      });
+      // 계정과 스토어 정리는 한 번에 — 중간에 멈추면 계정은 닫혔는데 정산 계좌·연락처가 남는다(손님 탈퇴와 같게)
+      const storePhotoUrls = await this.prisma.$transaction(
+        async (tx) => {
+          const now = new Date();
+          const claimed = await tx.seller.updateMany({
+            where: { id: accountId, withdrawnAt: null },
+            data: { withdrawnAt: now },
+          });
+          if (claimed.count === 0) {
+            throw new NotFoundException(AUTH_ERROR_MESSAGES.USER_NOT_FOUND);
+          }
+          const photoUrls = await closeStoresOfWithdrawnSeller(tx, accountId, now);
+          // 탈퇴한 판매자의 휴대폰으로 더 이상 푸시가 가지 않게 판매자 앱 토큰을 지움
+          await tx.sellerFcmToken.deleteMany({ where: { sellerId: accountId } });
+          await tx.userNotification.deleteMany({ where: { sellerId: accountId } });
+          await tx.userNotificationPreference.deleteMany({ where: { sellerId: accountId } });
+          await tx.sellerSegmentMembership.deleteMany({ where: { sellerId: accountId } });
+          await tx.phoneVerification.updateMany(this.anonymizedVerifications(accountId, row.phone));
+          await tx.seller.update({
+            where: { id: accountId },
+            data: {
+              ...this.buildAnonymizedWithdrawalData(accountId, reason),
+              appleId: null,
+              appleEmail: null,
+              appleRefreshToken: null,
+            },
+          });
+          return photoUrls;
+        },
+        { maxWait: 5000, timeout: 20000 },
+      );
+      // 직접 적은 주문(기획 I-42)은 Picake 거래가 아닌 사장님 장부라 남길 까닭이 없다. 손님 이름·사진이 있어 행과 사진 파일을
+      // 지운다(내보낸 캘린더 주소는 위에서 끊었고, 사진 지우기 실패는 탈퇴를 막지 않음)
       await this.manualOrderService.deleteAllForSeller(accountId);
       // 가입 뒤 둘러보던 예시 스토어(예시 주문·예시 대화)는 남길 거래가 아니라 지운다.
       // 탈퇴 처리는 이미 끝났으므로 실패해도 탈퇴를 되돌리지 않는다(남은 예시 스토어는 손님·숫자 어디에도 안 보임)
@@ -259,8 +277,8 @@ export class AuthWithdrawService {
           operation: "withdraw-demo-store",
         });
       }
-      // 프로필 사진 파일도 지운다(처리방침 "탈퇴 후 즉시 파기")
-      await this.deletePhotoFiles(AUDIENCE.SELLER, [row.profileImageUrl]);
+      // 프로필·스토어 사진 파일도 지운다(처리방침 "탈퇴 후 즉시 파기")
+      await this.deletePhotoFiles(AUDIENCE.SELLER, [row.profileImageUrl, ...storePhotoUrls]);
       await this.afterWithdrawal(AUDIENCE.SELLER, async () => {
         // 카카오 연결 끊기(탈퇴 처리를 마친 뒤). 같은 카카오로 가입한 손님 계정이 있으면 끊지 않는다
         if (row.kakaoId && !(await this.hasOtherRoleWithKakaoId(AUDIENCE.CONSUMER, row.kakaoId))) {

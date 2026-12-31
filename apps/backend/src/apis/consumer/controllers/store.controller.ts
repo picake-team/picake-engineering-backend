@@ -16,7 +16,12 @@ import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
 import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
-import { STORE_ERROR_MESSAGES } from "@apps/backend/modules/store/constants/store.constants";
+import {
+  STORE_ERROR_MESSAGES,
+  StoreSortBy,
+} from "@apps/backend/modules/store/constants/store.constants";
+import { LocationUsagePurpose } from "@apps/backend/infra/database/prisma/generated/client";
+import { LocationUsageService } from "@apps/backend/modules/data-retention/services/location-usage.service";
 import { StoreResponseDto } from "@apps/backend/modules/store/dto/store-detail.dto";
 import {
   RefundCancellationPolicyDto,
@@ -48,6 +53,7 @@ export class ConsumerStoreController {
   constructor(
     private readonly storeService: StoreService,
     private readonly storeLinkStatsService: StoreLinkStatsService,
+    private readonly locationUsage: LocationUsageService,
   ) {}
 
   /**
@@ -87,6 +93,9 @@ export class ConsumerStoreController {
     @Query() query: GetStoresRequestDto,
     @Request() req: { user?: JwtVerifiedPayload },
   ) {
+    if (query.sortBy === StoreSortBy.DISTANCE && query.page === 1) {
+      void this.locationUsage.record(req.user?.sub, LocationUsagePurpose.NEARBY_SORT);
+    }
     return await this.storeService.getStoresForUser(query, req.user);
   }
 

@@ -493,6 +493,47 @@ describe("견적 ② (integration)", () => {
     expect(consumerRoom.messages.some((m) => m.text === "지난 요청")).toBe(true);
   });
 
+  it("입점 전 가게 링크 대화: 기한이 지나면 읽지도 못한다. 고른 가게는 픽업 다음 날까지 열려 있다(12-23 검토)", async () => {
+    const t = await build();
+    const requestId = await t.createRequest();
+    const kakaoPlaceId = `kp-${Date.now()}-${++seq}`;
+    await t.quotes.adminAddTarget(requestId, { kakaoPlaceId, name: "솜사탕케이크" });
+    const target = await t.prisma.quoteRequestStore.findFirstOrThrow({
+      where: { quoteRequestId: requestId, kakaoPlaceId },
+    });
+    const token = (await t.quotes.adminCreateLink(requestId, target.id)).linkUrl.split("/q/")[1];
+    await t.quotes.linkSubmit(token, quoteInput(52000));
+    const state = async (data: object) => {
+      await t.prisma.quoteRequest.update({ where: { id: requestId }, data });
+      const [view, room] = [await t.quotes.linkView(token), await t.quotes.linkMessages(token, {})];
+      return { open: view.chatOpen, readable: room !== null };
+    };
+    const day = 24 * H;
+    const ago = (days: number) => new Date(Date.now() - days * day);
+
+    expect(await state({})).toEqual({ open: true, readable: true });
+    // 고르지 않은 채 끝난 지 8일
+    expect(await state({ status: QuoteRequestStatus.CLOSED, closedAt: ago(8) })).toEqual({
+      open: false,
+      readable: false,
+    });
+    // 고른 지 20일 됐지만 픽업이 사흘 뒤
+    const chosen = {
+      status: QuoteRequestStatus.CONNECTED,
+      closedAt: null,
+      chosenTargetId: target.id,
+      chosenAt: ago(20),
+    };
+    expect(await state({ ...chosen, pickupStartAt: ago(-3) })).toEqual({
+      open: true,
+      readable: true,
+    });
+    expect(await state({ ...chosen, pickupStartAt: ago(3) })).toEqual({
+      open: false,
+      readable: false,
+    });
+  });
+
   it("끝난 요청은 가게에 손님 글·사진을 보내지 않는다(처리방침 보유 기간), 고른 가게는 보인다", async () => {
     const t = await build();
     const requestId = await t.createRequest();

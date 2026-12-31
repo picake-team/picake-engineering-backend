@@ -756,6 +756,28 @@ describe("채팅 (integration)", () => {
     expect(msgs.thread.write).toEqual({ ok: false, message: "가게가 Picake 채팅을 쓰지 않아요." });
   });
 
+  it("탈퇴한 사장님 가게(스토어 줄은 남음): 지난 대화는 보이고, 쓰기·새 문의는 막는다. 정지는 그대로 둔다(12-23 검토)", async () => {
+    const { chat, prisma, consumer, store, seller } = await build();
+    await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
+    const ask = () =>
+      chat.startForConsumer(consumer.id, { storeId: store.id, clientId: cid(), text: "문의" });
+    const { threadId } = await ask();
+
+    await prisma.seller.update({ where: { id: seller.id }, data: { isActive: false } });
+    expect((await chat.threadForConsumer(consumer.id, threadId)).write.ok).toBe(true);
+
+    await prisma.seller.update({ where: { id: seller.id }, data: { withdrawnAt: new Date() } });
+    expect((await chat.messagesForConsumer(consumer.id, threadId, {})).messages).toHaveLength(1);
+    expect((await chat.threadForConsumer(consumer.id, threadId)).write).toEqual({
+      ok: false,
+      message: CHAT_ERROR_MESSAGES.SHOP_LEFT,
+    });
+    await expect(
+      chat.sendForConsumer(consumer.id, threadId, { clientId: cid(), text: "계세요?" }),
+    ).rejects.toThrow(CHAT_ERROR_MESSAGES.SHOP_LEFT);
+    await expect(ask()).rejects.toThrow(CHAT_ERROR_MESSAGES.SHOP_LEFT);
+  });
+
   it("남의 방·남의 스토어 방은 볼 수 없다", async () => {
     const { chat, prisma, consumer, store, seller } = await build();
     await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);

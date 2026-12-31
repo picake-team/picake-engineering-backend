@@ -168,6 +168,7 @@ model Consumer {
   termsAgreements         ConsumerTermsAgreement[]
   storeEntryRequests      StoreEntryRequest[]
   quoteRequests           QuoteRequest[]
+  locationUsageLogs       LocationUsageLog[]
 
   @@index([phone])
   @@index([googleId])
@@ -1224,12 +1225,13 @@ model Order {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
-  consumer   Consumer       @relation(fields: [consumerId], references: [id], onDelete: Cascade)
-  product    Product?       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  quote      Quote?         @relation(fields: [quoteId], references: [id], onDelete: SetNull)
-  store      Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orderItems OrderItem[]
-  review     ProductReview?
+  consumer         Consumer               @relation(fields: [consumerId], references: [id], onDelete: Cascade)
+  product          Product?               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quote            Quote?                 @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  store            Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderItems       OrderItem[]
+  review           ProductReview?
+  withdrawnContact WithdrawnOrderContact?
 
   // 인덱스 최적화
   @@unique([consumerId, clientRequestId])
@@ -1247,6 +1249,48 @@ model Order {
   @@index([pickupDate]) // 픽업 예정/지난 예약 필터
   @@index([pickupLatitude, pickupLongitude]) // 위치 기반 검색을 위한 인덱스
   @@map("orders")
+}
+
+/// 탈퇴한 손님의 지난 주문에 든 개인정보(손님 처리방침 제4조 "다른 정보와 나눠 보관"). 탈퇴할 때 orders에서 이리로 옮기고
+/// orders에는 "탈퇴한 손님"만 남긴다 — 스토어 화면에는 보이지 않는다. 거래 기록 보관 기간(5년)이 지나면 매일 정리가 지운다
+model WithdrawnOrderContact {
+  orderId                 String         @id @map("order_id")
+  reservationContactName  String?        @map("reservation_contact_name")
+  reservationPhone        String?        @map("reservation_phone")
+  depositorName           String?        @map("depositor_name")
+  userCancelReason        String?        @map("user_cancel_reason") @db.Text
+  refundRequestReason     String?        @map("refund_request_reason") @db.Text
+  refundBankName          StoreBankName? @map("refund_bank_name")
+  refundBankAccountNumber String?        @map("refund_bank_account_number") // orders의 암호문 그대로
+  refundAccountHolderName String?        @map("refund_account_holder_name")
+  /// 이때가 지나면 지운다(주문·픽업·취소 가운데 가장 늦은 때 + 5년)
+  keepUntil               DateTime       @map("keep_until")
+  createdAt               DateTime       @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([keepUntil])
+  @@map("withdrawn_order_contacts")
+}
+
+/// 위치정보 이용사실 확인자료(위치정보법 제16조 ②, 위치정보 이용약관 제4조): 누가·무엇에·언제. 좌표는 적지 않는다. 6개월 뒤 지운다
+model LocationUsageLog {
+  id         String               @id @default(cuid())
+  consumerId String               @map("consumer_id")
+  purpose    LocationUsagePurpose
+  usedAt     DateTime             @default(now()) @map("used_at")
+
+  consumer Consumer @relation(fields: [consumerId], references: [id], onDelete: Cascade)
+
+  @@index([consumerId, usedAt])
+  @@index([usedAt])
+  @@map("location_usage_logs")
+}
+
+enum LocationUsagePurpose {
+  NEARBY_SORT /// 가까운 순 목록(서버가 스스로 기록)
+  MAP /// 지도에 내 위치 표시
+  AREA_NAME /// 내 위치로 동네 이름 찾기
 }
 
 /// 사장님이 Picake 밖(카톡·인스타·전화 등)에서 받아 판매자 앱에 직접 적은 주문(기획 I-42).

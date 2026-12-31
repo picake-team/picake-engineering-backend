@@ -12,6 +12,7 @@ import { MaintenanceGuard } from "@apps/backend/common/guards/maintenance.guard"
 import { AppThrottlerGuard } from "@apps/backend/common/guards/app-throttler.guard";
 import { ActAsAuditModule } from "@apps/backend/modules/act-as/act-as-audit.module";
 import { ActAsAuditInterceptor } from "@apps/backend/modules/act-as/interceptors/act-as-audit.interceptor";
+import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-retention.module";
 
 /**
  * NestJS 애플리케이션의 루트 모듈
@@ -44,6 +45,9 @@ import { ActAsAuditInterceptor } from "@apps/backend/modules/act-as/interceptors
 
     // 운영자 대신 입력(기획 I-41) 요청 기록 — 전역(가드·인터셉터가 씀)
     ActAsAuditModule,
+
+    // 보관 기간이 지난 기록 지우기(하루 한 번)
+    DataRetentionModule,
 
     // Consumer API 모듈
     ConsumerApiModule,
