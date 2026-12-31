@@ -265,6 +265,7 @@ describe("AuthAppleOauthService.consumerAppleRegisterWithPhone — 번호 중복
     agreedToTerms: true,
     agreedToPrivacy: true,
     agreedToThirdParty: true,
+    agreedToAge14: true,
   } as any;
 
   it("소셜 연결이 없는 계정의 번호면 500이 아니라 409(11-16 검토)", async () => {
@@ -490,12 +491,11 @@ describe("AuthAppleOauthService — 판매자(2026-11-26, 판매자 앱 심사 4
     report.mockRestore();
   });
 
-  it("가입: 만 14세 확인을 안 보내면(1단계) 막지 않고 빈 값으로 둔다", async () => {
-    prismaMock.seller.findUnique.mockResolvedValue(null);
-    prismaMock.seller.findFirst.mockResolvedValue(null);
-    prismaMock.seller.create.mockResolvedValue({ id: "s2", createdAt: new Date() } as any);
-    await service.sellerAppleRegisterWithPhone({ ...registerDto, agreedToAge14: undefined });
-    expect(prismaMock.seller.create.mock.calls[0][0].data).toMatchObject({ ageConfirmedAt: null });
+  it("가입: 만 14세 확인이 없으면 400(법무 LG-02, 2026-12-31~)", async () => {
+    await expect(
+      service.sellerAppleRegisterWithPhone({ ...registerDto, agreedToAge14: undefined }),
+    ).rejects.toThrow(new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED));
+    expect(prismaMock.seller.create).not.toHaveBeenCalled();
   });
 
   it("가입: 필수 약관을 안 했으면 400", async () => {

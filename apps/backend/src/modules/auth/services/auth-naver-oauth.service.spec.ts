@@ -272,7 +272,12 @@ describe("AuthNaverOauthService — 회원가입", () => {
     });
   }
 
-  const consumerTerms = { agreedToTerms: true, agreedToPrivacy: true, agreedToThirdParty: true };
+  const consumerTerms = {
+    agreedToTerms: true,
+    agreedToPrivacy: true,
+    agreedToThirdParty: true,
+    agreedToAge14: true,
+  };
 
   it("네이버 번호로 가입하면 문자 인증 없이 가입표의 번호·갱신 토큰으로 만든다", async () => {
     const result = await service.consumerNaverRegisterWithPhone({
@@ -355,9 +360,17 @@ describe("AuthNaverOauthService — 회원가입", () => {
         registerToken: await ticket("consumer"),
         useTicketPhone: true,
         name: "홍길동",
-        agreedToTerms: true,
-        agreedToPrivacy: true,
+        ...consumerTerms,
         agreedToThirdParty: false,
+      }),
+    ).rejects.toThrow(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
+    await expect(
+      service.consumerNaverRegisterWithPhone({
+        registerToken: await ticket("consumer"),
+        useTicketPhone: true,
+        name: "홍길동",
+        ...consumerTerms,
+        agreedToAge14: undefined,
       }),
     ).rejects.toThrow(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
   });
@@ -454,6 +467,7 @@ describe("AuthNaverOauthService — 회원가입", () => {
       name: "김사장",
       agreedToTerms: true,
       agreedToPrivacy: true,
+      agreedToAge14: true,
       termsDocumentIds: ["s1", "s2"],
     });
 
@@ -471,16 +485,19 @@ describe("AuthNaverOauthService — 회원가입", () => {
     );
   });
 
-  it("사장님 가입: 필수 약관 둘(이용약관·처리방침)에 동의해야 한다", async () => {
-    await expect(
-      service.sellerNaverRegisterWithPhone({
-        registerToken: await ticket("seller"),
-        useTicketPhone: true,
-        name: "김사장",
-        agreedToTerms: true,
-        agreedToPrivacy: false,
-      }),
-    ).rejects.toThrow(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
+  it("사장님 가입: 필수 약관 둘(이용약관·처리방침)과 만 14세 확인이 있어야 한다", async () => {
+    const terms = { agreedToTerms: true, agreedToPrivacy: true, agreedToAge14: true };
+    for (const missing of [{ agreedToPrivacy: false }, { agreedToAge14: undefined }]) {
+      await expect(
+        service.sellerNaverRegisterWithPhone({
+          registerToken: await ticket("seller"),
+          useTicketPhone: true,
+          name: "김사장",
+          ...terms,
+          ...missing,
+        }),
+      ).rejects.toThrow(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
+    }
   });
 });
 

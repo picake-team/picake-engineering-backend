@@ -251,7 +251,7 @@ export const TOKEN_TYPES = {
  * type은 우리 약관 종류 — 동의하면 그 종류의 지금 활성 버전으로 동의 이력을 남긴다.
  * type이 null인 "만 14세 이상"(법무 LG-02)은 약관 문서가 없어 동의 이력 대신 계정의 ageConfirmedAt에 남긴다.
  * 카카오 콘솔의 전용 "만 14세 이상 연령 동의"라 태그가 user_age_check로 고정이고 손님·사장님이 같이 쓴다(앱에 하나, 만 14세 미만은 카카오가 간편가입을 막음).
- * 1단계(2026-11-26)는 required: false — 웹·카카오 콘솔이 다 나가기 전에 서버가 먼저 필수로 바꾸면 웹이 약관 칸을 건너뛴 카카오 가입이 막힌다.
+ * 2026-12-31부터 필수(운영자 — 그때까지 상용 가입 7건 모두 확인 시각이 차 있었다). 카카오에서 못 받았으면 웹이 가입 화면에서 받아 agreedToAge14로 보낸다.
  */
 export const KAKAO_SERVICE_TERMS = {
   consumer: [
@@ -259,12 +259,12 @@ export const KAKAO_SERVICE_TERMS = {
     { tag: "picake_c_privacy", type: "CONSUMER_PRIVACY_POLICY", required: true },
     { tag: "picake_c_third_party", type: "CONSUMER_THIRD_PARTY_CONSENT", required: true },
     { tag: "picake_c_location", type: "CONSUMER_LOCATION_TERMS", required: false },
-    { tag: "user_age_check", type: null, required: false },
+    { tag: "user_age_check", type: null, required: true },
   ],
   seller: [
     { tag: "picake_s_tos", type: "SELLER_TERMS_OF_SERVICE", required: true },
     { tag: "picake_s_privacy", type: "SELLER_PRIVACY_POLICY", required: true },
-    { tag: "user_age_check", type: null, required: false },
+    { tag: "user_age_check", type: null, required: true },
   ],
 } as const;
 

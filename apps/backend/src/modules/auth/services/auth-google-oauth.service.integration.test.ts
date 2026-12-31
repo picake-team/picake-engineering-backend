@@ -8,7 +8,10 @@ import { describe, expect, it, vi } from "vitest";
 import { GoogleRegisterRequestDto } from "@apps/backend/modules/auth/dto/auth-google-oauth.dto";
 import { AuthGoogleOauthService } from "@apps/backend/modules/auth/services/auth-google-oauth.service";
 import type { AuthPhoneService } from "@apps/backend/modules/auth/services/auth-phone.service";
-import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
+import {
+  AUDIENCE,
+  AUTH_ERROR_MESSAGES,
+} from "@apps/backend/modules/auth/constants/auth.constants";
 import { JwtUtil } from "@apps/backend/modules/auth/utils/jwt.util";
 import type { TermsService } from "@apps/backend/modules/terms/terms.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
@@ -76,6 +79,7 @@ describe("AuthGoogleOauthService.consumerGoogleRegisterWithPhone (integration)",
       agreedToTerms: true,
       agreedToPrivacy: true,
       agreedToThirdParty: true,
+      agreedToAge14: true,
       ...overrides,
     } as GoogleRegisterRequestDto;
     return { dto, googleId };
@@ -85,6 +89,7 @@ describe("AuthGoogleOauthService.consumerGoogleRegisterWithPhone (integration)",
     const prisma = getTestPrisma();
     const service = buildService();
     const { dto, googleId } = await buildDto();
+    const before = Date.now();
 
     await service.consumerGoogleRegisterWithPhone(dto);
 
@@ -93,19 +98,21 @@ describe("AuthGoogleOauthService.consumerGoogleRegisterWithPhone (integration)",
     expect(saved?.googleEmail).toBe("test@example.com");
     expect(saved?.phone).toBe(dto.phone);
     expect(saved?.isPhoneVerified).toBe(true);
-    // 만 14세 이상 확인을 보내지 않으면(옛 화면) 막지 않고 비워 둔다(법무 LG-02 1단계)
-    expect(saved?.ageConfirmedAt).toBeNull();
-  });
-
-  it("만 14세 이상 확인을 보내면 가입 시각으로 기록한다(법무 LG-02)", async () => {
-    const prisma = getTestPrisma();
-    const service = buildService();
-    const { dto, googleId } = await buildDto({ agreedToAge14: true });
-    const before = Date.now();
-    await service.consumerGoogleRegisterWithPhone(dto);
-    const saved = await prisma.consumer.findUnique({ where: { googleId } });
+    // 만 14세 이상 확인은 가입 시각으로 남긴다(법무 LG-02)
     expect(saved?.ageConfirmedAt).toBeInstanceOf(Date);
     expect(saved!.ageConfirmedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it("만 14세 이상 확인이 없으면 가입하지 않는다(법무 LG-02, 2026-12-31~)", async () => {
+    const prisma = getTestPrisma();
+    const service = buildService();
+    for (const agreedToAge14 of [undefined, false]) {
+      const { dto, googleId } = await buildDto({ agreedToAge14 });
+      await expect(service.consumerGoogleRegisterWithPhone(dto)).rejects.toThrow(
+        AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED,
+      );
+      expect(await prisma.consumer.count({ where: { googleId } })).toBe(0);
+    }
   });
 
   it("같은 가입표로 동시에 두 번 가입 요청이 들어와도 DB에는 한 건만 남는다", async () => {
@@ -212,6 +219,7 @@ describe("AuthGoogleOauthService.sellerGoogleRegisterWithPhone (integration)", (
         phone: "01077776666",
         agreedToTerms: true,
         agreedToPrivacy: true,
+        agreedToAge14: true,
       } as any),
     ).rejects.toThrow(ConflictException);
     expect(await prisma.seller.count({ where: { phone: "01077776666" } })).toBe(1);
