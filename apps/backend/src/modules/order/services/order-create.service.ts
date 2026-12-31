@@ -14,6 +14,7 @@ import {
   CreateOrderResponseDto,
 } from "@apps/backend/modules/order/dto/order-create.dto";
 import {
+  ORDER_DAILY_LIMIT,
   ORDER_ERROR_MESSAGES,
   OrderStatus,
 } from "@apps/backend/modules/order/constants/order.constants";
@@ -129,6 +130,8 @@ export class OrderCreateService {
       );
       throw new BadRequestException(ORDER_ERROR_MESSAGES.STORE_NOT_ORDERABLE);
     }
+
+    await this.assertDailyLimit(userId, reservationPhone);
 
     // 주문 항목 검증
     if (!items || items.length === 0) {
@@ -337,6 +340,32 @@ export class OrderCreateService {
     throw new BadRequestException(ORDER_ERROR_MESSAGES.ORDER_CREATE_FAILED);
   }
 
+  /** 하루 예약 수를 넘으면 막는다({@link ORDER_DAILY_LIMIT}) */
+  private async assertDailyLimit(consumerId: string, phone?: string | null): Promise<void> {
+    const createdAt = { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) };
+    const [mine, toOtherPhone] = await Promise.all([
+      this.prisma.order.count({ where: { consumerId, createdAt } }),
+      phone
+        ? this.prisma.order.count({
+            where: { reservationPhone: phone, createdAt, consumer: { phone: { not: phone } } },
+          })
+        : 0,
+    ]);
+    if (mine >= ORDER_DAILY_LIMIT.PER_CONSUMER) {
+      throw new BadRequestException(ORDER_ERROR_MESSAGES.TOO_MANY_ORDERS);
+    }
+    if (toOtherPhone >= ORDER_DAILY_LIMIT.PER_OTHER_PHONE) {
+      const me = await this.prisma.consumer.findUnique({
+        where: { id: consumerId },
+        select: { phone: true },
+      });
+      // 인증한 내 번호면 남이 내 번호를 많이 적었어도 예약할 수 있다
+      if (me?.phone !== phone) {
+        throw new BadRequestException(ORDER_ERROR_MESSAGES.TOO_MANY_ORDERS_FOR_PHONE);
+      }
+    }
+  }
+
   /** 이 손님이 같은 보내기 번호로 이미 만든 예약(다시 누름). 번호가 없으면(예전 화면) null */
   private async findByClientRequestId(
     consumerId: string,
@@ -398,6 +427,7 @@ export class OrderCreateService {
     if (!isPickupAllowedForStore(input.pickupAt, store)) {
       throw new BadRequestException(ORDER_ERROR_MESSAGES.PICKUP_OUTSIDE_STORE_BUSINESS_HOURS);
     }
+    await this.assertDailyLimit(input.consumerId, input.reservationPhone);
 
     const data: Omit<Prisma.OrderUncheckedCreateInput, "orderNumber"> = {
       consumerId: input.consumerId,
