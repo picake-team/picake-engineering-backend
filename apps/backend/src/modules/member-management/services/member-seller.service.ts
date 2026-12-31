@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
+import { SAMPLE_SELLER_PHONE_MARKERS } from "@apps/backend/modules/auth/constants/auth.constants";
 import {
   MEMBER_MANAGEMENT_ERROR_MESSAGES,
   MEMBER_SELLER_SELECT,
@@ -44,6 +45,7 @@ export class MemberSellerService {
       ...(query.segmentKey
         ? { segmentMemberships: { some: { segment: { key: query.segmentKey } } } }
         : {}),
+      ...(query.excludeSamples ? { NOT: { phone: { in: SAMPLE_SELLER_PHONE_MARKERS } } } : {}),
     };
 
     const [rows, totalItems] = await Promise.all([

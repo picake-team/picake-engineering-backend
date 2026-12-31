@@ -213,6 +213,15 @@ export const SELLER_REVIEW_ACCOUNT_PHONE_MARKER = "REVIEW_SELLER_ACCOUNT";
 /** 판매자 심사용 가게의 예시 주문을 넣은 손님 계정 표시 (`Consumer.phone`). 이 계정으로는 로그인하지 않는다 */
 export const SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER = "REVIEW_SELLER_SAMPLE_CONSUMER";
 
+/** 실제 손님이 아닌 계정(앱 심사용, 예시 주문의 손님) — 관리자 숫자·회원 목록에서 뺀다 */
+export const SAMPLE_CONSUMER_PHONE_MARKERS: string[] = [
+  REVIEW_LOGIN_ACCOUNT_PHONE_MARKER,
+  SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER,
+];
+
+/** 실제 사장님이 아닌 계정(앱 심사용) — 관리자 숫자·회원 목록에서 뺀다. 예시 스토어만 있는 사장님은 실제 사장님이다 */
+export const SAMPLE_SELLER_PHONE_MARKERS: string[] = [SELLER_REVIEW_ACCOUNT_PHONE_MARKER];
+
 /** Google Authenticator 등 OTP 앱에 표시되는 발급자 이름 */
 export const ADMIN_TOTP_ISSUER = "Picake Admin";
 

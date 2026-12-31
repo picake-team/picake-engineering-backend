@@ -28,6 +28,7 @@ import {
   buildStoreSellerStatusWhere,
 } from "@apps/backend/modules/store-management/utils/store-list-query.util";
 import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
+import { NOT_SAMPLE_STORE_WHERE } from "@apps/backend/modules/store/constants/store.constants";
 
 type StoreListRow = Prisma.StoreGetPayload<{ select: typeof STORE_MANAGEMENT_LIST_SELECT }>;
 type StoreDetailRow = Prisma.StoreGetPayload<{ select: typeof STORE_MANAGEMENT_DETAIL_SELECT }>;
@@ -51,7 +52,8 @@ export class StoreManagementService {
 
     const searchWhere = buildStoreSearchWhere(query.search);
     const sellerStatusWhere = buildStoreSellerStatusWhere(query.sellerStatus);
-    const andFilters = [searchWhere, sellerStatusWhere].filter(
+    const sampleWhere = query.excludeSamples ? NOT_SAMPLE_STORE_WHERE : {};
+    const andFilters = [searchWhere, sellerStatusWhere, sampleWhere].filter(
       (part) => Object.keys(part).length > 0,
     );
     const where: Prisma.StoreWhereInput =

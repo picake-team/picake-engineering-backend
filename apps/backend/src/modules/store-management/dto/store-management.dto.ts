@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { Type } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
+import { Transform, Type } from "class-transformer";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
 import { LIST_PAGE_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import {
   OrderStatus,
@@ -48,6 +48,15 @@ export class StoreManagementListQueryDto {
   @IsOptional()
   @IsIn(MEMBER_STATUS_FILTER_VALUES)
   sellerStatus?: MemberStatusFilter;
+
+  @ApiPropertyOptional({
+    description: "앱 심사용 가게·예시 스토어를 뺄지 (기본: 모두 보임)",
+    default: false,
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === "true")
+  @IsBoolean()
+  excludeSamples?: boolean;
 }
 
 /** 스토어에 연결된 판매자 요약 */

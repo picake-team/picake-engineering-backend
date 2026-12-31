@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
+import { SAMPLE_CONSUMER_PHONE_MARKERS } from "@apps/backend/modules/auth/constants/auth.constants";
 import {
   MEMBER_CONSUMER_SELECT,
   MEMBER_MANAGEMENT_ERROR_MESSAGES,
@@ -37,6 +38,7 @@ export class MemberConsumerService {
     const where: Prisma.ConsumerWhereInput = {
       ...buildMemberStatusWhere(query.status),
       ...buildMemberSearchWhere(query.search),
+      ...(query.excludeSamples ? { NOT: { phone: { in: SAMPLE_CONSUMER_PHONE_MARKERS } } } : {}),
     };
 
     const [rows, totalItems] = await Promise.all([
