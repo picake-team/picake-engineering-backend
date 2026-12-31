@@ -283,10 +283,9 @@ export const KAKAO_SERVICE_TERMS = {
  * JWT 토큰 만료 시간 상수
  */
 export const JWT_EXPIRATION = {
+  /** 손님·사장님·관리자 모두. 관리자 웹은 7일 쓰지 않으면 스스로 로그아웃한다 */
   ACCESS_TOKEN: "30d",
   REFRESH_TOKEN: "30d",
-  /** 관리자는 손님 정보를 보는 화면이라 짧게. 관리자 웹은 한 시간 쓰지 않으면 스스로 로그아웃한다 */
-  ADMIN_TOKEN: "12h",
   /** 가입표 — 휴대폰 인증·약관 동의까지 넉넉하게 */
   REGISTER_TICKET: "30m",
 } as const;
