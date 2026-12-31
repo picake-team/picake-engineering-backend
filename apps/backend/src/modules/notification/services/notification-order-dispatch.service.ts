@@ -30,6 +30,7 @@ import { ConsumerOrderAlimtalkService } from "@apps/backend/modules/solapi/servi
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { isSampleStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 const USER_ORDER_NOTIFICATION_SELECT = {
   consumerId: true,
@@ -443,7 +444,7 @@ export class NotificationOrderDispatchService {
       pickupLongitude: order.pickupLongitude,
       paymentPendingDeadlineAt: order.paymentPendingDeadlineAt,
       storeBankName: order.store?.bankName ?? null,
-      storeBankAccountNumber: order.store?.bankAccountNumber ?? null,
+      storeBankAccountNumber: decryptBankAccountNumber(order.store?.bankAccountNumber),
       storeAccountHolderName: order.store?.accountHolderName ?? null,
       sellerCancelReason: order.sellerCancelReason,
       sellerCancelRefundPendingReason: order.sellerCancelRefundPendingReason,

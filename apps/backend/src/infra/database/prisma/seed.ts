@@ -12,6 +12,7 @@ import {
   SELLER_TERMS_TYPES,
   TERMS_TYPE_LABEL,
 } from "@apps/backend/modules/terms/constants/terms.constants";
+import { encryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 const prisma = new PrismaClient();
 
@@ -494,7 +495,7 @@ async function upsertStores(seller: Awaited<ReturnType<typeof upsertSeedUsers>>[
         businessSector: SEED_STORES.STORE1.BUSINESS_SECTOR,
         businessType: SEED_STORES.STORE1.BUSINESS_TYPE,
         permissionManagementNumber: SEED_STORES.STORE1.PERMISSION_MANAGEMENT_NUMBER,
-        bankAccountNumber: SEED_STORES.STORE1.BANK_ACCOUNT_NUMBER,
+        bankAccountNumber: encryptBankAccountNumber(SEED_STORES.STORE1.BANK_ACCOUNT_NUMBER),
         bankName: SEED_STORES.STORE1.BANK_NAME,
         accountHolderName: SEED_STORES.STORE1.ACCOUNT_HOLDER_NAME,
         likeCount: SEED_STORES.STORE1.LIKE_COUNT,
@@ -543,7 +544,7 @@ async function upsertStores(seller: Awaited<ReturnType<typeof upsertSeedUsers>>[
         businessSector: SEED_STORES.STORE2.BUSINESS_SECTOR,
         businessType: SEED_STORES.STORE2.BUSINESS_TYPE,
         permissionManagementNumber: SEED_STORES.STORE2.PERMISSION_MANAGEMENT_NUMBER,
-        bankAccountNumber: SEED_STORES.STORE2.BANK_ACCOUNT_NUMBER,
+        bankAccountNumber: encryptBankAccountNumber(SEED_STORES.STORE2.BANK_ACCOUNT_NUMBER),
         bankName: SEED_STORES.STORE2.BANK_NAME,
         accountHolderName: SEED_STORES.STORE2.ACCOUNT_HOLDER_NAME,
         likeCount: SEED_STORES.STORE2.LIKE_COUNT,

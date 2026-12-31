@@ -25,6 +25,7 @@ import {
   createTestSeller,
   createTestStore,
 } from "@apps/backend/test/integration/factories";
+import { encryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 const H = 60 * 60 * 1000;
 
@@ -362,7 +363,7 @@ describe("견적으로 예약하기 (integration)", () => {
       where: { id: t.store.id },
       data: {
         bankName: "KB_KOOKMIN",
-        bankAccountNumber: "1234567890",
+        bankAccountNumber: encryptBankAccountNumber("1234567890"),
         accountHolderName: "김사장",
       },
     });

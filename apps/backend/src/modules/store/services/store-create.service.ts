@@ -12,6 +12,7 @@ import { sanitizeRefundCancellationPolicyForDb } from "@apps/backend/modules/sto
 import { removeDemoStores } from "@apps/backend/modules/store/utils/store-demo.util";
 import { UploadService } from "@apps/backend/modules/upload/upload.service";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
+import { encryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 스토어 생성 서비스
@@ -108,7 +109,7 @@ export class StoreCreateService {
               latitude: createStoreDto.latitude,
               longitude: createStoreDto.longitude,
               // 정산 계좌 정보
-              bankAccountNumber: createStoreDto.bankAccountNumber.trim(),
+              bankAccountNumber: encryptBankAccountNumber(createStoreDto.bankAccountNumber.trim()),
               bankName: createStoreDto.bankName,
               accountHolderName: createStoreDto.accountHolderName.trim(),
               // 채널 정보

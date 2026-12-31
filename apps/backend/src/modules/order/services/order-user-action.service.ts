@@ -22,6 +22,10 @@ import {
   RequestCancelRefundRequestDto,
   SubmitRefundAccountRequestDto,
 } from "@apps/backend/modules/order/dto/order-user-action.dto";
+import {
+  decryptBankAccountNumber,
+  encryptBankAccountNumber,
+} from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 사용자(구매자)가 호출하는 주문 액션 전용 서비스.
@@ -185,7 +189,7 @@ export class OrderUserActionService {
         // 환불 절차로 넘어가므로 사유도 환불 요청 사유로 기록합니다(판매자 화면 표기 일치).
         refundRequestReason: dto.reason,
         refundBankName: dto.bankName,
-        refundBankAccountNumber: dto.bankAccountNumber,
+        refundBankAccountNumber: encryptBankAccountNumber(dto.bankAccountNumber),
         refundAccountHolderName: dto.accountHolderName,
       });
       if (!moved) {
@@ -263,7 +267,7 @@ export class OrderUserActionService {
       orderStatus: OrderStatus.CANCEL_REFUND_PENDING,
       refundRequestReason: dto.reason,
       refundBankName: dto.bankName,
-      refundBankAccountNumber: dto.bankAccountNumber,
+      refundBankAccountNumber: encryptBankAccountNumber(dto.bankAccountNumber),
       refundAccountHolderName: dto.accountHolderName,
     });
     if (!requested) {
@@ -314,7 +318,7 @@ export class OrderUserActionService {
     // 두 번 누르거나 응답을 놓쳐 같은 계좌를 다시 보낸 것 — 사장님에게 "환불 계좌를 고쳤어요"가 가지 않게(12-23 검토)
     if (
       order.refundBankName === dto.bankName &&
-      order.refundBankAccountNumber === dto.bankAccountNumber &&
+      decryptBankAccountNumber(order.refundBankAccountNumber) === dto.bankAccountNumber &&
       order.refundAccountHolderName === dto.accountHolderName
     ) {
       return { id: orderId };
@@ -323,7 +327,7 @@ export class OrderUserActionService {
     // 그사이 사장님이 환불 완료로 바꿨으면 계좌를 고치지 않는다
     const saved = await this.updateIfStatus(orderId, OrderStatus.CANCEL_REFUND_PENDING, {
       refundBankName: dto.bankName,
-      refundBankAccountNumber: dto.bankAccountNumber,
+      refundBankAccountNumber: encryptBankAccountNumber(dto.bankAccountNumber),
       refundAccountHolderName: dto.accountHolderName,
     });
     if (!saved) {
@@ -399,7 +403,7 @@ export class OrderUserActionService {
       data: {
         refundRequestReason: dto.reason,
         refundBankName: dto.bankName,
-        refundBankAccountNumber: dto.bankAccountNumber,
+        refundBankAccountNumber: encryptBankAccountNumber(dto.bankAccountNumber),
         refundAccountHolderName: dto.accountHolderName,
       },
     });

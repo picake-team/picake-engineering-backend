@@ -13,6 +13,7 @@ import {
 import { koreaCalendarYmd } from "@apps/backend/modules/order/utils/order-list-query.util";
 import { SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER } from "@apps/backend/modules/auth/constants/auth.constants";
 import { CHAT_RULES_VERSION } from "@apps/backend/modules/chat/constants/chat.constants";
+import { encryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 판매자 앱 심사용 가게(I-48, SC-62)와 예시 스토어(가입한 사장님이 먼저 둘러보는 가게, 2026-12-17)의 예시 데이터.
@@ -81,7 +82,7 @@ export function buildReviewStoreCreateData(sellerId: string): Prisma.StoreUnchec
     businessSector: "제과점업",
     businessType: "제조업",
     bankName: StoreBankName.KAKAO_BANK,
-    bankAccountNumber: "0000-00-0000000",
+    bankAccountNumber: encryptBankAccountNumber("0000-00-0000000"),
     accountHolderName: "픽케이크",
     standardOpenTime: "10:00",
     standardCloseTime: "20:00",
@@ -533,7 +534,7 @@ export function buildReviewSampleOrders(params: {
     if (spec.status === OrderStatus.CANCEL_REFUND_PENDING) {
       order.refundRequestReason = "픽업 날짜에 일정이 생겼어요";
       order.refundBankName = StoreBankName.KAKAO_BANK;
-      order.refundBankAccountNumber = "0000-00-0000000";
+      order.refundBankAccountNumber = encryptBankAccountNumber("0000-00-0000000");
       order.refundAccountHolderName = "예시손님";
     }
     if (spec.status === OrderStatus.CANCEL_COMPLETED) {

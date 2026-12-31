@@ -15,6 +15,7 @@ import {
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { refundCancellationPolicyFromDb } from "@apps/backend/modules/store/utils/store-refund-cancellation-policy.util";
 import { QUOTE_SIMILARITY_LABELS } from "@apps/backend/modules/quote-request/constants/quote.constants";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /** 주문 응답에 실을 스토어 연락·정산·환불 규정 select (후기 등 동일 include와 공유) */
 export const ORDER_RESPONSE_STORE_SELECT = {
@@ -199,7 +200,9 @@ export class OrderMapperUtil {
       storeKakaoChannelId: contacts.kakaoChannelId,
       storeInstagramId: contacts.instagramId,
       storeBankName: showAccount ? (order.store.bankName ?? null) : null,
-      storeBankAccountNumber: showAccount ? (order.store.bankAccountNumber ?? null) : null,
+      storeBankAccountNumber: showAccount
+        ? decryptBankAccountNumber(order.store.bankAccountNumber)
+        : null,
       storeAccountHolderName: showAccount ? (order.store.accountHolderName ?? null) : null,
       // 예약할 때 남긴 규정을 먼저(예약 뒤 가게가 규정을 바꿔도 이 예약은 그대로). 칸이 생기기 전 예약만 가게의 지금 규정
       storeRefundCancellationPolicy: refundCancellationPolicyFromDb(
@@ -230,7 +233,7 @@ export class OrderMapperUtil {
       sellerNoShowReason: order.sellerNoShowReason ?? null,
       refundRequestReason: order.refundRequestReason ?? null,
       refundBankName: order.refundBankName ?? null,
-      refundBankAccountNumber: order.refundBankAccountNumber ?? null,
+      refundBankAccountNumber: decryptBankAccountNumber(order.refundBankAccountNumber),
       refundAccountHolderName: order.refundAccountHolderName ?? null,
       sellerCancelRefundPendingReason: order.sellerCancelRefundPendingReason ?? null,
       adminRefundRevertReason: options.includeAdminNotes

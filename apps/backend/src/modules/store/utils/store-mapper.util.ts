@@ -11,6 +11,7 @@ import {
 } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { refundCancellationPolicyFromDb } from "@apps/backend/modules/store/utils/store-refund-cancellation-policy.util";
 import { isDemoStoreBusinessNo } from "@apps/backend/modules/store/constants/store.constants";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 스토어 매핑 유틸리티
@@ -199,7 +200,7 @@ export class StoreMapperUtil {
         // 정산 계좌 정보(사장님 본인 화면만)
         ...(options.includeSettlementAccount
           ? {
-              bankAccountNumber: store.bankAccountNumber ?? undefined,
+              bankAccountNumber: decryptBankAccountNumber(store.bankAccountNumber) ?? undefined,
               bankName: store.bankName ?? undefined,
               accountHolderName: store.accountHolderName ?? undefined,
             }

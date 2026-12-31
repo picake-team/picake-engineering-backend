@@ -27,6 +27,7 @@ import {
   buildStoreSearchWhere,
   buildStoreSellerStatusWhere,
 } from "@apps/backend/modules/store-management/utils/store-list-query.util";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 type StoreListRow = Prisma.StoreGetPayload<{ select: typeof STORE_MANAGEMENT_LIST_SELECT }>;
 type StoreDetailRow = Prisma.StoreGetPayload<{ select: typeof STORE_MANAGEMENT_DETAIL_SELECT }>;
@@ -221,6 +222,7 @@ export class StoreManagementService {
     const { _count, seller, ...rest } = row;
     return {
       ...rest,
+      bankAccountNumber: decryptBankAccountNumber(row.bankAccountNumber),
       productCount: _count.products,
       orderCount: _count.orders,
       feedCount: _count.feeds,

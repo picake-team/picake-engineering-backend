@@ -4,8 +4,10 @@ import { LikeStoreDetailService } from "@apps/backend/modules/like/services/like
 import { StoreListService } from "@apps/backend/modules/store/services/store-list.service";
 import type { GetStoresRequestDto } from "@apps/backend/modules/store/dto/store-list.dto";
 import type { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
+import { StoreManagementService } from "@apps/backend/modules/store-management/services/store-management.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import { createTestSeller, createTestStore } from "@apps/backend/test/integration/factories";
+import { encryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 가게 정산 계좌(은행·계좌번호·예금주)는 사장님 본인 화면에만 준다(기획 I-40·P-07).
@@ -18,7 +20,7 @@ describe("가게 정산 계좌 공개 범위 (integration)", () => {
     const seller = await createTestSeller(prisma);
     const store = await createTestStore(prisma, seller.id, {
       bankName: "KAKAO_BANK",
-      bankAccountNumber: "3333000000000",
+      bankAccountNumber: encryptBankAccountNumber("3333000000000"),
       accountHolderName: "김사장",
     });
 
@@ -31,11 +33,16 @@ describe("가게 정산 계좌 공개 범위 (integration)", () => {
     const inList = list.data.find((s) => s.id === store.id);
     if (inList) expect(inList).not.toHaveProperty("bankAccountNumber");
     expect(JSON.stringify(list.data)).not.toContain("3333000000000");
+    expect(JSON.stringify([forUser, list.data])).not.toContain("enc:v1:");
 
     const forSeller = await service.getStoreByIdForSeller(store.id, {
       sub: seller.id,
     } as JwtVerifiedPayload);
     expect(forSeller.bankAccountNumber).toBe("3333000000000");
     expect(forSeller.accountHolderName).toBe("김사장");
+
+    // 관리자 스토어 상세도 푼 번호를 본다
+    const forAdmin = await new StoreManagementService(prisma).getById(store.id);
+    expect(forAdmin.bankAccountNumber).toBe("3333000000000");
   });
 });
