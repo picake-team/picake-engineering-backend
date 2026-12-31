@@ -81,7 +81,10 @@ describe("영업 캘린더 저장과 기존 예약 보호 (integration)", () => 
     const { prisma, store, service, user } = await setup(OrderStatus.PICKUP_PENDING);
     // 지난주 화요일 14:00 KST
     const lastTuesday = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    await prisma.order.updateMany({ where: { storeId: store.id }, data: { pickupDate: lastTuesday } });
+    await prisma.order.updateMany({
+      where: { storeId: store.id },
+      data: { pickupDate: lastTuesday },
+    });
 
     await service.updateForSeller(store.id, calendar([0, 1, 2, 3, 4, 5, 6]), user);
 

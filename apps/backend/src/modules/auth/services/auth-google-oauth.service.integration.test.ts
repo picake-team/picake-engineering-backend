@@ -8,10 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GoogleRegisterRequestDto } from "@apps/backend/modules/auth/dto/auth-google-oauth.dto";
 import { AuthGoogleOauthService } from "@apps/backend/modules/auth/services/auth-google-oauth.service";
 import type { AuthPhoneService } from "@apps/backend/modules/auth/services/auth-phone.service";
-import {
-  AUDIENCE,
-  AUTH_ERROR_MESSAGES,
-} from "@apps/backend/modules/auth/constants/auth.constants";
+import { AUDIENCE, AUTH_ERROR_MESSAGES } from "@apps/backend/modules/auth/constants/auth.constants";
 import { JwtUtil } from "@apps/backend/modules/auth/utils/jwt.util";
 import type { TermsService } from "@apps/backend/modules/terms/terms.service";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
