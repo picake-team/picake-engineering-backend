@@ -45,12 +45,20 @@ export const SEARCH_TREND_TUNING = {
   /** 요청 사이 쉬는 시간 */
   REQUEST_GAP_MS: 200,
   REQUEST_TIMEOUT_MS: 10_000,
+  /**
+   * 요청 하나를 몇 번까지 해 볼지. 네이버는 처음 묻는 묶음을 5초쯤 세다 500을 주고 다시 물으면 곧 답한다
+   * (2026-12-31 실측: 18번 중 11번이 처음에 실패, 모두 2~4번째에 성공. 한 번이라도 실패하면 순위가 비어 있었다)
+   */
+  REQUEST_TRIES: 5,
+  RETRY_GAP_MS: 1000,
   /** 이만큼 지나거나 한국 날짜가 바뀌면 새로 받는다 */
   REFRESH_AFTER_MS: 6 * 60 * 60 * 1000,
   /** 어제 값이 아직 안 나와 그 전날 기준으로 만들었으면 더 일찍 다시 받는다 */
   REFRESH_AFTER_LAGGING_MS: 60 * 60 * 1000,
   /** 받기에 실패하면 이만큼은 다시 부르지 않는다(지난 목록을 그대로 보여 줌) */
   RETRY_AFTER_FAILURE_MS: 30 * 60 * 1000,
+  /** 가진 목록이 없을 때는(서버를 막 켰을 때) 더 일찍 */
+  RETRY_AFTER_FAILURE_EMPTY_MS: 10 * 60 * 1000,
   /** 실패 Sentry 알림 간격(같은 원인이 이어질 때 무료 한도를 다 쓰지 않게) */
   FAILURE_NOTICE_INTERVAL_MS: 6 * 60 * 60 * 1000,
 } as const;

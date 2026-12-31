@@ -12,6 +12,8 @@ import {
   fetchNaverSearchTrend,
   NaverSearchTrendError,
   type NaverApiHubCredentials,
+  type NaverSearchTrendRequestBody,
+  type NaverSearchTrendResponse,
 } from "@apps/backend/modules/search-trend/utils/naver-search-trend.util";
 import {
   buildSearchTrendRequestBody,
@@ -40,7 +42,8 @@ type CachedSearchTrend = {
  * 케이크 검색어 묶음(`SEARCH_TREND_KEYWORD_GROUPS`)의 최근 7일이 그 전 7일보다 얼마나 늘었는지로 10위까지 매긴다.
  * 우리 검색 기록은 섞지 않는다(운영자 결정 2026-12-13). DB 없이 서버 메모리에만 두고,
  * 켜질 때 한 번, 그 뒤로는 손님이 부를 때 6시간이 지났거나 한국 날짜가 바뀌었으면 뒤에서 새로 받는다(응답은 기다리지 않음).
- * 받기에 실패하면 지난 목록을 그대로 두고 30분 뒤에 다시 해 본다. 키가 없으면 늘 빈 목록.
+ * 네이버가 잠깐 실패하면 그 요청만 몇 번 더 해 보고, 그래도 안 되면 지난 목록을 그대로 두고 30분 뒤에(가진 목록이 없으면 10분 뒤에) 다시 한다.
+ * 키가 없으면 늘 빈 목록.
  */
 @Injectable()
 export class SearchTrendService implements OnModuleInit {
@@ -90,10 +93,10 @@ export class SearchTrendService implements OnModuleInit {
   private shouldRefresh(now: Date): boolean {
     if (this.refreshing) return false;
     const nowMs = now.getTime();
-    if (
-      this.lastFailureAt !== null &&
-      nowMs - this.lastFailureAt < SEARCH_TREND_TUNING.RETRY_AFTER_FAILURE_MS
-    ) {
+    const retryAfter = this.cache
+      ? SEARCH_TREND_TUNING.RETRY_AFTER_FAILURE_MS
+      : SEARCH_TREND_TUNING.RETRY_AFTER_FAILURE_EMPTY_MS;
+    if (this.lastFailureAt !== null && nowMs - this.lastFailureAt < retryAfter) {
       return false;
     }
     if (!this.cache) return true;
@@ -114,10 +117,9 @@ export class SearchTrendService implements OnModuleInit {
       const parts: NormalizedTrend[] = [];
       for (const [index, batch] of batches.entries()) {
         if (index > 0) await wait(SEARCH_TREND_TUNING.REQUEST_GAP_MS);
-        const response = await fetchNaverSearchTrend(
+        const response = await fetchWithRetry(
           buildSearchTrendRequestBody(batch, startDate, endDate),
           credentials,
-          SEARCH_TREND_TUNING.REQUEST_TIMEOUT_MS,
         );
         parts.push(normalizeByAnchor(response));
       }
@@ -167,6 +169,27 @@ export class SearchTrendService implements OnModuleInit {
       );
     }
   }
+}
+
+/** 네이버가 잠깐 실패한 것만 다시 해 본다. 키·한도(401·403·429)나 모르는 답은 바로 실패로 둔다 */
+async function fetchWithRetry(
+  body: NaverSearchTrendRequestBody,
+  credentials: NaverApiHubCredentials,
+): Promise<NaverSearchTrendResponse> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetchNaverSearchTrend(body, credentials, SEARCH_TREND_TUNING.REQUEST_TIMEOUT_MS);
+    } catch (error) {
+      if (attempt >= SEARCH_TREND_TUNING.REQUEST_TRIES || !isTemporaryFailure(error)) throw error;
+      await wait(SEARCH_TREND_TUNING.RETRY_GAP_MS);
+    }
+  }
+}
+
+/** 연결 실패·시간 초과, HTTP 5xx, 데이터랩이 HTTP 400에 담아 주는 errId "500" */
+function isTemporaryFailure(error: unknown): boolean {
+  if (!(error instanceof NaverSearchTrendError)) return true;
+  return (error.httpStatus ?? 0) >= 500 || error.providerError === "500";
 }
 
 function wait(ms: number): Promise<void> {
