@@ -28,6 +28,10 @@ import {
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import { ActAsOtpGuard } from "@apps/backend/modules/act-as/utils/act-as-otp-guard.util";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
+import {
+  type AdminAccessRequest,
+  AdminAccessLogService,
+} from "@apps/backend/modules/admin-access-log/services/admin-access-log.service";
 
 /**
  * 없는 아이디도 비밀번호 비교를 한 번 해서, 응답 시간으로 있는 아이디를 가려내지 못하게 한다(12-22 검토).
@@ -52,6 +56,7 @@ export class AuthAdminService {
     private readonly jwtUtil: JwtUtil,
     private readonly adminConfigService: AdminConfigService,
     private readonly opsAlert: OpsAlertService,
+    private readonly accessLog: AdminAccessLogService,
   ) {}
 
   /**
@@ -127,7 +132,7 @@ export class AuthAdminService {
   /**
    * 관리자 로그인 2단계 (TOTP 검증 후 액세스·리프레시 토큰 발급)
    */
-  async verifyTotpLogin(dto: AdminTotpVerifyLoginRequestDto) {
+  async verifyTotpLogin(dto: AdminTotpVerifyLoginRequestDto, req: AdminAccessRequest) {
     let payload: { sub: string; type?: string; aud: string };
     try {
       payload = await this.jwtUtil.verifyToken(dto.totpPendingToken);
@@ -182,7 +187,10 @@ export class AuthAdminService {
     // 같은 코드로 두 번 들어가지 않게(코드는 앞뒤 30초까지 맞아 90초쯤 다시 쓸 수 있었음)
     this.loginOtpGuard.consume(admin.id, dto.totpCode);
 
-    return await this.jwtUtil.generateTokenPair({ sub: admin.id, aud: AUDIENCE.ADMIN });
+    const tokens = await this.jwtUtil.generateTokenPair({ sub: admin.id, aud: AUDIENCE.ADMIN });
+    // 로그인 전 요청이라 전역 인터셉터는 누구인지 모른다
+    await this.accessLog.record(admin, req, 200);
+    return tokens;
   }
 
   /**

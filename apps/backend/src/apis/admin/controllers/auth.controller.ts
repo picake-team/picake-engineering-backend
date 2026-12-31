@@ -8,6 +8,7 @@ import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
+import type { AdminAccessRequest } from "@apps/backend/modules/admin-access-log/services/admin-access-log.service";
 import {
   AUDIENCE,
   AUTH_ERROR_MESSAGES,
@@ -73,8 +74,11 @@ export class AdminAuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "로그인 2단계: TOTP 코드 검증 후 최종 토큰 발급" })
   @SwaggerResponse(200, { dataExample: SWAGGER_EXAMPLES.TOKEN_RESPONSE })
-  async verifyTotpLogin(@Body() dto: AdminTotpVerifyLoginRequestDto) {
-    return await this.authService.adminVerifyTotpLogin(dto);
+  async verifyTotpLogin(
+    @Body() dto: AdminTotpVerifyLoginRequestDto,
+    @Request() req: AdminAccessRequest,
+  ) {
+    return await this.authService.adminVerifyTotpLogin(dto, req);
   }
 
   @Post("totp/setup")
