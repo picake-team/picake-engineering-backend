@@ -128,12 +128,9 @@ SENTRY_DSN=  # 비어있거나 설정하지 않음
 
 **에러 확인 방법**:
 
-- **로깅**: SSH로 서버에 직접 접속하여 로그 확인
+- **로깅**: AWS 콘솔 Session Manager로 서버에 들어가 확인(22번 포트는 닫혀 있음)
   ```bash
-  # 서버 접속 후
-  docker logs -f <container-name>
-  # 또는
-  journalctl -u <service-name> -f
+  sudo -u ec2-user -i pm2 logs picake-backend-staging --lines 100
   ```
 - **에러**: Sentry 대시보드에서 확인
 
