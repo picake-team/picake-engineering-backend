@@ -77,6 +77,17 @@ export function localizeKnownException(exception: unknown): unknown {
 }
 
 /**
+ * 상용 서버에 남기는 오류 한 줄: 어느 API에서 무엇이 났는지. Sentry가 받지 못했을 때도 서버에서 찾을 수 있게 남긴다.
+ * 실제 주소(ID·검색어·위치)는 쓰지 않는다. Prisma 오류는 앞줄에 저장하려던 값이 들어 있어 까닭이 적힌 마지막 줄만 쓴다.
+ */
+export function describeServerError(exception: unknown): string {
+  const error = exception instanceof Error ? exception : new Error(String(exception));
+  const code = (error as { code?: unknown }).code;
+  const reason = error.message.trim().split("\n").at(-1) ?? "";
+  return `${error.name}${typeof code === "string" ? ` ${code}` : ""}: ${SentryUtil.scrubText(reason).slice(0, 300)}`;
+}
+
+/**
  * Error Response Interceptor
  * 모든 예외를 통일된 응답 형태로 처리하고 Sentry로 전송합니다.
  */
@@ -134,11 +145,13 @@ export class ErrorResponseInterceptor implements ExceptionFilter {
     if (shouldSend) {
       // 예외 전송 (responseId를 태그로 추가하여 클라이언트에서 Sentry에서 찾을 수 있도록)
       // method·route: 어느 API에서 났는지. route는 경로 패턴(/v1/.../:id)이라 ID·개인정보가 들어가지 않는다
-      SentryUtil.captureException(changedMeanwhile ? rawException : exception, level, {
-        responseId,
-        method: String(request.method ?? "unknown"),
-        route: String(request.route?.path ?? "unmatched"),
-      });
+      const error = changedMeanwhile ? rawException : exception;
+      const method = String(request.method ?? "unknown");
+      const route = String(request.route?.path ?? "unmatched");
+      SentryUtil.captureException(error, level, { responseId, method, route });
+      LoggerUtil.error(
+        `${method} ${route} ${status} [${responseId}] ${describeServerError(error)}`,
+      );
     }
 
     // 클라이언트에게 통일된 JSON 형태로 에러 응답 전송
