@@ -28,6 +28,7 @@ import {
   type OrderAutoCancelReason,
   type OrderOpsAlert,
   buildPhoneVerificationBudgetMessage,
+  buildPushFailureMessage,
   type PhoneVerificationBudgetAlert,
   buildAdminLoginOtpLockedMessage,
   buildVerificationSmsFailureMessage,
@@ -38,6 +39,8 @@ import {
 export const ALIMTALK_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 /** 인증번호 문자 실패를 세는 열쇠(알림톡 템플릿 ID와 겹치지 않는 값) */
 const VERIFICATION_SMS_KEY = "sms:verification";
+/** 앱 알림 실패를 세는 열쇠 */
+const PUSH_KEY = "push";
 
 /** 인증번호 문자 한도 알림은 막는 동안 한 시간에 한 번 */
 const PHONE_BUDGET_ALERT_INTERVAL_MS = 60 * 60 * 1000;
@@ -70,7 +73,7 @@ async function discordRetryAfterMs(res: Response): Promise<number | null> {
  * 운영자 실시간 알림(기획 I-56, 디스코드 【PICAKE】운영, 웹후크 `DISCORD_WEBHOOK_URL_OPS`, 보내는 이름 "Picake 서버").
  * 알림이 실패해도 사장님·손님의 일(가입·등록·요청·주문)은 막지 않는다 — 이 서비스는 던지지 않는다.
  * 웹후크가 없으면(로컬·테스트) 보내지 않는다. staging은 이 웹후크가 【PICAKE】개발 채널이다([staging] 표시).
- * 주문 알림(예약 신청·사장님 미확인·자동 취소)은 OrderOpsAlertService가 재료를 모아 부르고, 알림톡·인증번호 문자 실패는 SolapiService가 부른다.
+ * 주문 알림(예약 신청·사장님 미확인·자동 취소)은 OrderOpsAlertService가 재료를 모아 부르고, 알림톡·인증번호 문자 실패는 SolapiService, 앱 알림 실패는 FcmService가 부른다.
  */
 @Injectable()
 export class OpsAlertService implements OnModuleDestroy {
@@ -147,6 +150,18 @@ export class OpsAlertService implements OnModuleDestroy {
     }
   }
 
+  /** 앱 알림 보내기 실패(FcmService가 부른다). 앱을 지운 휴대폰은 오지 않는다. 알림톡과 같은 규칙으로 10분에 한 번 */
+  notifyPushFailure(error: unknown): void {
+    try {
+      if (!this.isEnabled) return;
+      this.reportSendFailure(PUSH_KEY, "앱 알림", error);
+    } catch (e) {
+      LoggerUtil.log(
+        `[OpsAlert] 앱 알림 실패 알림 준비 실패: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
   private reportSendFailure(key: string, purpose: string, error: unknown): void {
     this.alimtalkLastFailure.set(key, { purpose, reason: describeAlimtalkError(error) });
     const now = Date.now();
@@ -165,6 +180,12 @@ export class OpsAlertService implements OnModuleDestroy {
     if (key === VERIFICATION_SMS_KEY) {
       void this.send("verification-sms-failure", (ctx) =>
         buildVerificationSmsFailureMessage({ reason: last.reason, suppressed, at }, ctx),
+      );
+      return;
+    }
+    if (key === PUSH_KEY) {
+      void this.send("push-failure", (ctx) =>
+        buildPushFailureMessage({ reason: last.reason, suppressed, at }, ctx),
       );
       return;
     }
