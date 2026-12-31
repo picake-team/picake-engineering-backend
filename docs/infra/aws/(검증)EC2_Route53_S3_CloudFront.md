@@ -26,7 +26,7 @@ Picake 프로젝트를 AWS EC2로 배포하는 가이드입니다. 비용 절감
 - 보안 그룹: 새 보안 그룹 생성
   - 이름: `picake-backend-sg`
   - 인바운드 규칙:
-    - SSH (22): 0.0.0.0/0 (모두허용, github IP 때문)
+    - SSH (22): **열지 않음** — 배포·점검·접속 모두 AWS SSM으로 합니다(2026-12-31부터)
     - HTTP (80): 0.0.0.0/0 (또는 특정 IP만) - Nginx 사용 시 필수
     - HTTPS (443): 0.0.0.0/0 (또는 특정 IP만) - Nginx 사용 시 필수
 
@@ -36,11 +36,12 @@ Picake 프로젝트를 AWS EC2로 배포하는 가이드입니다. 비용 절감
    - 스토리지 타입: gp3 (gp2보다 저렴하고 성능 좋음)
    - **참고**:
      - 8 GiB → 30 GiB 확장 시 추가 비용: 약 $2-3/월 (리전별 차이)
-8. 인스턴스 시작
+8. **IAM 역할**: `AmazonSSMManagedInstanceCore`가 붙은 역할을 연결합니다(고급 세부 정보 → IAM 인스턴스 프로파일). 이 역할이 있어야 SSM으로 접속·배포할 수 있습니다
+9. 인스턴스 시작
 
 ### 1.2 Elastic IP 할당
 
-EC2 인스턴스를 중지했다가 재시작하면 퍼블릭 IP 주소가 변경됩니다. Elastic IP를 할당하면 IP 주소가 고정되어 Route53과 GitHub Secrets를 매번 업데이트할 필요가 없습니다.
+EC2 인스턴스를 중지했다가 재시작하면 퍼블릭 IP 주소가 변경됩니다. Elastic IP를 할당하면 IP 주소가 고정되어 Route53을 매번 업데이트할 필요가 없습니다.
 
 #### 1.2.1 Elastic IP 할당
 
@@ -67,15 +68,9 @@ AWS 콘솔에서 확인
 
 ### 2.1 EC2 인스턴스 접속
 
-```bash
-# 로컬에서 키가 있는 파일 경로에서 터미널 실행
+AWS 콘솔 → EC2 → 인스턴스 선택 → **연결** → **Session Manager** → 연결. 들어간 뒤 `sudo su - ec2-user`로 바꿉니다(처음에는 `ssm-user`).
 
-# 키 파일 권한 설정 (macOS/Linux)
-chmod 400 picake-backend-staging-key.pem
-
-# SSH 접속 (SSH 클라이언트에서 예시코드 확인)
-ssh -i picake-backend-staging-key.pem ec2-user@<EC2_PUBLIC_IP>
-```
+22번 포트가 닫혀 있어 SSH로는 들어갈 수 없습니다. SSM이 고장 난 비상 때만 picake-hq `infra/deploy-access.sh ssh-open <내 IP>`로 잠깐 열고 보관해 둔 `.pem`을 씁니다.
 
 ### 2.2 시스템 업데이트 및 필수 패키지 설치
 
@@ -260,7 +255,7 @@ DROP TABLE test_permission;
 GitHub Actions를 사용하여 자동 배포를 구성합니다. 태그를 푸시하면 두 단계로 진행합니다(production도 같음).
 
 1. **build** (`ubuntu-24.04-arm`, 공개 레포라 무료): EC2와 같은 Amazon Linux 2023 ARM 컨테이너에서 `yarn workspaces focus @picake/backend`와 `yarn run backend:build`를 하고, `node_modules`·`dist`까지 담은 `deploy.tar.gz`를 만듭니다(`.github/scripts/build-backend-release.sh`). 서버(t4g.small, 메모리 2GB)에서 빌드하면 돌고 있는 앱·DB와 메모리를 나눠 써서 멈출 수 있어(2026-11-04) 서버에서는 설치·빌드하지 않습니다.
-2. **deploy**: 묶음을 EC2로 보내고, 지금 돌던 `~/picake`를 통째로 `~/picake.backup.<시각>`으로 옮긴 뒤(돌던 앱은 계속 돎) 새 묶음을 풀고 DB 백업 → `.env` 생성 → 마이그레이션 → PM2 재시작 → `localhost:8080/health` 확인(최대 90초) 순서로 진행합니다.
+2. **deploy**: 묶음을 비공개 S3 임시 자리(하루 뒤 저절로 지워짐, 끝나면 바로 지움)에 올리고 SSM으로 서버에서 `.github/scripts/deploy-on-server.sh`를 돌립니다(`.github/scripts/deploy-via-ssm.sh`). 서버에서는 지금 돌던 `~/picake`를 통째로 `~/picake.backup.<시각>`으로 옮긴 뒤(돌던 앱은 계속 돎) 새 묶음을 풀고 DB 백업 → `.env` 생성 → 마이그레이션 → PM2 재시작 → `localhost:8080/health` 확인(최대 90초) 순서로 진행합니다.
    - 새 버전을 켜기 전에 실패하면 폴더만 되돌리고 돌던 앱은 그대로 둡니다. 켠 뒤 `/health`가 응답하지 않으면 가장 최근 백업(의존성 포함)으로 되돌려 다시 켭니다.
    - 가장 최근 백업만 `node_modules`를 남기고, 그보다 오래된 백업은 `node_modules`를 지웁니다. 백업은 이름의 시각 순으로 고릅니다.
    - 빌드가 실패하면 서버는 건드리지 않고 디스코드에 실패를 알립니다.
@@ -270,8 +265,7 @@ GitHub Actions를 사용하여 자동 배포를 구성합니다. 태그를 푸�
 - 프로젝트 루트에 `.github/workflows/deploy-staging-backend-ec2.yml` 파일을 생성합니다.
 - GitHub 저장소 → Settings → Secrets and variables → Actions에서 다음 Secrets를 설정합니다.
 - **필수 Secrets** (GitHub → Settings → Secrets and variables → Actions):
-  - `STAGING_EC2_HOST` — Elastic IP 또는 EC2 퍼블릭 IPv4
-  - `STAGING_EC2_SSH_KEY` — `picake-backend-staging-key.pem` 파일 전체 내용
+  - `AWS_DEPLOY_ROLE_ARN_STAGING` — 배포 역할. `backend/staging-*` 태그의 실행만 쓸 수 있고 이 서버에만 명령을 보냅니다. 역할·임시 자리·비밀값은 picake-hq `infra/deploy-access.sh setup`이 만듭니다
   - `STAGING_DATABASE_PASSWORD` — `picake_admin` DB 비밀번호
 - 배포 시 워크플로가 추가로 참조하는 Secrets: `STAGING_JWT_SECRET`, OAuth, S3 등 (`.github/workflows/deploy-staging-backend-ec2.yml` 참고)
 - EC2 배포 디렉터리: `~/picake` / PM2 프로세스명: `picake-backend-staging`
@@ -391,11 +385,10 @@ EC2 인스턴스를 도메인(`api-staging.picakes.com`)에 연결합니다.
 
 ### 6.1 EC2 퍼블릭 IP 확인
 
-EC2에 SSH 접속하여 퍼블릭 IP를 확인합니다:
+AWS 콘솔에서 퍼블릭 IP를 확인합니다:
 
 ```bash
-# EC2 퍼블릭 IP 확인
-# 또는 AWS 콘솔에서 확인
+# AWS 콘솔에서 확인
 # EC2 → 인스턴스 → 퍼블릭 IPv4 주소
 ```
 
@@ -630,7 +623,7 @@ graph TB
 
     %% GitHub Actions → EC2
     GitHub -->|코드 푸시| GitHubActions
-    GitHubActions -->|빌드한 묶음을 SSH로 배포<br/>마이그레이션·실행| Backend
+    GitHubActions -->|빌드한 묶음을 SSM으로 배포<br/>마이그레이션·실행| Backend
 
     %% Route53 → CloudFront
     Route53 -.->|CNAME 레코드| CloudFront

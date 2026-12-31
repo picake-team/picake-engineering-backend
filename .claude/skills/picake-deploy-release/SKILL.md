@@ -161,8 +161,13 @@ gh run watch <run-id> --repo picake-team/picake-engineering-backend --exit-statu
 실패하면 로그를 확인해 원인을 보고합니다. 배포 워크플로는 두 단계입니다(2026-11-09, PR #37부터).
 
 1. **빌드**(`Build release in Amazon Linux 2023`): Actions에서 서버와 같은 Amazon Linux 2023으로 의존성 설치·Prisma 생성·빌드를 해서 묶음을 만듭니다. 서버에서는 빌드하지 않습니다(11-04 서버 메모리 부족으로 빌드가 죽은 일 때문). 여기서 실패하면 서버는 전혀 건드리지 않았습니다.
-2. **배포**(`Deploy to EC2`): 묶음을 올려 DB 백업 → 마이그레이션 → 새 버전으로 바꿔 켜고 health를 확인합니다. 바꾸기 전에 실패하면 지금 버전이 그대로 돌고, 켠 뒤 실패하면 직전 백업 폴더로 **자동으로 되돌립니다**. 되돌렸으면 서버는 이전 버전이므로 "배포 실패, 이전 버전으로 되돌림"이라고 보고하고 원인(마이그레이션·환경값·health)을 로그에서 찾습니다. 마이그레이션은 되돌리지 않으므로 이미 적용됐는지 로그의 `Applying migration`으로 확인합니다.
+2. **배포**(`Deploy to EC2`): 묶음을 S3 임시 자리에 올리고 SSM으로 서버에서 `.github/scripts/deploy-on-server.sh`를 돌립니다(2026-12-31부터 SSH를 쓰지 않음, 22번 닫힘). DB 백업 → 마이그레이션 → 새 버전으로 바꿔 켜고 health를 확인합니다. 바꾸기 전에 실패하면 지금 버전이 그대로 돌고, 켠 뒤 실패하면 직전 백업 폴더로 **자동으로 되돌립니다**. 되돌렸으면 서버는 이전 버전이므로 "배포 실패, 이전 버전으로 되돌림"이라고 보고하고 원인(마이그레이션·환경값·health)을 로그에서 찾습니다. 마이그레이션은 되돌리지 않으므로 이미 적용됐는지 로그의 `Applying migration`으로 확인합니다. 로그의 `값이 바뀐 환경 변수`에는 `SENTRY_RELEASE`와 이번에 일부러 바꾼 것만 있어야 합니다.
 3. 끝나면 `Notify Discord`가 【PICAKE】개발로 결과를 보냅니다(staging·production 모두). 단계는 보내기에 실패해도 success이므로, 보고에는 로그의 `Discord notification sent (HTTP 2xx)`가 있는지 적습니다.
+
+### 예전 버전으로 되돌리기
+
+- 배포 직후 고장: 다시 배포하지 말고 문제 커밋을 되돌린 커밋(revert)을 `staging → main`으로 올려 새 태그로 냅니다. 급하면 서버의 직전 폴더(`~/picake.backup.<시각>`)로 바꿔 켭니다(순서는 `deploy-on-server.sh`의 `rollback_deployment`).
+- **production v0.0.101·staging v0.0.303까지의 태그는 다시 돌려도 배포되지 않습니다**(그때 워크플로는 22번 포트로 들어감). 그 버전이 필요하면 지금 `main`에서 코드를 그 상태로 되돌린 커밋을 만들어 냅니다.
 
 ## 9. 실동작 검증 (필수)
 
