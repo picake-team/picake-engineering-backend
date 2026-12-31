@@ -10,6 +10,7 @@ import type { UpdateStoreRequestDto } from "@apps/backend/modules/store/dto/stor
 import { ACT_AS_ERROR_MESSAGES } from "@apps/backend/modules/act-as/constants/act-as.constants";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
 import { createTestSeller, createTestStore } from "@apps/backend/test/integration/factories";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /** 정산 계좌가 바뀌면 그 사장님에게만 알린다(운영자 2026-11-18) — 판매자 화면 알림 + 판매자 앱 푸시 */
 describe("스토어 수정 — 정산 계좌가 바뀌면 사장님 알림 (integration)", () => {
@@ -120,6 +121,13 @@ describe("스토어 수정 — 정산 계좌가 바뀌면 사장님 알림 (inte
   it("계좌가 그대로면(이름·설명만 바꿈) 알리지 않는다", async () => {
     const t = await setup();
     await t.service.updateStoreForSeller(t.store.id, t.dto({ description: "새 소개" }), t.user);
+    // 첫 저장으로 계좌가 암호문이 됐고, 저장할 때마다 글이 달라져도 같은 계좌로 본다
+    const first = await t.prisma.store.findUniqueOrThrow({ where: { id: t.store.id } });
+    expect(first.bankAccountNumber).toMatch(/^enc:v1:/);
+    await t.service.updateStoreForSeller(t.store.id, t.dto({ description: "또 새 소개" }), t.user);
+    const second = await t.prisma.store.findUniqueOrThrow({ where: { id: t.store.id } });
+    expect(second.bankAccountNumber).not.toBe(first.bankAccountNumber);
+    expect(decryptBankAccountNumber(second.bankAccountNumber)).toBe("123456-01-234567");
     await new Promise((r) => setTimeout(r, 50));
     expect(t.push.sendToSeller).not.toHaveBeenCalled();
     expect(await t.prisma.userNotification.count({ where: { sellerId: t.seller.id } })).toBe(0);

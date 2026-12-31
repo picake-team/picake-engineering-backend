@@ -6,6 +6,7 @@ import { AUTH_ERROR_MESSAGES } from "@apps/backend/modules/auth/constants/auth.c
 import { getTestApp } from "@apps/backend/test/e2e/app";
 import { setupActAs } from "@apps/backend/test/e2e/act-as.helper";
 import { createTestProduct, createTestStore } from "@apps/backend/test/integration/factories";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 운영자 대신 입력 중(기획 I-41) 판매자 경로: 허용 목록만 열리고, 정산 계좌는 못 바꾸고,
@@ -189,9 +190,22 @@ describe("가게 대신 입력 중 판매자 경로 (e2e)", () => {
       .set("Authorization", sellerAuth)
       .send(storeBody({ bankAccountNumber: "1111222233334", accountHolderName: "김사장" }));
     expect(bySeller.status).toBe(200);
-    expect(
-      (await prisma.store.findUniqueOrThrow({ where: { id: store.id } })).bankAccountNumber,
-    ).toBe("1111222233334");
+    const savedAccount = (await prisma.store.findUniqueOrThrow({ where: { id: store.id } }))
+      .bankAccountNumber;
+    expect(savedAccount).toMatch(/^enc:v1:/);
+    expect(decryptBankAccountNumber(savedAccount)).toBe("1111222233334");
+
+    // 암호문으로 저장된 뒤에도 대리 입력의 "같은 계좌면 통과·다르면 403"이 그대로다
+    const sameEncrypted = await request(server)
+      .put(`/v1/seller/store/${store.id}`)
+      .set("Authorization", auth)
+      .send(storeBody({ bankAccountNumber: "1111222233334", accountHolderName: "김사장" }));
+    expect(sameEncrypted.status).toBe(200);
+    const otherEncrypted = await request(server)
+      .put(`/v1/seller/store/${store.id}`)
+      .set("Authorization", auth)
+      .send(storeBody({ bankAccountNumber: "3333000000000", accountHolderName: "김사장" }));
+    expect(otherEncrypted.status).toBe(403);
   });
 
   it("상품: 대리 입력으로 만들면 숨김 + 운영자 입력, 지우기는 운영자가 만든 것만, 손님 응답엔 표시 없음", async () => {

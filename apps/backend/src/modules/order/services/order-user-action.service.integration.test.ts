@@ -17,6 +17,7 @@ import {
   createTestStore,
 } from "@apps/backend/test/integration/factories";
 import { createNotificationOrderDispatchNoopMock } from "@apps/backend/test/mocks";
+import { decryptBankAccountNumber } from "@apps/backend/common/utils/bank-account-encryption.util";
 
 /**
  * 유닛테스트는 Prisma를 전부 mock 처리해서 "이 상태에서 어떤 예외를 던지는가" 같은
@@ -24,6 +25,12 @@ import { createNotificationOrderDispatchNoopMock } from "@apps/backend/test/mock
  * DB에 정확히 반영되는지(특히 환불 계좌 같은 여러 필드의 원자적 갱신)와,
  * 만료 자동취소처럼 동시에 여러 요청이 몰려도 딱 한 번만 처리되는지를 검증합니다.
  */
+/** DB에는 암호문만 있어야 한다. 확인하고 푼 번호를 돌려준다 */
+function readAccount(stored: string | null): string | null {
+  expect(stored).toMatch(/^enc:v1:/);
+  return decryptBankAccountNumber(stored);
+}
+
 describe("주문 상태 전이 (취소/환불) (integration)", () => {
   function buildLifecycleHookMock() {
     return {
@@ -87,7 +94,7 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(saved.orderStatus).toBe(OrderStatus.CANCEL_REFUND_PENDING);
     expect(saved.refundBankName).toBe(StoreBankName.KB_KOOKMIN);
-    expect(saved.refundBankAccountNumber).toBe("110-302-1234567");
+    expect(readAccount(saved.refundBankAccountNumber)).toBe("110-302-1234567");
     expect(saved.refundAccountHolderName).toBe("홍길동");
   });
 
@@ -184,7 +191,7 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
     expect(saved.paymentPendingExpiredAt).not.toBeNull();
     expect(saved.refundBankName).toBe(StoreBankName.KB_KOOKMIN);
-    expect(saved.refundBankAccountNumber).toBe("110-302-1234567");
+    expect(readAccount(saved.refundBankAccountNumber)).toBe("110-302-1234567");
     expect(saved.refundAccountHolderName).toBe("홍길동");
     expect(saved.refundRequestReason).toBe("이미 입금했어요");
     expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
@@ -211,7 +218,7 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     );
     const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(saved.orderStatus).toBe(OrderStatus.CANCEL_COMPLETED);
-    expect(saved.refundBankAccountNumber).toBe("110-302-1234567");
+    expect(readAccount(saved.refundBankAccountNumber)).toBe("110-302-1234567");
     expect(saved.refundRequestReason).toBe("이미 입금했어요");
     expect(lifecycleHook.afterLatePaymentClaim).toHaveBeenCalledTimes(1);
 
@@ -258,7 +265,7 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
     } as any);
 
     const saved = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
-    expect(saved.refundBankAccountNumber).toBe("99998888777766");
+    expect(readAccount(saved.refundBankAccountNumber)).toBe("99998888777766");
     expect(lifecycleHook.afterRefundAccountSubmitted).toHaveBeenNthCalledWith(1, order.id, false);
     expect(lifecycleHook.afterRefundAccountSubmitted).toHaveBeenNthCalledWith(2, order.id, true);
     // 같은 계좌를 또 보내면(두 번 누름·응답 놓침) 사장님에게 또 알리지 않는다(12-23 검토)
@@ -292,7 +299,7 @@ describe("주문 상태 전이 (취소/환불) (integration)", () => {
       bankAccountNumber: "1000-9999-0000",
     } as any);
     const after = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
-    expect(after.refundBankAccountNumber).toBe("1000-9999-0000");
+    expect(readAccount(after.refundBankAccountNumber)).toBe("1000-9999-0000");
     expect(after.canceledAt?.toISOString()).toBe(requested.canceledAt?.toISOString());
   });
 });

@@ -22,6 +22,10 @@ import { ACT_AS_ERROR_MESSAGES } from "@apps/backend/modules/act-as/constants/ac
  * 스토어 수정 로직을 담당하는 서비스입니다.
  */
 import { SellerStoreNoticeService } from "@apps/backend/modules/notification/services/seller-store-notice.service";
+import {
+  decryptBankAccountNumber,
+  encryptBankAccountNumber,
+} from "@apps/backend/common/utils/bank-account-encryption.util";
 
 @Injectable()
 export class StoreUpdateService {
@@ -72,6 +76,8 @@ export class StoreUpdateService {
       }
     }
 
+    const newAccountNumber = updateStoreDto.bankAccountNumber.trim();
+
     // 업데이트할 데이터 준비
     const updateData: {
       logoImageUrl?: string;
@@ -103,7 +109,7 @@ export class StoreUpdateService {
       zonecode: updateStoreDto.zonecode,
       latitude: updateStoreDto.latitude,
       longitude: updateStoreDto.longitude,
-      bankAccountNumber: updateStoreDto.bankAccountNumber.trim(),
+      bankAccountNumber: encryptBankAccountNumber(newAccountNumber),
       bankName: updateStoreDto.bankName,
       accountHolderName: updateStoreDto.accountHolderName.trim(),
       phoneNumber: updateStoreDto.phoneNumber.trim(),
@@ -148,17 +154,17 @@ export class StoreUpdateService {
         !user.actor &&
         !!before &&
         ((before.bankName ?? null) !== (updatedStore.bankName ?? null) ||
-          (before.bankAccountNumber ?? "").trim() !==
-            (updatedStore.bankAccountNumber ?? "").trim() ||
+          // 저장된 값은 암호문이라 풀어서 견준다(같은 번호도 저장할 때마다 다른 글이 된다)
+          (decryptBankAccountNumber(before.bankAccountNumber) ?? "").trim() !== newAccountNumber ||
           (before.accountHolderName ?? "").trim() !==
             (updatedStore.accountHolderName ?? "").trim());
-      if (accountChanged && updatedStore.bankAccountNumber) {
+      if (accountChanged && newAccountNumber) {
         void this.storeNotice.bankAccountChanged({
           sellerId: updatedStore.sellerId,
           storeId: updatedStore.id,
           storeName: updatedStore.name,
           bankName: updatedStore.bankName,
-          bankAccountNumber: updatedStore.bankAccountNumber,
+          bankAccountNumber: newAccountNumber,
           sampleStore: isSampleStoreBusinessNo(updatedStore.businessNo),
         });
       }
@@ -185,7 +191,8 @@ export class StoreUpdateService {
     const same =
       !!current &&
       (current.bankName ?? null) === (dto.bankName ?? null) &&
-      (current.bankAccountNumber ?? "").trim() === dto.bankAccountNumber.trim() &&
+      (decryptBankAccountNumber(current.bankAccountNumber) ?? "").trim() ===
+        dto.bankAccountNumber.trim() &&
       (current.accountHolderName ?? "").trim() === dto.accountHolderName.trim();
     if (!same) {
       LoggerUtil.log(`대리 입력 막음: 정산 계좌 바꾸기 - storeId: ${storeId}`);

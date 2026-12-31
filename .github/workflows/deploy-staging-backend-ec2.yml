@@ -15,8 +15,26 @@ jobs:
   build:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
+    outputs:
+      server: ${{ steps.server.outputs.state }}
 
     steps:
+      # staging 서버는 쓸 때만 켠다(2026-12-31, hq infra/README.md). 꺼져 있으면 빌드하기 전에 멈추고 알림에 까닭을 적는다.
+      # /health가 아니라 SSH 포트를 본다 — 앱이 고장 나 고치는 배포를 막지 않게
+      - name: Check staging server is on
+        id: server
+        run: |
+          for _ in 1 2 3; do
+            if timeout 10 bash -c '</dev/tcp/api-staging.picakes.com/22' 2>/dev/null; then
+              echo "state=on" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "state=off" >> "$GITHUB_OUTPUT"
+          echo "::error title=Staging is off::staging 서버가 꺼져 있습니다. 켠 뒤(hq: bash infra/staging.sh on) 이 실행을 다시 돌리세요."
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -632,6 +650,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL_WEB_BE }}
           TAG: ${{ github.ref_name }}
           JOB_STATUS: ${{ job.status }}
+          SERVER_STATE: ${{ needs.build.outputs.server }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -z "$DISCORD_WEBHOOK_URL" ]; then
@@ -681,8 +700,14 @@ jobs:
             CHANGES_TITLE="이번 배포에 담긴 작업(반영되지 않았을 수 있음)"
           fi
 
+          GUIDE="상세 로그는 GitHub Actions를 확인하세요. EC2 SSH 접속 후 \`pm2 logs picake-backend-staging --lines 50\` 로 서버 로그를 볼 수 있습니다."
+          if [ "$SERVER_STATE" = "off" ]; then
+            GUIDE="staging 서버가 꺼져 있어 시작하지 않았어요(쓸 때만 켜요). 대화에서 \"staging 켜고 다시 배포해줘\"라고 하면 돼요."
+          fi
+
           if [ "$JOB_STATUS" = "failure" ]; then
             PAYLOAD=$(jq -n \
+              --arg guide "$GUIDE" \
               --arg title "$STATUS_LABEL — backend (staging)" \
               --argjson color "$COLOR" \
               --arg tag "$TAG" \
@@ -703,7 +728,7 @@ jobs:
                     { name: "헬스체크", value: ("[" + $health + "](" + $health + ")"), inline: true },
                     { name: "전체 변경", value: (if $compare != "" then "[이전 배포와 비교](" + $compare + ")" else "이전 배포 없음" end), inline: false },
                     { name: "GitHub Actions", value: ("[워크플로우 로그](" + $run_url + ")"), inline: false },
-                    { name: "안내", value: "상세 로그는 GitHub Actions를 확인하세요. EC2 SSH 접속 후 `pm2 logs picake-backend-staging --lines 50` 로 서버 로그를 볼 수 있습니다.", inline: false }
+                    { name: "안내", value: $guide, inline: false }
                   ],
                   timestamp: (now | strftime("%Y-%m-%dT%H:%M:%SZ"))
                 }]
@@ -734,6 +759,12 @@ jobs:
                   timestamp: (now | strftime("%Y-%m-%dT%H:%M:%SZ"))
                 }]
               }')
+          fi
+
+          # staging 배포 성공은 소리 없이 보낸다(채널에는 그대로 남음, 4096 = 디스코드 "조용히 보내기").
+          # 상용까지 같은 목록이 두 번 울려 하루 수십 번이 되던 것(2026-12-31). 실패·취소는 그대로 울린다
+          if [ "$JOB_STATUS" = "success" ]; then
+            PAYLOAD=$(echo "$PAYLOAD" | jq '. + {flags: 4096}')
           fi
 
           HTTP_STATUS=$(curl -s -o /tmp/discord_response.txt -w "%{http_code}" \
