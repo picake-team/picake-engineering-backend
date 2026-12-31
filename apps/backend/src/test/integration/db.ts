@@ -64,5 +64,14 @@ export async function resetDatabase(): Promise<void> {
   if (tables.length === 0) return;
 
   const tableList = tables.map((t) => `"${t.tablename}"`).join(", ");
-  await db.$executeRawUnsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE;`);
+  // 앱을 통째로 띄운 e2e에서는 뒤에서 도는 일(자동 취소·정리)이 같은 표를 잡고 있다가 서로 막힐 수 있다(deadlock, 40P01).
+  // 그러면 Postgres가 이 TRUNCATE를 통째로 되돌리므로 다시 하면 된다
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.$executeRawUnsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE;`);
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !String(error).includes("40P01")) throw error;
+    }
+  }
 }

@@ -20,12 +20,12 @@ export const ORDER_ERROR_MESSAGES = {
   PRODUCT_INACTIVE: "판매중지된 상품이에요.",
   PRODUCT_NOT_AVAILABLE: "구매할 수 없는 상품이에요.",
   /** 견적 받기 상품은 예약신청 대신 견적 요청(기획 I-01 2026-11-19). 옛 화면·API 직접 호출을 막는다 */
-  PRODUCT_QUOTE_ONLY: "이 케이크는 견적으로 주문해요. '이 디자인으로 견적 받기'를 눌러 주세요.",
+  PRODUCT_QUOTE_ONLY: "이 케이크는 견적으로 예약해요. '이 디자인으로 견적 받기'를 눌러 주세요.",
   STORE_NOT_FOUND: "스토어를 찾을 수 없어요.",
   /** 정지·탈퇴한 사장님 가게(11-15 운영자: 손님 목록·주문 만들기에서 뺀다) */
   STORE_NOT_ORDERABLE: "지금은 이 가게에 예약할 수 없어요.",
   STORE_NOT_OWNED: "해당 스토어에 대한 권한이 없어요.",
-  INVALID_ORDER_ITEMS: "주문 항목이 올바르지 않아요.",
+  INVALID_ORDER_ITEMS: "예약 내용이 올바르지 않아요. 상품을 다시 골라 주세요.",
   INVALID_TOTAL_QUANTITY: "총 수량이 올바르지 않아요.",
   INVALID_TOTAL_PRICE: "총 금액이 올바르지 않아요.",
   INVALID_STATUS_TRANSITION: "현재 주문 상태에서 요청한 상태로 변경할 수 없어요.",
@@ -45,7 +45,8 @@ export const ORDER_ERROR_MESSAGES = {
   TOO_MANY_ORDERS_FOR_PHONE:
     "이 번호로는 오늘 예약을 더 할 수 없어요. 예약자 번호를 내 번호로 바꾸거나 내일 다시 해 주세요.",
   /** 픽업 일시가 스토어 영업 캘린더(정기 휴무·표준 시간·일별 예외)에 맞지 않음 */
-  PICKUP_OUTSIDE_STORE_BUSINESS_HOURS: "선택한 픽업 일시가 스토어 영업시간에 포함되지 않아요.",
+  PICKUP_OUTSIDE_STORE_BUSINESS_HOURS:
+    "고른 픽업 시간은 가게 영업시간이 아니에요. 다시 골라 주세요.",
   /** 구매자가 옵션을 고르는 사이 판매자가 사이즈·추가 옵션을 바꿈 (409) */
   PRODUCT_OPTIONS_CHANGED: "판매자가 상품 옵션을 변경했어요. 옵션을 다시 선택해주세요.",
   SIZE_REQUIRED: "사이즈를 선택해주세요.",

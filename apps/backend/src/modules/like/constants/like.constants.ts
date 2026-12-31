@@ -25,8 +25,8 @@ export const LIKE_ERROR_MESSAGES = {
 export const LIKE_SUCCESS_MESSAGES = {
   PRODUCT_LIKE_ADDED: "상품에 좋아요를 추가했어요.",
   PRODUCT_LIKE_REMOVED: "상품 좋아요를 취소했어요.",
-  STORE_LIKE_ADDED: "스토어에 좋아요를 추가했어요.",
-  STORE_LIKE_REMOVED: "스토어 좋아요를 취소했어요.",
+  STORE_LIKE_ADDED: "가게에 좋아요를 추가했어요.",
+  STORE_LIKE_REMOVED: "가게 좋아요를 취소했어요.",
   DESIGN_LIKE_ADDED: "디자인에 좋아요를 추가했어요.",
   DESIGN_LIKE_REMOVED: "디자인 좋아요를 취소했어요.",
 } as const;

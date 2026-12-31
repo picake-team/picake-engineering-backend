@@ -22,7 +22,7 @@ describe("buildUserOrderNotificationCopy — 자동 취소", () => {
     }
   });
 
-  it("사장님이 정지돼 취소되면 스토어가 아니라 고객센터로 안내하고, 사장님에게는 만들지 않는다", () => {
+  it("사장님이 정지돼 취소되면 가게가 아니라 고객센터로 안내하고, 사장님에게는 만들지 않는다", () => {
     const payload = {
       fromStatus: OrderStatus.PAYMENT_PENDING,
       toStatus: OrderStatus.CANCEL_COMPLETED,
@@ -34,20 +34,20 @@ describe("buildUserOrderNotificationCopy — 자동 취소", () => {
     expect(buildSellerOrderNotificationCopy(payload)).toBeNull();
   });
 
-  it("입금대기 만료·손님 취소 문구는 그대로", () => {
+  it("입금대기 만료·손님 취소", () => {
     expect(
       buildUserOrderNotificationCopy({
         fromStatus: OrderStatus.PAYMENT_PENDING,
         toStatus: OrderStatus.CANCEL_COMPLETED,
         source: ORDER_STATUS_TRANSITION_SOURCE.AUTOMATION_BATCH,
       })?.title,
-    ).toBe("입금 시간이 지나 주문이 취소되었어요");
+    ).toBe("입금 시간이 지나 예약이 취소되었어요");
     expect(
       buildUserOrderNotificationCopy({
         fromStatus: OrderStatus.RESERVATION_REQUESTED,
         toStatus: OrderStatus.CANCEL_COMPLETED,
         source: ORDER_STATUS_TRANSITION_SOURCE.USER_ACTION,
       })?.title,
-    ).toBe("주문 취소가 완료되었어요");
+    ).toBe("예약 취소가 완료되었어요");
   });
 });

@@ -48,7 +48,9 @@ export async function createTestApp(): Promise<INestApplication> {
   app.useGlobalPipes(...createGlobalPipes());
   app.setGlobalPrefix(API_PREFIX);
 
-  await app.init();
+  // supertest는 요청마다 임시 포트를 새로 연다. 맥에서는 그 번호를 다른 프로그램(에디터 등)이 127.0.0.1에 이미 쓰고 있을 수 있어
+  // 가끔 그 프로그램의 404를 받았다(2026-12-31). 여기서 127.0.0.1로 한 번 열어 두면 supertest가 이 포트를 쓴다
+  await app.listen(0, "127.0.0.1");
   return app;
 }
 

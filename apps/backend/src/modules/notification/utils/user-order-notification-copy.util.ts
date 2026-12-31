@@ -13,16 +13,16 @@ import {
 export type UserOrderNotificationCopy = { title: string; body: string };
 
 /**
- * 구매자(USER) 주문 알림 문구.
+ * 구매자(USER) 주문 알림 문구. 손님 화면과 같은 낱말(가게·예약)로 쓴다(2026-12-31). 심사받은 알림톡 문구는 따로다.
  *
  * **서비스 주문 흐름(코드 기준 요약)**
- * 1. 주문 제출 → `RESERVATION_REQUESTED`(예약신청): 스토어 확인 대기
- * 2. 스토어가 확인 → `PAYMENT_PENDING`(입금대기): 계좌 안내, 픽업 일정에 따라 정해진 마감까지 입금(`order-automation`)
+ * 1. 예약신청 → `RESERVATION_REQUESTED`(예약신청): 가게 확인 대기
+ * 2. 가게가 확인 → `PAYMENT_PENDING`(입금대기): 계좌 안내, 픽업 일정에 따라 정해진 마감까지 입금(`order-automation`)
  * 3. 사용자가 앱에서 입금 완료 처리 → `PAYMENT_COMPLETED`: 본인 액션이라 알림 생략(null)
- * 4. 스토어가 → `CONFIRMED`(예약확정): 입금대기·입금완료 어느 쪽에서든 전환 가능
+ * 4. 가게가 → `CONFIRMED`(예약확정): 입금대기·입금완료 어느 쪽에서든 전환 가능
  * 5. 픽업 24시간 전 → 픽업 안내(알림톡·푸시). 주문~픽업이 24시간 미만이면 생략
  * 6. 픽업 일시 도래 → 자동으로 `PICKUP_PENDING`(픽업대기). 구매자 알림은 5번에서 이미 발송
- * 7. 스토어가 → `PICKUP_COMPLETED`(픽업완료)
+ * 7. 가게가 → `PICKUP_COMPLETED`(픽업완료)
  *
  * 취소·환불·노쇼는 아래 분기에서 처리합니다.
  */
@@ -34,14 +34,14 @@ export function buildUserOrderNotificationCopy(
   if (isReservationRequestedOnCreate(payload)) {
     return {
       title: "예약 신청이 접수되었어요",
-      body: "스토어에 주문이 전달되었어요. 스토어가 확인하면 다음 안내를 알려드릴게요. 진행 상황은 마이페이지 내 예약에서도 볼 수 있어요.",
+      body: "가게에 예약 신청을 보냈어요. 가게가 확인하면 다음 안내를 알려드릴게요. 진행 상황은 마이페이지 내 예약에서도 볼 수 있어요.",
     };
   }
 
   if (toStatus === OrderStatus.PAYMENT_PENDING) {
     return {
       title: "이제 입금해 주세요",
-      body: "스토어가 예약을 확인했어요. 예약 상세에 있는 계좌로 입금해 주세요. 입금까지 남은 시간도 예약 상세에서 볼 수 있어요. 시간이 지나면 예약이 자동으로 취소될 수 있어요.",
+      body: "가게가 예약을 확인했어요. 예약 상세에 있는 계좌로 입금해 주세요. 입금까지 남은 시간도 예약 상세에서 볼 수 있어요. 시간이 지나면 예약이 자동으로 취소될 수 있어요.",
     };
   }
 
@@ -64,7 +64,7 @@ export function buildUserOrderNotificationCopy(
   if (toStatus === OrderStatus.PICKUP_COMPLETED) {
     return {
       title: "픽업이 완료되었어요",
-      body: "이용해 주셔서 감사해요. 주문이 정상적으로 마무리되었어요.",
+      body: "이용해 주셔서 감사해요. 예약이 잘 마무리되었어요.",
     };
   }
 
@@ -78,23 +78,23 @@ export function buildUserOrderNotificationCopy(
     }
     if (isPaymentExpiredCancelSource(payload)) {
       return {
-        title: "입금 시간이 지나 주문이 취소되었어요",
-        body: "입금 마감 시간 안에 입금이 확인되지 않아 예약이 취소되었어요. 다시 이용하시려면 상품에서 새로 주문해 주세요.",
+        title: "입금 시간이 지나 예약이 취소되었어요",
+        body: "마감 시간 안에 입금이 확인되지 않았어요. 다시 이용하시려면 상품에서 새로 예약해 주세요.",
       };
     }
     if (isUserAction(payload)) {
       return {
-        title: "주문 취소가 완료되었어요",
+        title: "예약 취소가 완료되었어요",
         body: "요청하신 대로 취소 처리되었어요.",
       };
     }
     if (isSellerStatusUpdate(payload)) {
       return {
-        title: "스토어에서 주문이 취소되었어요",
-        body: "스토어 사정으로 예약을 진행할 수 없어 주문이 취소되었어요. 자세한 내용은 예약 상세를 확인하거나 스토어에 문의해 주세요.",
+        title: "가게에서 예약을 취소했어요",
+        body: "가게 사정으로 예약을 진행할 수 없게 되었어요. 자세한 내용은 예약 상세를 확인하거나 가게에 문의해 주세요.",
       };
     }
-    // 정지한 가게는 답하지 못해 "스토어에 문의"가 아니라 고객센터로 안내한다
+    // 정지한 가게는 답하지 못해 "가게에 문의"가 아니라 고객센터로 안내한다
     if (isSellerSuspended(payload)) {
       return {
         title: "가게 사정으로 예약이 취소되었어요",
@@ -108,7 +108,7 @@ export function buildUserOrderNotificationCopy(
     if (isUserAction(payload)) {
       return {
         title: "취소·환불 요청을 보냈어요",
-        body: "스토어에서 확인한 뒤 처리해요. 결과는 알림과 예약 상세에서 안내드릴게요.",
+        body: "가게에서 확인한 뒤 처리해요. 결과는 알림과 예약 상세에서 안내드릴게요.",
       };
     }
     // 사장님이 입금된 예약을 취소한 경우. 환불 계좌가 비어 있어 입력을 묻는다(11-15 운영자, 전에는 묻지 않음)
@@ -139,7 +139,7 @@ export function buildUserOrderNotificationCopy(
   if (toStatus === OrderStatus.NO_SHOW) {
     return {
       title: "픽업이 확인되지 않았어요",
-      body: "예약된 픽업이 이루어지지 않은 것으로 처리되었어요. 오인이면 스토어에 연락해 주세요.",
+      body: "예약된 픽업이 이루어지지 않은 것으로 처리되었어요. 사실과 다르면 가게에 연락해 주세요.",
     };
   }
 
