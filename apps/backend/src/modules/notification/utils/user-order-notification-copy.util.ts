@@ -6,6 +6,7 @@ import {
   isReservationRequestedOnCreate,
   isAdminStatusUpdate,
   isSellerStatusUpdate,
+  isSellerSuspended,
   isUserAction,
 } from "@apps/backend/modules/notification/utils/user-order-notification-transition.util";
 
@@ -91,6 +92,13 @@ export function buildUserOrderNotificationCopy(
       return {
         title: "스토어에서 주문이 취소되었어요",
         body: "스토어 사정으로 예약을 진행할 수 없어 주문이 취소되었어요. 자세한 내용은 예약 상세를 확인하거나 스토어에 문의해 주세요.",
+      };
+    }
+    // 정지한 가게는 답하지 못해 "스토어에 문의"가 아니라 고객센터로 안내한다
+    if (isSellerSuspended(payload)) {
+      return {
+        title: "가게 사정으로 예약이 취소되었어요",
+        body: "아직 입금하지 않으셨다면 입금하지 말아 주세요. 이미 입금하셨다면 고객센터로 알려 주세요.",
       };
     }
     return null;

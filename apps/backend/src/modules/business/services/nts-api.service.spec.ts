@@ -18,8 +18,6 @@ const DTO = {
   start_dt: "20200101",
   p_nm: "홍길동",
   b_nm: "달콤 케이크(주)",
-  b_sector: "제조업",
-  b_type: "제과점",
 } as BusinessValidationRequestDto;
 
 const ok = (row: object) => ({ data: { status_code: "OK", data: [row] } });
@@ -49,7 +47,7 @@ describe("NtsApiService 사업자등록번호 진위확인(기획 P-40, 상용�
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("번호·개업일·대표자명 세 칸만 보낸다(상호·업태·종목은 글자가 달라 떨어지기 쉬워 빼고, 번호는 하이픈 없이)", async () => {
+  it("번호·개업일·대표자명 세 칸만 보낸다(상호는 글자가 달라 떨어지기 쉬워 빼고, 번호는 하이픈 없이)", async () => {
     post.mockResolvedValue(ok({ valid: NTS_VALID_CD.MATCH, status: { b_stt_cd: "01" } }));
     await expect(build("production").verifyBusinessRegistration(DTO)).resolves.toBe("verified");
     expect(post).toHaveBeenCalledTimes(1);

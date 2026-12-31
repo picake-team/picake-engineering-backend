@@ -17,8 +17,6 @@ const BUSINESS = {
   start_dt: "20200101",
   p_nm: "홍길동",
   b_nm: "달콤케이크",
-  b_sector: "제조업",
-  b_type: "제과점",
 };
 
 const buildDto = (over: Partial<CreateStoreRequestDto> = {}) =>

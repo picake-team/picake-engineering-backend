@@ -26,7 +26,7 @@ import {
 
 /**
  * 정지·탈퇴한 사장님(`isActive: false`) 가게는 손님 목록·검색·지도·지역별 수에서 빠지고,
- * 링크로 연 상품 상세는 판매중지로 보인다(11-15 운영자: 정지한 사장님 가게에 예약이 들어오던 것). 저장한 상품·최근 본 상품·
+ * 링크로 연 정지 가게 상품 상세는 판매중지로 보인다(11-15 운영자: 정지한 사장님 가게에 예약이 들어오던 것). 저장한 상품·최근 본 상품·
  * 가게를 정해 연 상품 칸·채팅 상품 카드도 같다(12-23).
  * 예약 만들기가 막히는 것은 order-create.service.integration.test.ts.
  */
@@ -196,11 +196,25 @@ describe("탈퇴한 사장님 가게·예시 스토어를 주소로 열 때 (int
 
     const suspended = await storeList.getStoreByIdForUser(suspendedStore.id);
     expect(suspended.id).toBe(suspendedStore.id);
+    // 화면은 이 값으로 견적 입구를 감추고 "지금은 예약을 받지 않는 가게"라고 알린다
+    expect(suspended.acceptsReservations).toBe(false);
     const suspendedFeeds = await feedList.getFeedsByStoreIdForUser(suspendedStore.id, {
       page: 1,
       limit: 20,
     } as any);
     expect(suspendedFeeds.data).toEqual([]);
+  });
+
+  it("상품 상세도 탈퇴한 사장님 가게·예시 스토어 것은 없는 상품이고, 정지한 가게 것은 판매중지로 연다", async () => {
+    const { prisma, withdrawnStore, suspendedStore, demoStore } = await setup();
+    const detail = new ProductDetailService(prisma, {} as LikeProductDetailService);
+    for (const hidden of [withdrawnStore, demoStore]) {
+      const product = await createTestProduct(prisma, hidden.id);
+      await expect(detail.getProductDetailForUser(product.id)).rejects.toThrow(NotFoundException);
+    }
+    const product = await createTestProduct(prisma, suspendedStore.id);
+    const opened = await detail.getProductDetailForUser(product.id);
+    expect(opened.salesStatus).toBe(EnableStatus.DISABLE);
   });
 
   it("좋아요한 가게 목록에서 탈퇴한 사장님 가게와 예시 스토어를 뺀다", async () => {
@@ -234,6 +248,7 @@ describe("탈퇴한 사장님 가게·예시 스토어를 주소로 열 때 (int
     const forUser = await storeList.getStoreByIdForUser(store.id);
     expect(forUser).not.toHaveProperty("detailAddress");
     expect(forUser).not.toHaveProperty("userId");
+    expect(forUser.acceptsReservations).toBe(true);
     const listed = await storeList.getStoresForUser({ page: 1, limit: 20 } as any);
     expect(listed.data[0]).not.toHaveProperty("detailAddress");
 

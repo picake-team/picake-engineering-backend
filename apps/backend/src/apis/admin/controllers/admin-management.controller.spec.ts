@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AUTH_ERROR_MESSAGES } from "@apps/backend/modules/auth/constants/auth.constants";
 
+import type { LoginSessionService } from "@apps/backend/modules/login-session/services/login-session.service";
 import { AdminManagementController } from "./admin-management.controller";
 
 /** 가입 설정·가입 승인은 사람 관리자만 바꾼다(API 키가 새도 스스로 관리자를 만들지 못하게) */
@@ -12,7 +13,7 @@ describe("AdminManagementController: 바꾸기는 사람 관리자만", () => {
     updateApproval: vi.fn().mockResolvedValue({ id: "a1" }),
     getConfig: vi.fn().mockResolvedValue({ requireApproval: true }),
   };
-  const controller = new AdminManagementController(service as never);
+  const controller = new AdminManagementController(service as never, {} as LoginSessionService);
   const apiKey = { user: { isApiKey: true } } as never;
   const human = { user: { isApiKey: false } } as never;
 

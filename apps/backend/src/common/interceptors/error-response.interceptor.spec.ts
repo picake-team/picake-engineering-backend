@@ -1,6 +1,7 @@
 import { ArgumentsHost, BadRequestException, PayloadTooLargeException } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 
@@ -46,6 +47,31 @@ describe("ErrorResponseInterceptor", () => {
       method: "POST",
       route: "/v1/consumer/orders/:id",
     });
+  });
+
+  it("서버 오류는 상용 서버에도 한 줄 남기되 실제 주소·번호·저장하려던 값은 넣지 않는다", () => {
+    vi.spyOn(SentryUtil, "captureException").mockImplementation(() => undefined);
+    const log = vi.spyOn(LoggerUtil, "error").mockImplementation(() => undefined);
+    const { host } = buildHost({
+      method: "GET",
+      url: "/v1/consumer/orders/abc?latitude=37.5",
+      route: { path: "/v1/consumer/orders/:id" },
+    });
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Invalid `prisma.order.create()` invocation:\n{ data: { phone: "01099998888" } }\nTimed out for 01012345678',
+      { code: "P2024", clientVersion: "test" },
+    );
+
+    filter.catch(error, host);
+
+    const line = log.mock.calls[0][0];
+    expect(line).toMatch(
+      /^GET \/v1\/consumer\/orders\/:id 500 \[\S+\] PrismaClientKnownRequestError P2024: Timed out/,
+    );
+    expect(line).not.toMatch(/latitude|abc|01099998888|01012345678/);
+
+    filter.catch(new BadRequestException("bad"), host);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 
   it("경로가 매칭되지 않은 요청은 route를 unmatched로 둔다(실제 주소를 넣지 않음)", () => {

@@ -23,6 +23,8 @@ export const ORDER_STATUS_TRANSITION_SOURCE = {
    * 판매자·사용자 전이와 알림 문구가 달라야 해서 별도 source로 둡니다.
    */
   ADMIN_STATUS_UPDATE: "ADMIN_STATUS_UPDATE",
+  /** 운영자가 사장님을 정지해 입금 전 예약이 취소됨. 손님에게는 가게 취소와 같은 알림톡, 앱 알림은 따로 쓴 글 */
+  SELLER_SUSPENDED: "SELLER_SUSPENDED",
   ORDER_CREATE: "ORDER_CREATE",
 } as const;
 

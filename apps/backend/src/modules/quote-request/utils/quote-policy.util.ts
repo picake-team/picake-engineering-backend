@@ -4,6 +4,7 @@ import {
   QUOTE_LIMITS,
   type QuoteContactType,
 } from "@apps/backend/modules/quote-request/constants/quote.constants";
+import { kstDayEnd } from "@apps/backend/modules/quote-request/utils/quote-request-time.util";
 
 /**
  * 견적 ② 규칙 — 저장소 없이 판단만 하는 함수들(기획 I-46·I-11). 서비스가 쓰고 테스트로 지킨다.
@@ -76,10 +77,17 @@ export function canChoose(
   return chosenStalled && r.deadlineAt.getTime() > now.getTime();
 }
 
-/** 입점 전 가게의 견적 링크 안 대화가 열려 있는 마지막 때(고른 가게 14일, 아니면 마감 뒤 7일) */
-export function linkChatOpenUntil(r: RequestTiming, targetId: string): Date {
+/**
+ * 입점 전 가게의 견적 링크 안 대화가 열려 있는 마지막 때. 고른 가게는 고른 뒤 14일과 픽업 다음 날 가운데 늦은 때까지
+ * (픽업이 14일보다 뒤면 케이크를 받기 전에 대화가 닫혔다, 12-23 검토), 아니면 마감 뒤 7일. 처리방침 제3조와 같은 기간이다
+ */
+export function linkChatOpenUntil(
+  r: RequestTiming & { pickupStartAt: Date },
+  targetId: string,
+): Date {
   if (r.chosenTargetId === targetId && r.chosenAt) {
-    return new Date(r.chosenAt.getTime() + QUOTE_LIMITS.LINK_CHAT_DAYS_AFTER_CHOSEN * MS_DAY);
+    const byChosen = r.chosenAt.getTime() + QUOTE_LIMITS.LINK_CHAT_DAYS_AFTER_CHOSEN * MS_DAY;
+    return new Date(Math.max(byChosen, kstDayEnd(r.pickupStartAt, 1).getTime()));
   }
   const end = r.closedAt && r.closedAt < r.deadlineAt ? r.closedAt : r.deadlineAt;
   return new Date(end.getTime() + QUOTE_LIMITS.LINK_CHAT_DAYS_AFTER_CLOSE * MS_DAY);

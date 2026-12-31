@@ -17,6 +17,10 @@ import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { createWebSocketCorsOptions } from "@apps/backend/common/utils/cors.util";
 import { isServiceMaintenanceMode } from "@apps/backend/common/utils/maintenance.util";
 import { API_RESPONSE_MESSAGES } from "@apps/backend/common/constants/app.constants";
+import {
+  hashLoginToken,
+  isIssuedBeforeCutoff,
+} from "@apps/backend/modules/login-session/utils/login-token.util";
 import type {
   SellerNotificationItemDto,
   UserNotificationItemDto,
@@ -110,28 +114,42 @@ export class NotificationGateway
         return;
       }
 
+      let cutoff: Date | null = null;
       if (aud === AUDIENCE.CONSUMER) {
         const row = await this.prisma.consumer.findUnique({
           where: { id: userId },
-          select: { id: true, isActive: true },
+          select: { id: true, isActive: true, tokensValidAfter: true },
         });
         if (!row || !row.isActive) {
           client.emit("error", { message: "User not found", code: "USER_NOT_FOUND" });
           client.disconnect(true);
           return;
         }
+        cutoff = row.tokensValidAfter;
       } else if (aud === AUDIENCE.SELLER) {
         const row = await this.prisma.seller.findUnique({
           where: { id: userId },
-          select: { id: true, isActive: true },
+          select: { id: true, isActive: true, tokensValidAfter: true },
         });
         if (!row || !row.isActive) {
           client.emit("error", { message: "User not found", code: "USER_NOT_FOUND" });
           client.disconnect(true);
           return;
         }
+        cutoff = row.tokensValidAfter;
       } else {
         client.emit("error", { message: "Role not authorized", code: "ROLE_NOT_AUTHORIZED" });
+        client.disconnect(true);
+        return;
+      }
+
+      // 3) 로그아웃했거나 모든 기기 로그인을 끊은 뒤면 만료된 출입증과 같게 — 화면이 로그인을 다시 확인한다
+      const revoked = await this.prisma.revokedToken.findUnique({
+        where: { tokenHash: hashLoginToken(token) },
+        select: { tokenHash: true },
+      });
+      if (revoked || isIssuedBeforeCutoff(payload.iat, cutoff)) {
+        client.emit("error", { message: "Token revoked", code: "TOKEN_EXPIRED" });
         client.disconnect(true);
         return;
       }
@@ -178,6 +196,12 @@ export class NotificationGateway
         }
       }
     }
+  }
+
+  /** 이 계정으로 붙어 있는 화면을 모두 끊는다(모든 기기 로그인 끊기) */
+  disconnectUser(userId: string): void {
+    const sockets = this.connectedUsers.get(userId);
+    if (sockets?.size) this.server.in([...sockets]).disconnectSockets(true);
   }
 
   emitSellerNotification(userId: string, item: SellerNotificationItemDto): void {

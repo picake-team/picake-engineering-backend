@@ -1,4 +1,6 @@
 import { OrderStatus } from "@apps/backend/infra/database/prisma/generated/client";
+import { EMPTIED_STORE_BUSINESS_NO } from "@apps/backend/modules/data-retention/constants/data-retention.constants";
+import { SAMPLE_STORE_BUSINESS_NOS } from "@apps/backend/modules/store/constants/store.constants";
 
 /**
  * 관리자 통계 상수
@@ -7,6 +9,15 @@ import { OrderStatus } from "@apps/backend/infra/database/prisma/generated/clien
  * 픽업 완료(PICKUP_COMPLETED) 주문만 집계합니다.
  */
 export const ADMIN_STATISTICS_GMV_ORDER_STATUSES: OrderStatus[] = [OrderStatus.PICKUP_COMPLETED];
+
+/**
+ * 스토어 수에서 빼는 가게(사업자등록번호 칸으로 구분): 앱 심사용 가게·예시 스토어, 사장님이 탈퇴해 거래 기록만 남은 가게.
+ * 주문 수에서는 심사용·예시만 뺀다 — 탈퇴한 가게의 주문은 실제로 있었던 거래다.
+ */
+export const ADMIN_STATISTICS_EXCLUDED_STORE_BUSINESS_NOS: string[] = [
+  ...SAMPLE_STORE_BUSINESS_NOS,
+  EMPTIED_STORE_BUSINESS_NO,
+];
 
 /** 일별 추이 조회 최대 구간(일). 과도한 구간 조회로 인한 부하 방지 */
 export const ADMIN_STATISTICS_DAILY_TRENDS_MAX_DAYS = 92;

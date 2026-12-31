@@ -36,7 +36,7 @@ export const isDemoStoreBusinessNo = (businessNo: string | null | undefined): bo
 export const NOT_SAMPLE_STORE_WHERE: Prisma.StoreWhereInput = {
   businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS },
 };
-/** 예시 스토어가 아닌 가게(관리자 통계에서 뺄 때) */
+/** 예시 스토어가 아닌 가게(탈퇴 정리·보관 기간처럼 예시만 뺄 때 — 손님·운영 숫자는 NOT_SAMPLE_STORE_WHERE) */
 export const NOT_DEMO_STORE_WHERE: Prisma.StoreWhereInput = {
   businessNo: { not: DEMO_STORE_BUSINESS_NO },
 };

@@ -11,6 +11,7 @@ import { OrderUserListService } from "@apps/backend/modules/order/services/order
 import { OrderAutomationService } from "@apps/backend/modules/order/services/order-automation.service";
 import { OrderUserActionService } from "@apps/backend/modules/order/services/order-user-action.service";
 import { OrderAdminActionService } from "@apps/backend/modules/order/services/order-admin-action.service";
+import { OrderSellerSuspendService } from "@apps/backend/modules/order/services/order-seller-suspend.service";
 import { OrderUserReservationEditService } from "@apps/backend/modules/order/services/order-user-reservation-edit.service";
 import { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
 import { OrderOpsAlertService } from "@apps/backend/modules/order/services/order-ops-alert.service";
@@ -31,10 +32,11 @@ import { OrderOpsAlertService } from "@apps/backend/modules/order/services/order
     OrderSellerActionService,
     OrderUserActionService,
     OrderAdminActionService,
+    OrderSellerSuspendService,
     OrderUserReservationEditService,
     OrderUserListService,
     OrderService,
   ],
-  exports: [OrderService, OrderCreateService],
+  exports: [OrderService, OrderCreateService, OrderSellerSuspendService],
 })
 export class OrderModule {}

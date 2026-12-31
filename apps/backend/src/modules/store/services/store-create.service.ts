@@ -88,8 +88,6 @@ export class StoreCreateService {
               representativeName: createStoreDto.businessValidation.p_nm,
               openingDate: createStoreDto.businessValidation.start_dt,
               businessName: createStoreDto.businessValidation.b_nm,
-              businessSector: createStoreDto.businessValidation.b_sector,
-              businessType: createStoreDto.businessValidation.b_type,
 
               // 통신판매사업자 정보 (2단계 - 사용자 입력값만 저장)
               permissionManagementNumber: onlineTrading?.prmmiMnno ?? null,

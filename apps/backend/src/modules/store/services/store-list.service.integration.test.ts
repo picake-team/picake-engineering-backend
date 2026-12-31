@@ -168,8 +168,6 @@ const BUSINESS_RAW_KEYS = [
   "representativeName",
   "openingDate",
   "businessName",
-  "businessSector",
-  "businessType",
   "permissionManagementNumber",
 ] as const;
 

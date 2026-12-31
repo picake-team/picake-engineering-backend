@@ -159,6 +159,34 @@ describe("OrderCreateService (integration)", () => {
     expect(new Set(orderNumbers).size).toBe(concurrentRequests);
   });
 
+  it("하루 예약 수: 손님 한 명 10건, 가입한 번호가 아닌 같은 번호로는 여러 계정을 합쳐 3건", async () => {
+    const { prisma, product, consumer } = await setupProduct();
+    const service = buildService(prisma);
+    const reserve = (consumerId: string, reservationPhone?: string) =>
+      service.createOrderForUser(consumerId, buildDto(product.id, { reservationPhone }));
+    const other = await createTestConsumer(prisma);
+    const stranger = "01099990000";
+
+    await reserve(consumer.id, stranger);
+    await reserve(consumer.id, stranger);
+    await reserve(other.id, stranger);
+    await expect(reserve(other.id, stranger)).rejects.toThrow(
+      ORDER_ERROR_MESSAGES.TOO_MANY_ORDERS_FOR_PHONE,
+    );
+    // 그 번호로 가입한 사람은 남이 적은 수와 상관없이 예약할 수 있다
+    const owner = await createTestConsumer(prisma, { phone: stranger });
+    await reserve(owner.id, stranger);
+
+    for (let i = 0; i < 8; i++) await reserve(consumer.id, consumer.phone);
+    await expect(reserve(consumer.id)).rejects.toThrow(ORDER_ERROR_MESSAGES.TOO_MANY_ORDERS);
+    // 하루가 지나면 다시 된다(주문번호도 어제 것으로 — 오늘 순번과 겹치지 않게)
+    const createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    for (const { id } of await prisma.order.findMany({ where: { consumerId: consumer.id } })) {
+      await prisma.order.update({ where: { id }, data: { createdAt, orderNumber: `OLD-${id}` } });
+    }
+    await reserve(consumer.id, stranger);
+  });
+
   it("정지·탈퇴한 사장님 가게 상품은 예약을 만들 수 없다(11-15 운영자)", async () => {
     const { prisma, product, consumer } = await setupProduct();
     const store = await prisma.store.findUniqueOrThrow({ where: { id: product.storeId } });

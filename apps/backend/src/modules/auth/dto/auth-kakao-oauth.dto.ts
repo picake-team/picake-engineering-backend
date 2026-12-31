@@ -100,7 +100,7 @@ export class KakaoRegisterRequestDto {
 
   @ApiProperty({
     description:
-      "만 14세 이상 확인 (약관 제5조, 법무 LG-02). 1단계(2026-11-26): 보내면 가입 시각을 기록하고 없어도 막지 않는다 — 웹이 다 나간 뒤 필수로",
+      "만 14세 이상 확인 (필수 — 카카오 간편가입에서 동의했으면 생략 가능, 약관 제5조, 법무 LG-02) — 확인한 시각을 계정에 남긴다. 없으면 필수 약관 미동의로 막는다(2026-12-31~)",
     example: true,
     required: false,
   })

@@ -81,12 +81,21 @@ describe("견적 ② 규칙(기획 I-46·I-11)", () => {
     ).toBe(true);
   });
 
-  it("견적 링크 대화: 고른 가게는 고른 뒤 14일, 아니면 마감 뒤 7일", () => {
+  it("견적 링크 대화: 고른 가게는 고른 뒤 14일과 픽업 다음 날 중 늦은 때, 아니면 마감 뒤 7일", () => {
     const chosenAt = new Date(now.getTime() - H);
-    const r = req({ status: QuoteRequestStatus.CONNECTED, chosenTargetId: "t1", chosenAt });
+    const r = {
+      ...req({ status: QuoteRequestStatus.CONNECTED, chosenTargetId: "t1", chosenAt }),
+      pickupStartAt: new Date(now.getTime() + 24 * H),
+    };
     expect(linkChatOpenUntil(r, "t1").getTime()).toBe(chosenAt.getTime() + 14 * 24 * H);
     expect(linkChatOpenUntil(r, "t2").getTime()).toBe(r.deadlineAt.getTime() + 7 * 24 * H);
-    const closedEarly = req({ status: QuoteRequestStatus.CLOSED, closedAt: now });
+    // 한 달 뒤 픽업(한국 2027-02-10 15시)이면 그 다음 날이 끝날 때까지
+    const late = { ...r, pickupStartAt: new Date("2027-02-10T06:00:00Z") };
+    expect(linkChatOpenUntil(late, "t1").toISOString()).toBe("2027-02-11T15:00:00.000Z");
+    const closedEarly = {
+      ...req({ status: QuoteRequestStatus.CLOSED, closedAt: now }),
+      pickupStartAt: r.pickupStartAt,
+    };
     expect(linkChatOpenUntil(closedEarly, "t2").getTime()).toBe(now.getTime() + 7 * 24 * H);
   });
 

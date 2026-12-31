@@ -3,6 +3,7 @@ import { AdminChatController } from "@apps/backend/apis/admin/controllers/chat-r
 import { Module } from "@nestjs/common";
 import { UploadModule } from "@apps/backend/modules/upload/upload.module";
 import { AuthModule } from "@apps/backend/modules/auth/auth.module";
+import { LoginSessionModule } from "@apps/backend/modules/login-session/login-session.module";
 import { AdminManagementModule } from "@apps/backend/modules/admin-management/admin-management.module";
 import { AdminApiKeyModule } from "@apps/backend/modules/admin-api-key/admin-api-key.module";
 import { MemberManagementModule } from "@apps/backend/modules/member-management/member-management.module";
@@ -44,6 +45,7 @@ import { AdminActAsSessionController } from "@apps/backend/apis/admin/controller
   imports: [
     UploadModule,
     AuthModule,
+    LoginSessionModule,
     AdminManagementModule,
     AdminApiKeyModule,
     HomeBannerModule,

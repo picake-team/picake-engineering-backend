@@ -52,6 +52,7 @@ export const AUTH_ERROR_MESSAGES = {
   ADMIN_TOTP_PENDING_TOKEN_INVALID: "유효하지 않은 임시 토큰입니다. 다시 로그인해주세요.",
   ADMIN_ACCOUNT_INVALID_STATE: "계정 상태가 올바르지 않아요.",
   ADMIN_ACCOUNT_NOT_FOUND: "계정을 찾을 수 없어요.",
+  LOGIN_END_ACCOUNT_NOT_FOUND: "없거나 탈퇴한 계정이에요.",
   TOTP_SETUP_REQUIRED: "먼저 TOTP 설정을 시작해주세요.",
   OTP_CODE_INVALID: "OTP 코드가 올바르지 않아요.",
   ADMIN_API_KEY_INVALID: "유효하지 않거나 비활성화된 관리자 API 키예요.",
@@ -113,6 +114,7 @@ export const AUTH_SUCCESS_MESSAGES = {
   ACCOUNT_WITHDRAWN: "회원 탈퇴가 완료됐어요.",
   ACCESS_TOKEN_REFRESHED: "새로운 Access Token이 발급됐어요.",
   LOGOUT_SUCCESS: "로그아웃이 완료됐어요.",
+  LOGINS_ENDED: "모든 기기에서 로그아웃했어요.",
   ADMIN_TOTP_ENABLED: "Google OTP 2단계 인증이 활성화됐어요.",
 } as const;
 
@@ -211,6 +213,15 @@ export const SELLER_REVIEW_ACCOUNT_PHONE_MARKER = "REVIEW_SELLER_ACCOUNT";
 /** 판매자 심사용 가게의 예시 주문을 넣은 손님 계정 표시 (`Consumer.phone`). 이 계정으로는 로그인하지 않는다 */
 export const SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER = "REVIEW_SELLER_SAMPLE_CONSUMER";
 
+/** 실제 손님이 아닌 계정(앱 심사용, 예시 주문의 손님) — 관리자 숫자·회원 목록에서 뺀다 */
+export const SAMPLE_CONSUMER_PHONE_MARKERS: string[] = [
+  REVIEW_LOGIN_ACCOUNT_PHONE_MARKER,
+  SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER,
+];
+
+/** 실제 사장님이 아닌 계정(앱 심사용) — 관리자 숫자·회원 목록에서 뺀다. 예시 스토어만 있는 사장님은 실제 사장님이다 */
+export const SAMPLE_SELLER_PHONE_MARKERS: string[] = [SELLER_REVIEW_ACCOUNT_PHONE_MARKER];
+
 /** Google Authenticator 등 OTP 앱에 표시되는 발급자 이름 */
 export const ADMIN_TOTP_ISSUER = "Picake Admin";
 
@@ -251,7 +262,7 @@ export const TOKEN_TYPES = {
  * type은 우리 약관 종류 — 동의하면 그 종류의 지금 활성 버전으로 동의 이력을 남긴다.
  * type이 null인 "만 14세 이상"(법무 LG-02)은 약관 문서가 없어 동의 이력 대신 계정의 ageConfirmedAt에 남긴다.
  * 카카오 콘솔의 전용 "만 14세 이상 연령 동의"라 태그가 user_age_check로 고정이고 손님·사장님이 같이 쓴다(앱에 하나, 만 14세 미만은 카카오가 간편가입을 막음).
- * 1단계(2026-11-26)는 required: false — 웹·카카오 콘솔이 다 나가기 전에 서버가 먼저 필수로 바꾸면 웹이 약관 칸을 건너뛴 카카오 가입이 막힌다.
+ * 2026-12-31부터 필수(운영자 — 그때까지 상용 가입 7건 모두 확인 시각이 차 있었다). 카카오에서 못 받았으면 웹이 가입 화면에서 받아 agreedToAge14로 보낸다.
  */
 export const KAKAO_SERVICE_TERMS = {
   consumer: [
@@ -259,12 +270,12 @@ export const KAKAO_SERVICE_TERMS = {
     { tag: "picake_c_privacy", type: "CONSUMER_PRIVACY_POLICY", required: true },
     { tag: "picake_c_third_party", type: "CONSUMER_THIRD_PARTY_CONSENT", required: true },
     { tag: "picake_c_location", type: "CONSUMER_LOCATION_TERMS", required: false },
-    { tag: "user_age_check", type: null, required: false },
+    { tag: "user_age_check", type: null, required: true },
   ],
   seller: [
     { tag: "picake_s_tos", type: "SELLER_TERMS_OF_SERVICE", required: true },
     { tag: "picake_s_privacy", type: "SELLER_PRIVACY_POLICY", required: true },
-    { tag: "user_age_check", type: null, required: false },
+    { tag: "user_age_check", type: null, required: true },
   ],
 } as const;
 
@@ -274,6 +285,8 @@ export const KAKAO_SERVICE_TERMS = {
 export const JWT_EXPIRATION = {
   ACCESS_TOKEN: "30d",
   REFRESH_TOKEN: "30d",
+  /** 관리자는 손님 정보를 보는 화면이라 짧게. 관리자 웹은 한 시간 쓰지 않으면 스스로 로그아웃한다 */
+  ADMIN_TOKEN: "12h",
   /** 가입표 — 휴대폰 인증·약관 동의까지 넉넉하게 */
   REGISTER_TICKET: "30m",
 } as const;

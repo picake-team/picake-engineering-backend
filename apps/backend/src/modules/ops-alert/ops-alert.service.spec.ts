@@ -94,6 +94,19 @@ describe("OpsAlertService — 알림톡 실패(같은 템플릿 10분에 한 번
     service.onModuleDestroy();
   });
 
+  it("앱 알림 실패도 같은 규칙으로 알린다", () => {
+    const { service, fetchMock, bodies } = setup();
+    const error = Object.assign(new Error("Auth error from APNS or Web Push Service"), {
+      code: "messaging/third-party-auth-error",
+    });
+    service.notifyPushFailure(error);
+    service.notifyPushFailure(error);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(bodies()[0].embeds[0].title).toBe("⚠️ 앱 알림을 보내지 못했어요");
+    expect(bodies()[0].embeds[0].fields[0].value).toContain("Auth error from APNS");
+    service.onModuleDestroy();
+  });
+
   it("웹후크가 없으면(로컬·테스트) 아무것도 하지 않는다", () => {
     const { service, fetchMock } = setup(null);
     service.notifyAlimtalkFailure(failure());

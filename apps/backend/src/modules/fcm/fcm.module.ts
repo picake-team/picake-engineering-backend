@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { DatabaseModule } from "@apps/backend/infra/database/database.module";
 import { FcmService } from "@apps/backend/modules/fcm/fcm.service";
+import { OpsAlertModule } from "@apps/backend/modules/ops-alert/ops-alert.module";
 import { ConsumerFcmTokenService } from "@apps/backend/modules/fcm/services/consumer-fcm-token.service";
 import { ConsumerFcmPushService } from "@apps/backend/modules/fcm/services/consumer-fcm-push.service";
 import { ConsumerOrderFcmPushService } from "@apps/backend/modules/fcm/services/consumer-order-fcm-push.service";
@@ -19,7 +20,7 @@ import { SellerMorningSummaryService } from "@apps/backend/modules/fcm/services/
  * - 환경변수 미설정 시 비활성화 상태로 동작 (오류 없이 skip)
  */
 @Module({
-  imports: [ConfigModule, DatabaseModule],
+  imports: [ConfigModule, DatabaseModule, OpsAlertModule],
   providers: [
     FcmService,
     ConsumerFcmTokenService,

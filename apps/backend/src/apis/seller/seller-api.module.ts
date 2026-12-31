@@ -4,6 +4,7 @@ import { ChatModule } from "@apps/backend/modules/chat/chat.module";
 import { SellerChatController } from "@apps/backend/apis/seller/controllers/chat.controller";
 import { Module } from "@nestjs/common";
 import { AuthModule } from "@apps/backend/modules/auth/auth.module";
+import { LoginSessionModule } from "@apps/backend/modules/login-session/login-session.module";
 import { ProductModule } from "@apps/backend/modules/product/product.module";
 import { SellerProductController } from "./controllers/product.controller";
 import { BusinessModule } from "@apps/backend/modules/business/business.module";
@@ -48,6 +49,7 @@ import { SellerActAsController } from "@apps/backend/apis/seller/controllers/act
     QuoteRequestModule,
     UploadModule,
     AuthModule,
+    LoginSessionModule,
     BusinessModule,
     SellerHomeModule,
     StoreModule,

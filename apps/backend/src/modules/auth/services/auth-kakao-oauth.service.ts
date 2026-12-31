@@ -434,7 +434,10 @@ export class AuthKakaoOauthService {
     const kakaoTerms = resolveKakaoAgreedTerms(AUDIENCE.CONSUMER, ticket.terms);
 
     // 1. 필수 약관 동의 여부 검증
-    if (!kakaoTerms.allRequired && (!agreedToTerms || !agreedToPrivacy || !agreedToThirdParty)) {
+    if (
+      !kakaoTerms.allRequired &&
+      (!agreedToTerms || !agreedToPrivacy || !agreedToThirdParty || !agreedToAge14)
+    ) {
       throw new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     }
 
@@ -481,7 +484,7 @@ export class AuthKakaoOauthService {
             name: trimmedName,
             nickname: buildInitialNickname(),
             isPhoneVerified: true,
-            ageConfirmedAt: agreedToAge14 === true || kakaoTerms.age14 ? new Date() : null,
+            ageConfirmedAt: now, // 만 14세 확인 — 위에서 필수로 걸렀다(카카오 동의 또는 화면 체크, 법무 LG-02)
             lastLoginAt: now,
           },
         });
@@ -520,7 +523,7 @@ export class AuthKakaoOauthService {
     const kakaoTerms = resolveKakaoAgreedTerms(AUDIENCE.SELLER, ticket.terms);
 
     // 1. 필수 약관 동의 여부 검증
-    if (!kakaoTerms.allRequired && (!agreedToTerms || !agreedToPrivacy)) {
+    if (!kakaoTerms.allRequired && (!agreedToTerms || !agreedToPrivacy || !agreedToAge14)) {
       throw new BadRequestException(AUTH_ERROR_MESSAGES.REQUIRED_TERMS_NOT_AGREED);
     }
 
@@ -567,7 +570,7 @@ export class AuthKakaoOauthService {
             name: trimmedName,
             nickname: buildInitialNickname(),
             isPhoneVerified: true,
-            ageConfirmedAt: agreedToAge14 === true || kakaoTerms.age14 ? new Date() : null,
+            ageConfirmedAt: now, // 만 14세 확인 — 위에서 필수로 걸렀다(카카오 동의 또는 화면 체크, 법무 LG-02)
             lastLoginAt: now,
             sellerVerificationStatus: "REGISTERED",
           },

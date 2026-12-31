@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   Patch,
+  Post,
   Query,
   Request,
   UseGuards,
@@ -16,7 +17,13 @@ import { Auth } from "@apps/backend/modules/auth/decorators/auth.decorator";
 import { SwaggerResponse } from "@apps/backend/common/decorators/swagger-response.decorator";
 import { SwaggerAuthResponses } from "@apps/backend/common/decorators/swagger-auth-responses.decorator";
 import { PaginationMetaResponseDto } from "@apps/backend/common/dto/pagination-response.dto";
-import { AUDIENCE, AUTH_ERROR_MESSAGES } from "@apps/backend/modules/auth/constants/auth.constants";
+import {
+  AUDIENCE,
+  AUTH_ERROR_MESSAGES,
+  AUTH_SUCCESS_MESSAGES,
+} from "@apps/backend/modules/auth/constants/auth.constants";
+import { createMessageObject } from "@apps/backend/common/utils/message.util";
+import { LoginSessionService } from "@apps/backend/modules/login-session/services/login-session.service";
 import { AuthenticatedUser } from "@apps/backend/modules/auth/types/auth.types";
 import { AdminManagementService } from "@apps/backend/modules/admin-management/services/admin-management.service";
 import {
@@ -51,7 +58,10 @@ import { HumanAdminGuard } from "@apps/backend/modules/auth/guards/human-admin.g
 @Controller(`${AUDIENCE.ADMIN}/admin-management`)
 @Auth({ isPublic: false, audiences: [AUDIENCE.ADMIN] })
 export class AdminManagementController {
-  constructor(private readonly adminManagementService: AdminManagementService) {}
+  constructor(
+    private readonly adminManagementService: AdminManagementService,
+    private readonly loginSessionService: LoginSessionService,
+  ) {}
 
   private assertHumanAdmin(user: AuthenticatedUser) {
     if (user.isApiKey) {
@@ -124,5 +134,23 @@ export class AdminManagementController {
   @SwaggerAuthResponses()
   async listAccounts(@Query() query: AdminAccountListQueryDto) {
     return await this.adminManagementService.listAccounts(query);
+  }
+
+  @Post("accounts/:id/end-logins")
+  @UseGuards(HumanAdminGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 관리자의 모든 기기 로그인 끊기",
+    description:
+      "그 관리자가 하고 있던 가게 대신 입력도 끝납니다. 내 계정이면 이 화면도 로그아웃됩니다.",
+  })
+  @SwaggerResponse(200, { dataExample: createMessageObject(AUTH_SUCCESS_MESSAGES.LOGINS_ENDED) })
+  @SwaggerAuthResponses()
+  @SwaggerResponse(404, {
+    dataExample: createMessageObject(AUTH_ERROR_MESSAGES.LOGIN_END_ACCOUNT_NOT_FOUND),
+  })
+  async endLogins(@Param("id") id: string) {
+    await this.loginSessionService.endAll(AUDIENCE.ADMIN, id);
+    return createMessageObject(AUTH_SUCCESS_MESSAGES.LOGINS_ENDED);
   }
 }
