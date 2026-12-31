@@ -186,6 +186,43 @@ describe("SearchTrendService — 요즘 뜨는 검색어", () => {
     expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(1 + REQUESTS_PER_REFRESH);
   });
 
+  it("네이버가 잠깐 500을 주면 그 요청만 다시 해 보고 순위를 만든다", async () => {
+    const temporary = new NaverSearchTrendError("naver search-trend HTTP 400 500", 400, "500");
+    // 첫 요청은 두 번, 셋째 요청은 한 번(연결 끊김) 실패한 뒤 답이 온다
+    vi.mocked(fetchNaverSearchTrend)
+      .mockRejectedValueOnce(temporary)
+      .mockRejectedValueOnce(temporary)
+      .mockImplementationOnce(async (body) => fakeResponse(body))
+      .mockImplementationOnce(async (body) => fakeResponse(body))
+      .mockRejectedValueOnce(new Error("fetch failed"));
+    const service = withKeys();
+    await Promise.all([service.refresh(NOW), settle()]);
+    expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(REQUESTS_PER_REFRESH + 3);
+    expect(service.getTrends(NOW).items).toHaveLength(10);
+    expect(SentryUtil.captureExceptionThrottled).not.toHaveBeenCalled();
+  });
+
+  it("계속 500이면 정한 횟수만 해 보고 멈추며, 가진 목록이 없으면 10분 뒤 다시 받는다", async () => {
+    vi.mocked(fetchNaverSearchTrend).mockRejectedValue(
+      new NaverSearchTrendError("naver search-trend HTTP 400 500", 400, "500"),
+    );
+    const service = withKeys();
+    await Promise.all([service.refresh(NOW), settle()]);
+    expect(fetchNaverSearchTrend).toHaveBeenCalledTimes(SEARCH_TREND_TUNING.REQUEST_TRIES);
+    expect(SentryUtil.captureExceptionThrottled).toHaveBeenCalledTimes(1);
+
+    vi.mocked(fetchNaverSearchTrend).mockClear();
+    vi.mocked(fetchNaverSearchTrend).mockImplementation(async (body) => fakeResponse(body));
+    service.getTrends(new Date(NOW.getTime() + 9 * 60 * 1000));
+    await settle();
+    expect(fetchNaverSearchTrend).not.toHaveBeenCalled();
+
+    const later = new Date(NOW.getTime() + 11 * 60 * 1000);
+    service.getTrends(later);
+    await settle();
+    expect(service.getTrends(later).items).toHaveLength(10);
+  });
+
   it("답은 왔는데 순위가 비면 지난 목록을 두고 30분 뒤 다시 받는다", async () => {
     const service = withKeys();
     await Promise.all([service.refresh(NOW), settle()]);
