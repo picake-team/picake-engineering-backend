@@ -91,12 +91,24 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
   it("동네와 찾는 말을 함께 적으면 그 동네에서 맞는 것만", async () => {
     const { suwon, gangnam } = await setup();
     const suwonRice = ["꽃다발 떡케이크", "환갑 2단 떡케이크"];
-    for (const search of ["수원 떡케이크", "수원떡케이크", "떡케이크 수원 장안구"]) {
+    for (const search of [
+      "수원 떡케이크",
+      "수원떡케이크",
+      "떡케이크 수원 장안구",
+      "수원역 떡케이크",
+    ]) {
       expect(await productNames(search), search).toEqual(suwonRice);
       expect(await storeIds(search), search).toEqual([suwon]);
     }
     expect(await productNames("강남 떡케이크")).toEqual(["콩가루 떡케이크"]);
     expect(await storeIds("강남 레터링")).toEqual([gangnam]);
+    // 가게 이름에 동네를 붙여도 그 가게 상품이 모두 나온다
+    const all = ["꽃다발 떡케이크", "진주 장식 상자", "환갑 2단 떡케이크"];
+    for (const search of ["마음샘플케이크 수원", "수원 마음 샘플 케이크", "장안구 마음샘플"]) {
+      expect(await productNames(search), search).toEqual(all);
+      expect(await storeIds(search), search).toEqual([suwon]);
+    }
+    expect(await productNames("강남 마음샘플케이크")).toEqual([]);
     // 서로 다른 동네를 같이 적으면 둘 다에 드는 가게가 없다
     expect(await productNames("수원 강남")).toEqual([]);
   });
@@ -110,5 +122,29 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
     ]);
     // 진주(펄)는 진주시로 보지 않는다
     expect(await productNames("진주")).toEqual(["진주 장식 상자"]);
+  });
+
+  it("다르게 적는 같은 말도 찾는다 (떡케익 = 떡케이크, 앙금꽃 = 앙금플라워)", async () => {
+    const { suwon, gangnam } = await setup();
+    const named = await storeWith("꽃결케익", "부산 해운대구 우동 1", [
+      "앙금플라워 한 송이",
+      "딸기 떡케익",
+    ]);
+    const rice = ["꽃다발 떡케이크", "딸기 떡케익", "콩가루 떡케이크", "환갑 2단 떡케이크"];
+    for (const search of ["떡케익", "떡케이크"]) {
+      expect(await productNames(search), search).toEqual(rice);
+      expect(await storeIds(search), search).toEqual([suwon, gangnam, named].sort());
+    }
+    expect(await productNames("수원 떡케익")).toEqual(["꽃다발 떡케이크", "환갑 2단 떡케이크"]);
+    // 붙여 쓴 말
+    expect(await productNames("환갑떡케이크")).toEqual(["환갑 2단 떡케이크"]);
+    expect(await productNames("수원꽃다발떡케익")).toEqual(["꽃다발 떡케이크"]);
+    expect(await productNames("수제떡케이크")).toEqual(rice);
+    // 뒤에 흔히 붙이는 말
+    expect(await productNames("떡케이크 전문점 추천")).toEqual(rice);
+    expect(await productNames("앙금꽃")).toEqual(["앙금플라워 한 송이"]);
+    // 가게 이름도 다르게 적어 찾는다
+    expect(await storeIds("꽃결케이크")).toEqual([named]);
+    expect(await productNames("꽃결케이크")).toEqual(["딸기 떡케익", "앙금플라워 한 송이"]);
   });
 });

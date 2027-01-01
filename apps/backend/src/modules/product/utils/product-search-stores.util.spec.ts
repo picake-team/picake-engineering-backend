@@ -9,6 +9,7 @@ describe("splitRegionWord — 붙여 쓴 동네와 찾는 말", () => {
     ["수원케이크", "수원", "케이크"],
     ["강남레터링케이크", "강남", "레터링케이크"],
     ["강남구생일", "강남구", "생일"],
+    ["수원역", "수원", ""],
   ])("%s → %s + %s", (word, region, rest) => {
     expect(splitRegionWord(word)).toEqual({ region, rest });
   });
