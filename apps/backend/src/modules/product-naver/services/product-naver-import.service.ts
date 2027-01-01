@@ -14,6 +14,7 @@ import {
   NaverBookingItem,
   NaverBookingOption,
   toNaverImageUrl,
+  toSmartstoreImageUrl,
 } from "@apps/backend/modules/naver-place/utils/naver-booking-parser.util";
 import {
   detectSizeHint,
@@ -229,7 +230,7 @@ export class ProductNaverImportService {
 
   /**
    * 사장님이 올린 스마트스토어 엑셀에 적힌 사진을 Picake 저장소로 옮긴다(네이버 매장 연결 없이).
-   * 주소를 화면에서 받으므로 네이버 이미지 서버 주소만 통과시킨다(`downloadImage`도 다시 보고, 다른 주소로 넘기는 응답은 따라가지 않음).
+   * 주소를 화면에서 받으므로 스마트스토어 사진 서버 것만 통과시킨다(다른 주소로 넘기는 응답은 `downloadImage`가 따라가지 않음).
    */
   async importSmartstoreFileImagesForSeller(
     storeId: string,
@@ -238,7 +239,7 @@ export class ProductNaverImportService {
   ): Promise<ImportNaverImagesResponseDto> {
     await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub);
     return await this.copyImages(
-      imageUrls.map(toNaverImageUrl),
+      imageUrls.map(toSmartstoreImageUrl),
       imageUrls.map((_, index) => index),
     );
   }

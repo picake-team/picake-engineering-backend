@@ -243,7 +243,7 @@ export class ImportNaverImagesRequestDto {
 export class ImportSmartstoreFileImagesRequestDto {
   @ApiProperty({
     description:
-      "사장님이 올린 스마트스토어 엑셀에 적힌 사진 주소. 네이버 이미지 서버(`https://….pstatic.net`) 주소만 옮기고, 나머지는 `failedIndexes`로 알려 준다",
+      "사장님이 올린 스마트스토어 엑셀에 적힌 사진 주소. 스마트스토어 사진 서버(`https://shop-phinf.pstatic.net/`) 것만 옮기고, 나머지는 `failedIndexes`로 알려 준다",
     example: ["https://shop-phinf.pstatic.net/20270102_1/cake.jpg"],
     type: [String],
     maxItems: SMARTSTORE_FILE_IMAGE_MAX,

@@ -281,7 +281,7 @@ describe("네이버 상품 가져오기·연결 (integration)", () => {
   });
 
   describe("스마트스토어 엑셀로 가져오기 — 네이버 매장을 연결하지 않은 스토어도 된다", () => {
-    it("엑셀에 적힌 사진은 네이버 이미지 주소만 옮기고 나머지는 실패로 알려 준다", async () => {
+    it("엑셀에 적힌 사진은 스마트스토어 사진 서버 것만 옮기고 나머지는 실패로 알려 준다", async () => {
       const { store, user } = await setup(false);
       const { importService, naverBookingService, uploadService } = build();
 
