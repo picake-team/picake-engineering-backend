@@ -91,7 +91,12 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
   it("동네와 찾는 말을 함께 적으면 그 동네에서 맞는 것만", async () => {
     const { suwon, gangnam } = await setup();
     const suwonRice = ["꽃다발 떡케이크", "환갑 2단 떡케이크"];
-    for (const search of ["수원 떡케이크", "수원떡케이크", "떡케이크 수원 장안구"]) {
+    for (const search of [
+      "수원 떡케이크",
+      "수원떡케이크",
+      "떡케이크 수원 장안구",
+      "수원역 떡케이크",
+    ]) {
       expect(await productNames(search), search).toEqual(suwonRice);
       expect(await storeIds(search), search).toEqual([suwon]);
     }

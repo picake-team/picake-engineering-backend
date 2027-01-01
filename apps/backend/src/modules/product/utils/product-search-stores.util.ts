@@ -18,13 +18,14 @@ const MAX_WORDS = 6;
 type WordParts = { region: string; rest: string };
 
 /**
- * 한 말을 동네와 나머지로 나눈다: "수원떡케이크" → 수원 + 떡케이크, "장안구" → 장안구.
+ * 한 말을 동네와 나머지로 나눈다: "수원떡케이크" → 수원 + 떡케이크, "장안구" → 장안구, "수원역" → 수원.
  * 붙여 쓴 말은 뒤가 찾는 말다울 때만 나눈다 — "고양이케이크"(고양 + 이케이크)는 나누지 않는다
  */
 export function splitRegionWord(word: string): WordParts {
   const region = regionNameAtStart(word);
   if (!region) return { region: word, rest: "" };
   const rest = word.slice(region.length);
+  if (rest === "역") return { region, rest: "" };
   const restBase = rest.replace(/(케이크|케익)$/, "");
   const searchable =
     rest !== restBase
