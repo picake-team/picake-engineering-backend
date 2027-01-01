@@ -110,13 +110,16 @@ function typedWords(keyword: string): string[] {
  */
 export function productSearchWords(keyword: string): string[] {
   const trimmed = keyword.trim();
-  const words = new Set<string>();
-  for (const word of typedWords(trimmed)) {
-    if (!word || isGenericCakeWord(word)) continue;
-    // "곰인형케이크" → 곰인형. 한 글자만 남으면(떡케이크 → 떡) 엉뚱한 이름에 걸려 그대로 둔다
-    const base = word.replace(CAKE_TAIL, "");
-    words.add(base.length >= 2 ? base : word);
-  }
+  const typed = typedWords(trimmed).filter((word) => word && !CAKE_WORDS.has(word));
+  // "떡케이크 추천"은 떡케이크만. "선물 케이크"처럼 흔히 붙이는 말만 남으면 그 말로 찾는다
+  const specific = typed.filter((word) => !FILLER_WORDS.has(word));
+  const words = new Set(
+    (specific.length > 0 ? specific : typed).map((word) => {
+      // "곰인형케이크" → 곰인형. 한 글자만 남으면(떡케이크 → 떡) 엉뚱한 이름에 걸려 그대로 둔다
+      const base = word.replace(CAKE_TAIL, "");
+      return base.length >= 2 ? base : word;
+    }),
+  );
   const list = [...words].slice(0, MAX_SEARCH_WORDS);
   return list.length === 1 && list[0] === trimmed ? [] : list;
 }
