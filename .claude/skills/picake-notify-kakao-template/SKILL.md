@@ -5,7 +5,7 @@ description: 카카오 알림톡 템플릿을 SOLAPI에 등록·검수 요청할
 
 # 카카오 알림톡 템플릿 등록 (SOLAPI)
 
-Picake는 SOLAPI를 통해 카카오 알림톡을 발송합니다. 템플릿은 주문 흐름, 견적(기획 I-46 "견적 도착"·"견적 마감"), 채팅(기획 I-11 "답변 도착"·"새 문의")이 있고 모두 발송 코드에 연결돼 있습니다(2026-11-14 기준. 사장님 "새 예약"·"입금 확인"은 2027-01-02 코드만 있고 등록·검수 전). 개수·상태는 SOLAPI 목록이나 `alimtalk-check-*` 태그로 확인합니다. 이 skill은 **새 템플릿을 기존 템플릿과 형식·톤을 맞춰 등록하고, 검수(승인요청)까지 제출**하는 절차입니다.
+Picake는 SOLAPI를 통해 카카오 알림톡을 발송합니다. 템플릿은 주문 흐름, 견적(기획 I-46 "견적 도착"·"견적 마감"), 채팅(기획 I-11 "답변 도착"·"새 문의")이 있고 모두 발송 코드에 연결돼 있습니다(2026-11-14 기준. 사장님 "새 예약"·"입금 확인"은 2027-01-02 등록하고 검수를 요청함 — 승인되면 서버가 저절로 보내기 시작한다). 개수·상태는 SOLAPI 목록이나 `alimtalk-check-*` 태그로 확인합니다. 이 skill은 **새 템플릿을 기존 템플릿과 형식·톤을 맞춰 등록하고, 검수(승인요청)까지 제출**하는 절차입니다.
 
 ## 0. 연결 확인
 
@@ -28,7 +28,7 @@ Picake는 SOLAPI를 통해 카카오 알림톡을 발송합니다. 템플릿은 
    - 주문: `apps/backend/src/modules/notification/constants/user-order-alimtalk.constants.ts`(`USER_ORDER_ALIMTALK_TEMPLATE_IDS`, 버튼 주소 `USER_ORDER_ALIMTALK_BUTTON_URLS`)
    - 견적: `apps/backend/src/modules/quote-request/constants/quote.constants.ts`(`QUOTE_ALIMTALK_TEMPLATE_IDS`)
    - 채팅: `apps/backend/src/modules/chat/constants/chat.constants.ts`(`CHAT_ALIMTALK_TEMPLATE_IDS`)
-   - 사장님 주문(새 예약·입금 확인, 기획 I-38): `apps/backend/src/modules/notification/constants/seller-order-alimtalk.constants.ts`(`SELLER_ORDER_ALIMTALK_TEMPLATE_IDS` — 빈 값이면 보내지 않음. 검수를 통과하면 ID를 넣고 배포)
+   - 사장님 주문(새 예약·입금 확인, 기획 I-38): `apps/backend/src/modules/notification/constants/seller-order-alimtalk.constants.ts`(`SELLER_ORDER_ALIMTALK_TEMPLATE_IDS` — 등록하고 나온 ID를 승인 전에 넣어 두었고, 보내기 전에 승인됐는지 물어봄. 빈 값이면 보내지 않음)
    - 워크플로로 등록한 템플릿 원문: `apps/backend/scripts/alimtalk-templates/templates.json`
 2. `mcp__solapi__list_kakao_templates` (또는 `get_kakao_template`으로 특정 템플릿) — 실제 SOLAPI에 등록된 원본 구조(JSON) 확인.
 
@@ -67,4 +67,6 @@ Picake는 SOLAPI를 통해 카카오 알림톡을 발송합니다. 템플릿은 
 - 필요하면 버튼 주소 상수 추가. **버튼 주소에 새 경로가 생기면 앱으로 열리는지** web 레포 skill `picake-link-app-deep-links`(앱 레포 경로 목록·아이폰 `picake://` 넘기기)를 같이 본다
 - 발송 트리거(배치/훅) 코드 작성
 
-은 별도 구현 작업이며, 사용자가 코드 작업을 요청하면 그때 진행합니다 (승인은 보통 카카오 검수에 시간이 걸리므로 템플릿 등록과 코드 연동을 같은 턴에 끝내지 않아도 됩니다).
+승인을 기다렸다가 다시 배포하지 않으려면 등록하고 나온 ID를 바로 넣고, 보내기 전에 `SolapiService.isAlimtalkTemplateApproved(templateId)`를 확인합니다(2027-01-02 사장님 주문 알림톡부터. 승인 전이면 기다리고 10분에 한 번만 물으며, 승인되면 남아 있는 것부터 저절로 보냅니다). 반려되면 문구를 고쳐 새로 등록하고 ID를 바꿔 배포합니다.
+
+코드 연동은 별도 구현 작업이며, 사용자가 코드 작업을 요청하면 그때 진행합니다 (승인은 보통 카카오 검수에 시간이 걸리므로 템플릿 등록과 코드 연동을 같은 턴에 끝내지 않아도 됩니다).

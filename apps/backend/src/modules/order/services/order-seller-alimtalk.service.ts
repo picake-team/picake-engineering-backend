@@ -45,6 +45,7 @@ type OrderRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
  * - 앱 알림을 받을 기기가 없으면 바로(1분 안에), 있으면 60분이 지나도 그대로일 때 한 번
  * - 그사이 사장님이 처리했으면 보내지 않는다. 밤 9시~아침 8시는 아침까지 미룬다(채팅 알림톡과 같음)
  * - 주문 알림을 끈 스토어, 예시 스토어·심사용 가게, 정지·탈퇴한 사장님에게는 보내지 않는다
+ * - 카카오 검수가 끝나기 전에는 기다린다(시각을 적지 않음). 승인되면 그때 남아 있는 예약부터 저절로 보낸다
  * - 보내기 전에 보낸 시각을 먼저 적어(조건부 update) 두 번 보내지 않는다. 실패해도 다시 보내지 않는다
  */
 @Injectable()
@@ -53,7 +54,7 @@ export class OrderSellerAlimtalkService implements OnModuleInit, OnModuleDestroy
   private running = false;
   private sentDay = "";
   private sentCount = 0;
-  /** 시험에서 바꿔 넣는다(카카오 승인 전에는 빈 값이라 아무것도 보내지 않음) */
+  /** 시험에서 바꿔 넣는다 */
   templateIds: { NEW_RESERVATION: string; DEPOSIT_REPORTED: string } =
     SELLER_ORDER_ALIMTALK_TEMPLATE_IDS;
 
@@ -104,9 +105,16 @@ export class OrderSellerAlimtalkService implements OnModuleInit, OnModuleDestroy
     }
   }
 
+  private templateId(kind: Kind): string {
+    return kind === "REQUEST"
+      ? this.templateIds.NEW_RESERVATION
+      : this.templateIds.DEPOSIT_REPORTED;
+  }
+
   private async sendDue(kind: Kind, domain: string, now: Date): Promise<number> {
     const rows = await this.candidates(kind, now);
     if (rows.length === 0) return 0;
+    if (!(await this.solapi.isAlimtalkTemplateApproved(this.templateId(kind), now))) return 0;
     const sellerIds = [...new Set(rows.map((r) => r.store.sellerId))];
     const devices = await this.prisma.sellerFcmToken.groupBy({
       by: ["sellerId"],
@@ -202,8 +210,7 @@ export class OrderSellerAlimtalkService implements OnModuleInit, OnModuleDestroy
     try {
       await this.solapi.sendAlimtalk({
         to: row.store.seller.phone,
-        templateId:
-          kind === "REQUEST" ? this.templateIds.NEW_RESERVATION : this.templateIds.DEPOSIT_REPORTED,
+        templateId: this.templateId(kind),
         // 잠금 화면에 보일 수 있어 손님 이름·연락처는 넣지 않는다(앱 알림과 같음)
         variables: {
           "#{스토어명}": row.store.name,
