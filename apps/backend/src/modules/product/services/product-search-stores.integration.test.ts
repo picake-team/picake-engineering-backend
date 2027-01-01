@@ -97,6 +97,13 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
     }
     expect(await productNames("강남 떡케이크")).toEqual(["콩가루 떡케이크"]);
     expect(await storeIds("강남 레터링")).toEqual([gangnam]);
+    // 가게 이름에 동네를 붙여도 그 가게 상품이 모두 나온다
+    const all = ["꽃다발 떡케이크", "진주 장식 상자", "환갑 2단 떡케이크"];
+    for (const search of ["마음샘플케이크 수원", "수원 마음 샘플 케이크", "장안구 마음샘플"]) {
+      expect(await productNames(search), search).toEqual(all);
+      expect(await storeIds(search), search).toEqual([suwon]);
+    }
+    expect(await productNames("강남 마음샘플케이크")).toEqual([]);
     // 서로 다른 동네를 같이 적으면 둘 다에 드는 가게가 없다
     expect(await productNames("수원 강남")).toEqual([]);
   });

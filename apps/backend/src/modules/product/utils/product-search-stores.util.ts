@@ -44,11 +44,15 @@ export async function findSearchStores(
 ): Promise<ProductSearchStores> {
   const trimmed = keyword.trim();
   if (!trimmed) return { namedStoreIds: [], region: null };
-  const [namedStoreIds, region] = await Promise.all([
+  const [named, region] = await Promise.all([
     findNamedStoreIds(prisma, trimmed),
     findRegionStores(prisma, trimmed),
   ]);
-  return { namedStoreIds, region };
+  // "마음샘플케이크 수원"·"장안구 마음샘플": 동네를 뺀 말이 그 동네 가게의 이름이면 그 가게
+  const namedInRegion = region?.rest
+    ? (await findNamedStoreIds(prisma, region.rest)).filter((id) => region.storeIds.includes(id))
+    : [];
+  return { namedStoreIds: [...new Set([...named, ...namedInRegion])], region };
 }
 
 /** 검색어로 이름이 시작하는 가게 (띄어쓰기는 보지 않는다: "마음 샘플" = "마음샘플케이크") */
