@@ -10,6 +10,7 @@ import {
   IsValidStoreNameConstraint,
   IsValidStorePhoneNumberConstraint,
 } from "@apps/backend/modules/store/decorators/validators.decorator";
+import type { StoreWeekdayHours } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 
 /**
  * 스토어 등록·수정 폼에 채울 수 있는 값 (값이 없으면 null)
@@ -59,15 +60,16 @@ export function extractInstagramId(url: string | null): string | null {
 const toPicakeTime = (hhmm: string) => (hhmm === "24:00" ? "00:00" : hhmm);
 
 /**
- * 네이버 요일별 영업시간을 Picake 표준 영업시간(시작·종료 1개)과 정기 휴무 요일로 바꾼다.
+ * 네이버 요일별 영업시간을 Picake 표준 영업시간(시작·종료 1개)·표준과 다른 요일·정기 휴무 요일로 바꾼다.
  * 영업 캘린더 반영(I-10 3단계)에서 판매자에게 보여 줄 제안값으로 쓴다. 자동으로 저장하지 않는다.
- * - 가장 많은 요일이 쓰는 시간대를 표준으로 잡는다.
- * - 표준과 다른 요일, 30분 단위가 아닌 시간, 자정 넘김, 브레이크타임은 경고로 알린다.
+ * - 가장 많은 요일이 쓰는 시간대를 표준으로 잡고, 나머지 요일은 `weekdayHours`로 준다.
+ * - 30분 단위가 아닌 시간, 자정 넘김, 브레이크타임은 경고로 알린다.
  */
 export function mapNaverBusinessHours(info: NaverPlaceInfo): {
   weeklyClosedWeekdays: number[] | null;
   standardOpenTime: string | null;
   standardCloseTime: string | null;
+  weekdayHours: StoreWeekdayHours[];
   warnings: string[];
 } {
   const warnings: string[] = [];
@@ -103,6 +105,7 @@ export function mapNaverBusinessHours(info: NaverPlaceInfo): {
       weeklyClosedWeekdays: null,
       standardOpenTime: null,
       standardCloseTime: null,
+      weekdayHours: [],
       warnings,
     };
   }
@@ -123,21 +126,25 @@ export function mapNaverBusinessHours(info: NaverPlaceInfo): {
 
   let standardOpenTime: string | null = null;
   let standardCloseTime: string | null = null;
+  const weekdayHours: StoreWeekdayHours[] = [];
   if (standard) {
     const [open, close] = standard.split("-");
     const invalid = [open, close].filter((t) => !STORE_BUSINESS_TIME_HHMM_REGEX.test(t));
-    if (invalid.length) {
-      warnings.push(NAVER_PLACE_PREFILL_WARNINGS.HOURS_NOT_30_MIN(invalid.join(", ")));
-    } else {
+    if (!invalid.length) {
       standardOpenTime = open;
       standardCloseTime = close;
+      for (const [weekday, window] of [...windowByWeekday].sort(([a], [b]) => a - b)) {
+        if (window === standard) continue;
+        const [openTime, closeTime] = window.split("-");
+        if ([openTime, closeTime].every((t) => STORE_BUSINESS_TIME_HHMM_REGEX.test(t))) {
+          weekdayHours.push({ weekday, openTime, closeTime });
+        } else {
+          invalid.push(`${WEEKDAY_LABELS[weekday]}요일 ${openTime}~${closeTime}`);
+        }
+      }
     }
-
-    const differentDays = [...windowByWeekday.entries()]
-      .filter(([, window]) => window !== standard)
-      .map(([w, window]) => `${WEEKDAY_LABELS[w]}요일 ${window.replace("-", "~")}`);
-    if (differentDays.length) {
-      warnings.push(NAVER_PLACE_PREFILL_WARNINGS.HOURS_DIFFER_BY_DAY(differentDays.join(", ")));
+    if (invalid.length) {
+      warnings.push(NAVER_PLACE_PREFILL_WARNINGS.HOURS_NOT_30_MIN(invalid.join(", ")));
     }
   }
 
@@ -145,6 +152,7 @@ export function mapNaverBusinessHours(info: NaverPlaceInfo): {
     weeklyClosedWeekdays: [...closedWeekdays].sort((a, b) => a - b),
     standardOpenTime,
     standardCloseTime,
+    weekdayHours,
     warnings,
   };
 }
