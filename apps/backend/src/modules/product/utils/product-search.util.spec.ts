@@ -7,7 +7,9 @@ import {
 import {
   buildProductKeywordOrConditions,
   buildProductKeywordSearchSqlCondition,
+  getProductSearchTagVariants,
   productSearchWords,
+  searchSpellings,
 } from "@apps/backend/modules/product/utils/product-search.util";
 
 describe("검색어가 당일픽업 분류로 이어질 때(기획 I-01)", () => {
@@ -46,6 +48,10 @@ describe("productSearchWords — 여러 말로 찾기(12-23)", () => {
     expect(productSearchWords("곰인형케이크")).toEqual(["곰인형"]);
     expect(productSearchWords("#빈티지 하트")).toEqual(["빈티지", "하트"]);
     expect(productSearchWords("딸기 딸기 케이크")).toEqual(["딸기"]);
+    expect(productSearchWords("떡케이크 추천")).toEqual(["떡케이크"]);
+    expect(productSearchWords("선물용 꽃 케이크 파는 곳")).toEqual(["꽃"]);
+    // 흔히 붙이는 말만 남으면 그 말로 찾는다
+    expect(productSearchWords("선물 케이크")).toEqual(["선물"]);
   });
 
   it("한 말이거나 남는 말이 없으면 빈 배열(친 말 그대로만 찾는다)", () => {
@@ -60,8 +66,41 @@ describe("productSearchWords — 여러 말로 찾기(12-23)", () => {
     expect(productSearchWords("쑥 떡케이크")).toEqual(["쑥", "떡케이크"]);
   });
 
+  it("붙여 쓴 떡케이크는 앞말과 떡케이크로 나눈다(2027-01-02)", () => {
+    expect(productSearchWords("환갑떡케이크")).toEqual(["환갑", "떡케이크"]);
+    expect(productSearchWords("#2단떡케익")).toEqual(["2단", "떡케익"]);
+    // 앞말이 거르는 힘이 없는 말이면 떡케이크만
+    expect(productSearchWords("수제떡케이크")).toEqual(["떡케이크"]);
+  });
+
   it("말은 여섯 개까지만 본다", () => {
     expect(productSearchWords("가 나 다 라 마 바 사 아")).toHaveLength(6);
+  });
+});
+
+describe("다르게 적는 같은 말(2027-01-02)", () => {
+  it("케익·케이크, 앙금꽃·앙금플라워를 서로 바꿔 본다", () => {
+    expect(searchSpellings("떡케익")).toEqual(["떡케익", "떡케이크"]);
+    expect(searchSpellings("떡케이크")).toEqual(["떡케이크", "떡케익"]);
+    expect(searchSpellings("앙금꽃 떡케익").sort()).toEqual(
+      ["앙금꽃 떡케익", "앙금꽃 떡케이크", "앙금플라워 떡케익", "앙금플라워 떡케이크"].sort(),
+    );
+    expect(searchSpellings("초코")).toEqual(["초코"]);
+  });
+
+  it("이름과 태그를 모두 그렇게 찾는다(목록 조건·정렬용 SQL 같게)", () => {
+    const names = buildProductKeywordOrConditions("떡케익").flatMap((c) =>
+      c.name && typeof c.name === "object" ? [c.name.contains] : [],
+    );
+    expect(names).toEqual(["떡케익", "떡케이크"]);
+    expect(getProductSearchTagVariants("떡케익")).toEqual([
+      "떡케익",
+      "#떡케익",
+      "떡케이크",
+      "#떡케이크",
+    ]);
+    const { values } = buildProductKeywordSearchSqlCondition("떡케익", "p");
+    expect(values).toEqual(expect.arrayContaining(["%떡케익%", "%떡케이크%", "#떡케이크"]));
   });
 });
 
