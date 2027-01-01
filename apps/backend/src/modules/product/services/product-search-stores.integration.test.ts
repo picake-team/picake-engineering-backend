@@ -136,6 +136,10 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
       expect(await storeIds(search), search).toEqual([suwon, gangnam, named].sort());
     }
     expect(await productNames("수원 떡케익")).toEqual(["꽃다발 떡케이크", "환갑 2단 떡케이크"]);
+    // 붙여 쓴 말
+    expect(await productNames("환갑떡케이크")).toEqual(["환갑 2단 떡케이크"]);
+    expect(await productNames("수원꽃다발떡케익")).toEqual(["꽃다발 떡케이크"]);
+    expect(await productNames("수제떡케이크")).toEqual(rice);
     expect(await productNames("앙금꽃")).toEqual(["앙금플라워 한 송이"]);
     // 가게 이름도 다르게 적어 찾는다
     expect(await storeIds("꽃결케이크")).toEqual([named]);

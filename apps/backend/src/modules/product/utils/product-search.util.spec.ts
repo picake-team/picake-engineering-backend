@@ -62,6 +62,13 @@ describe("productSearchWords — 여러 말로 찾기(12-23)", () => {
     expect(productSearchWords("쑥 떡케이크")).toEqual(["쑥", "떡케이크"]);
   });
 
+  it("붙여 쓴 떡케이크는 앞말과 떡케이크로 나눈다(2027-01-02)", () => {
+    expect(productSearchWords("환갑떡케이크")).toEqual(["환갑", "떡케이크"]);
+    expect(productSearchWords("#2단떡케익")).toEqual(["2단", "떡케익"]);
+    // 앞말이 거르는 힘이 없는 말이면 떡케이크만
+    expect(productSearchWords("수제떡케이크")).toEqual(["떡케이크"]);
+  });
+
   it("말은 여섯 개까지만 본다", () => {
     expect(productSearchWords("가 나 다 라 마 바 사 아")).toHaveLength(6);
   });

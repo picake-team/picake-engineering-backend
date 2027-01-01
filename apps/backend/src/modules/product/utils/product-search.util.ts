@@ -77,7 +77,20 @@ const PLACE_WORDS = new Set([
   "픽업",
 ]);
 const CAKE_TAIL = /(케이크|케익)$/;
+const JOINED_RICE_CAKE = /^(.+)(떡(?:케이크|케익))$/;
 const MAX_SEARCH_WORDS = 6;
+
+/**
+ * 띄어 쓴 말마다 하나씩. 붙여 쓴 "환갑떡케이크"는 환갑·떡케이크로 나눈다 — 끝의 케이크만 떼면 "환갑떡"이 남아
+ * "환갑 2단 떡케이크"를 찾지 못했다(2027-01-02)
+ */
+function typedWords(keyword: string): string[] {
+  return keyword.split(/\s+/).flatMap((typed) => {
+    const word = typed.replace(/^#/, "");
+    const joined = JOINED_RICE_CAKE.exec(word);
+    return joined ? [joined[1], joined[2]] : [word];
+  });
+}
 
 /**
  * 여러 말로 찾을 때 저마다 맞출 말: "초코 빈티지 케이크" → ["초코", "빈티지"].
@@ -86,8 +99,7 @@ const MAX_SEARCH_WORDS = 6;
 export function productSearchWords(keyword: string): string[] {
   const trimmed = keyword.trim();
   const words = new Set<string>();
-  for (const typed of trimmed.split(/\s+/)) {
-    const word = typed.replace(/^#/, "");
+  for (const word of typedWords(trimmed)) {
     if (!word || CAKE_WORDS.has(word)) continue;
     // "곰인형케이크" → 곰인형. 한 글자만 남으면(떡케이크 → 떡) 엉뚱한 이름에 걸려 그대로 둔다
     const base = word.replace(CAKE_TAIL, "");
