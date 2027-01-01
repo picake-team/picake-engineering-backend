@@ -54,7 +54,7 @@ describe("ErrorResponseInterceptor", () => {
     const log = vi.spyOn(LoggerUtil, "error").mockImplementation(() => undefined);
     const { host } = buildHost({
       method: "GET",
-      url: "/v1/consumer/orders/abc?latitude=37.5",
+      url: "/v1/consumer/orders/ord-xyz?latitude=37.5",
       route: { path: "/v1/consumer/orders/:id" },
     });
     const error = new Prisma.PrismaClientKnownRequestError(
@@ -68,7 +68,7 @@ describe("ErrorResponseInterceptor", () => {
     expect(line).toMatch(
       /^GET \/v1\/consumer\/orders\/:id 500 \[\S+\] PrismaClientKnownRequestError P2024: Timed out/,
     );
-    expect(line).not.toMatch(/latitude|abc|01099998888|01012345678/);
+    expect(line).not.toMatch(/latitude|ord-xyz|01099998888|01012345678/);
 
     filter.catch(new BadRequestException("bad"), host);
     expect(log).toHaveBeenCalledTimes(1);

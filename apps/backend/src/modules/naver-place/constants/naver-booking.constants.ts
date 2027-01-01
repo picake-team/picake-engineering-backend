@@ -16,8 +16,11 @@ export const NAVER_BOOKING_PORTA_ENDPOINT = "https://porta.place.naver.com/graph
 /** 네이버 예약 업체 ID·상품 ID 형식 (숫자만) */
 export const NAVER_BOOKING_ID_REGEX = /^\d{1,15}$/;
 
-/** 상품에 저장하는 네이버 연결 키: 예약 상품 ID, 또는 상품 안 옵션 하나는 "상품ID-o옵션ID" */
+/** 기존 상품에 나중에 연결할 수 있는 네이버 키: 예약 상품 ID, 또는 상품 안 옵션 하나는 "상품ID-o옵션ID" */
 export const NAVER_PRODUCT_LINK_KEY_REGEX = /^\d{1,15}(-o\d{1,15})?$/;
+
+/** 상품을 만들 때 함께 저장할 수 있는 네이버 키: 위 예약 키, 또는 스마트스토어 상품 "shop-상품번호" (같은 상품을 두 번 가져오지 않게) */
+export const NAVER_PRODUCT_CREATE_KEY_REGEX = /^(\d{1,15}(-o\d{1,15})?|shop-\d{1,15})$/;
 
 /** 옵션을 읽을 예약 시간을 찾는 기간 (오늘부터 며칠) */
 export const NAVER_BOOKING_SCHEDULE_LOOKAHEAD_DAYS = 30;
@@ -117,6 +120,10 @@ export const NAVER_BOOKING_ERROR_MESSAGES = {
 
 /** 상품 가져오기 경고 메시지 */
 export const NAVER_PRODUCT_WARNINGS = {
+  SMARTSTORE_BASIC:
+    "스마트스토어 상품은 이름·대표 사진·가격만 가져와요. 사이즈와 설명은 직접 확인해 주세요.",
+  SMARTSTORE_PARTIAL: (shown: number, total: number) =>
+    `스마트스토어 상품 ${total}개 중 네이버 매장 페이지에 보이는 ${shown}개만 가져올 수 있어요.`,
   NO_BOOKING:
     "이 네이버 매장은 네이버 예약을 쓰지 않아서 메뉴(이름·가격·설명)만 가져올 수 있어요. 옵션은 직접 입력해 주세요.",
   OPTIONS_UNAVAILABLE:

@@ -47,6 +47,7 @@ describe("네이버 상품 가져오기·연결 (integration)", () => {
           isRecommended: false,
         },
       ],
+      shop: { url: null, total: 0, items: [] },
       bookingBusinessId: "555",
       bookingBusinessTypeId: 6,
       ...over,
@@ -148,6 +149,105 @@ describe("네이버 상품 가져오기·연결 (integration)", () => {
     const detail = await importService.detailForSeller(store.id, "menu-0", user);
     expect(detail.suggestedSalePrice).toBe(30000);
     expect(detail.options).toEqual([]);
+  });
+
+  describe("스마트스토어 상품 (2027-01-02)", () => {
+    const shopInfo = (over: Partial<NaverPlaceInfo> = {}) =>
+      placeInfo({
+        bookingBusinessId: null,
+        shop: {
+          url: "https://smartstore.naver.com/sample",
+          total: 3,
+          items: [
+            {
+              productNo: "10000000001",
+              name: "샘플 생신 3호+1호 2단 떡케이크",
+              price: 180000,
+              imageUrl: "https://shop-phinf.pstatic.net/a.jpg",
+            },
+            {
+              productNo: "10000000002",
+              name: "샘플 꽃다발 떡케이크",
+              price: 140000,
+              imageUrl: "https://example.com/not-naver.jpg",
+            },
+          ],
+        },
+        ...over,
+      });
+
+    it("스마트스토어 상품을 먼저, 메뉴를 뒤에 보여 주고, 다 못 가져오면 몇 개인지 알린다", async () => {
+      const { prisma, store, user } = await setup();
+      const product = await createTestProduct(prisma, store.id, {
+        naverBizItemId: "shop-10000000002",
+      });
+      const { importService } = build(shopInfo());
+
+      const list = await importService.listForSeller(store.id, user);
+
+      expect(list.source).toBe(NaverProductSource.SMARTSTORE);
+      expect(list.items.map((i) => [i.itemKey, i.source, i.price])).toEqual([
+        ["shop-10000000001", NaverProductSource.SMARTSTORE, 180000],
+        ["shop-10000000002", NaverProductSource.SMARTSTORE, 140000],
+        ["menu-0", NaverProductSource.MENU, 30000],
+      ]);
+      expect(list.items[0]).toMatchObject({
+        priceText: "180,000원",
+        imageUrl: "https://shop-phinf.pstatic.net/a.jpg",
+        sizeHint: { displayName: "3호", description: "3호+1호 2단" },
+        linkedProduct: null,
+      });
+      // 네이버 이미지 서버가 아닌 주소는 쓰지 않고, 이미 가져온 상품은 알려 준다
+      expect(list.items[1]).toMatchObject({ imageUrl: null, linkedProduct: { id: product.id } });
+      expect(list.warnings).toHaveLength(2);
+      expect(list.warnings[1]).toContain("3개 중");
+    });
+
+    it("예약도 쓰는 매장은 예약 상품 뒤에 스마트스토어를 붙이고 메뉴는 넣지 않는다", async () => {
+      const { store, user } = await setup();
+      const { importService } = build(shopInfo({ bookingBusinessId: "555" }));
+      const list = await importService.listForSeller(store.id, user);
+      expect(list.source).toBe(NaverProductSource.BOOKING);
+      expect(list.items.map((i) => i.itemKey)).toEqual([
+        "1001",
+        "1002",
+        "shop-10000000001",
+        "shop-10000000002",
+      ]);
+    });
+
+    it("상세는 이름·가격·사진·이름에서 읽은 사이즈를 주고, 사진은 순번으로 옮긴다", async () => {
+      const { store, user } = await setup();
+      const { importService, naverBookingService } = build(shopInfo());
+
+      const detail = await importService.detailForSeller(store.id, "shop-10000000001", user);
+      expect(detail).toMatchObject({
+        source: NaverProductSource.SMARTSTORE,
+        name: "샘플 생신 3호+1호 2단 떡케이크",
+        suggestedSalePrice: 180000,
+        imageUrls: ["https://shop-phinf.pstatic.net/a.jpg"],
+        options: [],
+        sizeHint: { displayName: "3호", description: "3호+1호 2단" },
+      });
+      expect(detail.warnings).toHaveLength(1);
+
+      await importService.importImagesForSeller(store.id, "shop-10000000001", [0], user);
+      expect(naverBookingService.downloadImage).toHaveBeenLastCalledWith(
+        "https://shop-phinf.pstatic.net/a.jpg",
+      );
+    });
+
+    it("없는 상품은 404, 이미 만든 상품에 나중에 연결하는 것은 예약 상품만", async () => {
+      const { prisma, store, user } = await setup();
+      const { importService, linkService } = build(shopInfo());
+      await expect(importService.detailForSeller(store.id, "shop-1", user)).rejects.toThrow(
+        NotFoundException,
+      );
+      const product = await createTestProduct(prisma, store.id);
+      await expect(linkService.linkForSeller(product.id, "shop-10000000001", user)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
   });
 
   it("예약 상품 상세는 옵션을 사이즈 후보로 바꿔 준다", async () => {

@@ -39,6 +39,18 @@ const CAKE_WORDS = new Set([
   "수제",
   "맞춤",
 ]);
+/** 동네와 함께 쓰는, 거르는 힘이 없는 말 ("수원 케이크 맛집") */
+const PLACE_WORDS = new Set([
+  "맛집",
+  "추천",
+  "가게",
+  "매장",
+  "공방",
+  "전문점",
+  "전문",
+  "근처",
+  "픽업",
+]);
 const CAKE_TAIL = /(케이크|케익)$/;
 const MAX_SEARCH_WORDS = 6;
 
@@ -68,6 +80,11 @@ function wordNamePatterns(word: string): string[] {
   return word.length >= 2 ? [`%${word}%`] : [`${word}%`, `% ${word}%`];
 }
 
+/** 어느 케이크에나 맞는 말인지 ("케이크", "주문제작", "맛집") */
+export function isGenericCakeWord(word: string): boolean {
+  return CAKE_WORDS.has(word) || PLACE_WORDS.has(word);
+}
+
 /** 위와 같은 뜻의 Prisma 조건 */
 function wordNameWhere(word: string): { name: Prisma.StringFilter }[] {
   const mode = Prisma.QueryMode.insensitive;
@@ -75,6 +92,19 @@ function wordNameWhere(word: string): { name: Prisma.StringFilter }[] {
     ? [{ name: { contains: word, mode } }]
     : [{ name: { startsWith: word, mode } }, { name: { contains: ` ${word}`, mode } }];
 }
+
+/**
+ * 검색어가 가게 이름·동네를 뜻할 때 미리 찾아 둔 가게 (findSearchStores, 손님 검색만).
+ * 상품 이름·태그로 찾은 결과에 더하기만 한다
+ */
+export type ProductSearchStores = {
+  /** 이름이 검색어로 시작하는 가게 */
+  namedStoreIds: string[];
+  /** 검색어 속 동네의 가게와 동네를 뺀 나머지 말 ("수원 떡케이크" → "떡케이크", "수원 맛집" → "") */
+  region: { storeIds: string[]; rest: string } | null;
+};
+
+type KeywordOptions = { customerList?: boolean; stores?: ProductSearchStores };
 
 /** 사용자 목록·지도 검색에 쓰는 노출·판매 중 상품 조건 */
 export const enabledProductListWhere: Prisma.ProductWhereInput = {
@@ -90,7 +120,7 @@ export const enabledProductListWhere: Prisma.ProductWhereInput = {
  */
 export function buildProductKeywordOrConditions(
   keyword: string,
-  options: { customerList?: boolean } = {},
+  { stores, ...options }: KeywordOptions = {},
 ): Prisma.ProductWhereInput[] {
   const trimmed = keyword.trim();
   if (!trimmed) return [];
@@ -106,6 +136,17 @@ export function buildProductKeywordOrConditions(
             AND: words.map((word) => ({
               OR: [...wordNameWhere(word), ...tagOrCategoryConditions(word, options)],
             })),
+          },
+        ]
+      : []),
+    ...(stores?.namedStoreIds.length ? [{ storeId: { in: stores.namedStoreIds } }] : []),
+    ...(stores?.region
+      ? [
+          {
+            storeId: { in: stores.region.storeIds },
+            ...(stores.region.rest
+              ? { OR: buildProductKeywordOrConditions(stores.region.rest, options) }
+              : {}),
           },
         ]
       : []),
@@ -139,9 +180,13 @@ function tagOrCategoryConditions(
 }
 
 /**
- * 스토어 목록 검색: 스토어명(말이 여럿이면 모두 들어 있는 이름도) 또는 (노출·판매 중) 상품명·검색 태그
+ * 스토어 목록 검색: 스토어명(말이 여럿이면 모두 들어 있는 이름도) 또는 (노출·판매 중) 상품명·검색 태그.
+ * stores를 주면 이름이 검색어로 시작하는 가게와, 검색어 속 동네에서 나머지 말에 맞는 가게도 찾는다
  */
-export function buildStoreKeywordSearchWhere(keyword: string): Prisma.StoreWhereInput {
+export function buildStoreKeywordSearchWhere(
+  keyword: string,
+  stores?: ProductSearchStores,
+): Prisma.StoreWhereInput {
   const trimmed = keyword.trim();
   if (!trimmed) return {};
 
@@ -168,6 +213,17 @@ export function buildStoreKeywordSearchWhere(keyword: string): Prisma.StoreWhere
           },
         },
       },
+      ...(stores?.namedStoreIds.length ? [{ id: { in: stores.namedStoreIds } }] : []),
+      ...(stores?.region
+        ? [
+            {
+              AND: [
+                { id: { in: stores.region.storeIds } },
+                buildStoreKeywordSearchWhere(stores.region.rest),
+              ],
+            },
+          ]
+        : []),
     ],
   };
 }
@@ -179,17 +235,31 @@ export function buildStoreKeywordSearchWhere(keyword: string): Prisma.StoreWhere
 export function buildProductKeywordSearchSqlCondition(
   keyword: string,
   tableAlias = "p",
-  options: { customerList?: boolean } = {},
+  { stores, ...options }: KeywordOptions = {},
 ): Prisma.Sql {
   const trimmed = keyword.trim();
-  const whole = phraseSqlCondition(trimmed, [`%${trimmed}%`], tableAlias, options);
+  const conditions = [phraseSqlCondition(trimmed, [`%${trimmed}%`], tableAlias, options)];
   const words = productSearchWords(trimmed);
-  if (words.length === 0) return whole;
-  const everyWord = Prisma.join(
-    words.map((word) => phraseSqlCondition(word, wordNamePatterns(word), tableAlias, options)),
-    " AND ",
-  );
-  return Prisma.sql`(${whole} OR (${everyWord}))`;
+  if (words.length > 0) {
+    const everyWord = Prisma.join(
+      words.map((word) => phraseSqlCondition(word, wordNamePatterns(word), tableAlias, options)),
+      " AND ",
+    );
+    conditions.push(Prisma.sql`(${everyWord})`);
+  }
+  const storeId = Prisma.raw(`${tableAlias}.store_id`);
+  if (stores?.namedStoreIds.length) {
+    conditions.push(Prisma.sql`${storeId} IN (${Prisma.join(stores.namedStoreIds)})`);
+  }
+  if (stores?.region) {
+    const inRegion = Prisma.sql`${storeId} IN (${Prisma.join(stores.region.storeIds)})`;
+    conditions.push(
+      stores.region.rest
+        ? Prisma.sql`(${inRegion} AND ${buildProductKeywordSearchSqlCondition(stores.region.rest, tableAlias, options)})`
+        : inRegion,
+    );
+  }
+  return conditions.length === 1 ? conditions[0] : Prisma.sql`(${Prisma.join(conditions, " OR ")})`;
 }
 
 function phraseSqlCondition(

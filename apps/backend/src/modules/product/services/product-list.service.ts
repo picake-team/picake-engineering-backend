@@ -29,7 +29,9 @@ import {
 import {
   buildProductKeywordOrConditions,
   buildProductKeywordSearchSqlCondition,
+  type ProductSearchStores,
 } from "@apps/backend/modules/product/utils/product-search.util";
+import { findSearchStores } from "@apps/backend/modules/product/utils/product-search-stores.util";
 import {
   CUSTOMER_LISTED_STORE_WHERE,
   SAMPLE_STORE_BUSINESS_NOS,
@@ -77,6 +79,8 @@ export class ProductListService {
     salesStatus?: EnableStatus;
     visibilityStatus?: EnableStatus;
     search?: string;
+    /** 검색어가 가게 이름·동네를 뜻할 때 찾아 둔 가게 (손님 목록만) */
+    searchStores?: ProductSearchStores;
     minPrice?: number;
     maxPrice?: number;
     productType?: ProductType;
@@ -124,6 +128,7 @@ export class ProductListService {
       conditions.push(
         buildProductKeywordSearchSqlCondition(params.search, "p", {
           customerList: params.customerList,
+          stores: params.searchStores,
         }),
       );
     }
@@ -247,9 +252,10 @@ export class ProductListService {
     productType?: ProductType,
     productCategoryTypes?: ProductCategoryType[],
     customerList = false,
+    searchStores?: ProductSearchStores,
   ): void {
     const searchConditions = search
-      ? buildProductKeywordOrConditions(search, { customerList })
+      ? buildProductKeywordOrConditions(search, { customerList, stores: searchStores })
       : [];
 
     if (minPrice !== undefined || maxPrice !== undefined) {
@@ -332,6 +338,7 @@ export class ProductListService {
       where.storeId = storeId;
     }
 
+    const searchStores = search?.trim() ? await findSearchStores(this.prisma, search) : undefined;
     this.addCommonFilters(
       where,
       search,
@@ -340,6 +347,7 @@ export class ProductListService {
       productType,
       productCategoryTypes,
       true,
+      searchStores,
     );
     // 홈 "바로 예약할 수 있는 케이크"는 예약 받기 상품만(견적 받기 상품은 바로 예약이 안 됨, 기획 I-01 2026-11-19)
     if (orderMethod) {
@@ -376,6 +384,7 @@ export class ProductListService {
         storeIds: storeIdsFromRegion,
         storeId: storeIdsFromRegion === undefined ? storeId : undefined,
         search,
+        searchStores,
         minPrice,
         maxPrice,
         productType,

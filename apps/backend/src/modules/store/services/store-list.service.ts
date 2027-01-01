@@ -36,6 +36,7 @@ import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
 import { storeRowMatchesMapPickupFilter } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { buildStoreKeywordSearchWhere } from "@apps/backend/modules/product/utils/product-search.util";
+import { findSearchStores } from "@apps/backend/modules/product/utils/product-search-stores.util";
 import { productHasSizeSql } from "@apps/backend/modules/product/utils/product-size-filter.util";
 
 /** 지역별 스토어 수를 메모리에 두는 시간 */
@@ -396,7 +397,12 @@ export class StoreListService {
     const conditions: Prisma.StoreWhereInput[] = [CUSTOMER_LISTED_STORE_WHERE];
 
     if (params.search?.trim()) {
-      conditions.push(buildStoreKeywordSearchWhere(params.search));
+      conditions.push(
+        buildStoreKeywordSearchWhere(
+          params.search,
+          await findSearchStores(this.prisma, params.search),
+        ),
+      );
     }
 
     const parsedRegions = parseRegionsParam(params.regions);
