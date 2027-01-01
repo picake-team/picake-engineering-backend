@@ -12,7 +12,12 @@ import {
   hasVisibleOption,
   normalizeCustomOptionsForSave,
   parseCustomOptions,
+  type PricedSize,
 } from "@apps/backend/modules/product/utils/product-custom-option.util";
+import {
+  normalizeSizeOptionsForSave,
+  parseSizeOptions,
+} from "@apps/backend/modules/product/utils/product-size-option.util";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { ProductOwnershipUtil } from "@apps/backend/modules/product/utils/product-ownership.util";
@@ -26,56 +31,6 @@ import { resolveProductOrderMethod } from "@apps/backend/modules/product/utils/p
 @Injectable()
 export class ProductUpdateService {
   constructor(private readonly prisma: PrismaService) {}
-
-  private isOptionWithId(value: unknown): value is Record<string, unknown> & { id: string } {
-    return Boolean(
-      value &&
-      typeof value === "object" &&
-      "id" in value &&
-      typeof (value as { id: unknown }).id === "string",
-    );
-  }
-
-  /**
-   * 케이크 옵션용 랜덤 ID 생성
-   * - 생성 시 한 번만 부여되고 이후에는 변경되지 않도록 사용
-   */
-  private generateOptionId(prefix: "size"): string {
-    const random = Math.random().toString(36).substring(2, 10);
-    return `${prefix}_${random}`;
-  }
-
-  /**
-   * 케이크 옵션에 ID 부여 (기존 ID 유지, 새 옵션에는 새 ID 생성)
-   */
-  private processCakeOptionsWithIds(
-    existingOptions: unknown[],
-    newOptions: Array<{ id?: string }>,
-    prefix: "size",
-  ): Array<{ id: string }> {
-    const existingOptionsById = new Map<string, Record<string, unknown> & { id: string }>();
-
-    for (const option of existingOptions) {
-      if (this.isOptionWithId(option)) {
-        existingOptionsById.set(option.id, option);
-      }
-    }
-
-    return newOptions.map((option) => {
-      const existing =
-        option.id && existingOptionsById.has(option.id)
-          ? existingOptionsById.get(option.id)
-          : undefined;
-
-      const id = existing?.id ?? option.id ?? this.generateOptionId(prefix);
-
-      return {
-        ...existing,
-        ...option,
-        id,
-      };
-    });
-  }
 
   /**
    * 상품 수정 (판매자용)
@@ -143,15 +98,14 @@ export class ProductUpdateService {
     if (updateProductDto.visibilityStatus !== undefined) {
       updateData.visibilityStatus = updateProductDto.visibilityStatus;
     }
+    const existingSizeOptions = Array.isArray(product?.cakeSizeOptions)
+      ? product.cakeSizeOptions
+      : [];
+    // 사이즈마다 다른 추가금을 맞출 목록. 사이즈를 같이 보내지 않았으면 지금 저장된 사이즈
+    let pricedSizes: readonly PricedSize[] = parseSizeOptions(existingSizeOptions);
     if (updateProductDto.cakeSizeOptions !== undefined) {
-      const existingSizeOptions = Array.isArray(product?.cakeSizeOptions)
-        ? product.cakeSizeOptions
-        : [];
-      const nextSizeOptions = this.processCakeOptionsWithIds(
-        existingSizeOptions,
-        updateProductDto.cakeSizeOptions ?? [],
-        "size",
-      );
+      const nextSizeOptions = normalizeSizeOptionsForSave(updateProductDto.cakeSizeOptions ?? []);
+      pricedSizes = nextSizeOptions;
 
       if (!hasVisibleOption(nextSizeOptions)) {
         throw new BadRequestException(PRODUCT_ERROR_MESSAGES.SIZE_OPTION_REQUIRED);
@@ -164,6 +118,7 @@ export class ProductUpdateService {
       const nextCustomOptions = normalizeCustomOptionsForSave(
         updateProductDto.customOptions,
         product!.customOptions,
+        pricedSizes,
       );
       optionsChanged ||=
         canonicalJson(nextCustomOptions) !==

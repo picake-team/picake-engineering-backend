@@ -165,6 +165,12 @@ describe("검색어 → 같은 뜻 카테고리", () => {
     // 생화를 따로 나눠도 꽃·플라워는 그대로 꽃(크림으로 짠 꽃)
     ["꽃", C.FLOWER],
     ["플라워", C.FLOWER],
+    ["생신 케이크", C.THANKS],
+    ["부모님 생신", C.THANKS],
+    ["환갑", C.THANKS],
+    ["회갑케이크", C.THANKS],
+    ["칠순잔치", C.THANKS],
+    ["생일케이크", C.BIRTHDAY],
   ])("%s → %s", (keyword, category) => {
     expect(productCategoryFromKeyword(keyword)).toBe(category);
   });

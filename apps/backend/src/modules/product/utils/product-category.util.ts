@@ -133,7 +133,7 @@ export function productCategorySqlConditions(
  * 손님이 실제로 친 말(연인·100일·친구 케이크·생일케이크 등)과 "누구에게"(엄마·남친·선생님)를 상황으로 잇는다.
  */
 const KEYWORD_CATEGORY: ReadonlyArray<readonly [ProductCategoryType, readonly string[]]> = [
-  [C.BIRTHDAY, ["생일", "생신", "생파", "생일파티", "벌스데이", "친구"]],
+  [C.BIRTHDAY, ["생일", "생파", "생일파티", "벌스데이", "친구"]],
   [
     C.COUPLE,
     [
@@ -173,10 +173,26 @@ const KEYWORD_CATEGORY: ReadonlyArray<readonly [ProductCategoryType, readonly st
       "스승의날",
       "선생님",
       "감사",
-      "환갑",
-      "칠순",
-      "팔순",
       "효도",
+      // 어른 생신(2027-01-02). "생신"은 생일이 아니라 부모님 쪽으로 — 꽃 케이크를 찾는 말이다
+      "생신",
+      "부모님생신",
+      "할머니",
+      "할아버지",
+      "시어머니",
+      "시아버지",
+      "시부모님",
+      "장모님",
+      "장인어른",
+      "환갑",
+      "회갑",
+      "환갑잔치",
+      "칠순",
+      "고희",
+      "칠순잔치",
+      "팔순",
+      "팔순잔치",
+      "구순",
     ],
   ],
   [C.BABY, ["백일", "백일돌", "돌", "첫돌", "돌잔치", "백일상", "돌상"]],

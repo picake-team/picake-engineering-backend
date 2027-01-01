@@ -15,15 +15,18 @@ import { OrderSellerSuspendService } from "@apps/backend/modules/order/services/
 import { OrderUserReservationEditService } from "@apps/backend/modules/order/services/order-user-reservation-edit.service";
 import { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
 import { OrderOpsAlertService } from "@apps/backend/modules/order/services/order-ops-alert.service";
+import { OrderSellerAlimtalkService } from "@apps/backend/modules/order/services/order-seller-alimtalk.service";
+import { SolapiModule } from "@apps/backend/modules/solapi/solapi.module";
 
 /**
  * 주문 모듈
  * 주문 관련 기능을 제공합니다.
  */
 @Module({
-  imports: [DatabaseModule, NotificationModule, OpsAlertModule],
+  imports: [DatabaseModule, NotificationModule, OpsAlertModule, SolapiModule],
   providers: [
     OrderOpsAlertService,
+    OrderSellerAlimtalkService,
     OrderLifecycleHookService,
     OrderAutomationService,
     OrderCreateService,

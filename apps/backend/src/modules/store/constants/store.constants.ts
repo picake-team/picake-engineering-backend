@@ -72,6 +72,9 @@ export const CUSTOMER_VIEWABLE_STORE_WHERE: Prisma.StoreWhereInput = {
 /** 스토어 설명 최대 글자 수 (P-46). 네이버 플레이스 소개글 한도와 같다 */
 export const STORE_DESCRIPTION_MAX_LENGTH = 2000;
 
+/** 모든 상품에 같은 안내 최대 글자 수(웹 판매자 화면과 같은 기준) */
+export const STORE_PRODUCT_GUIDE_MAX_LENGTH = 1000;
+
 export const STORE_ERROR_MESSAGES = {
   BUSINESS_REGISTRATION_NUMBER_MISMATCH:
     "1단계(사업자등록번호 진위확인)와 2단계(통신판매사업자 등록상세 조회)의 사업자등록번호가 일치하지 않아요.",

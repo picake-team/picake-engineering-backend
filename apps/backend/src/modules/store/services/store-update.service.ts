@@ -5,6 +5,10 @@ import {
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { UpdateStoreRequestDto } from "@apps/backend/modules/store/dto/store-update.dto";
+import {
+  UpdateStoreProductGuideRequestDto,
+  UpdateStoreProductGuideResponseDto,
+} from "@apps/backend/modules/store/dto/store-product-guide.dto";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import { StoreOwnershipUtil } from "@apps/backend/modules/store/utils/store-ownership.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
@@ -178,6 +182,21 @@ export class StoreUpdateService {
       );
       throw error;
     }
+  }
+
+  /**
+   * 모든 상품에 같은 안내 저장 (판매자용). 스토어 수정과 따로 둔다 — 상품 등록 화면에서 이 글만 바로 저장하고,
+   * 스토어 수정은 계좌·환불 규정까지 모두 보내야 해서.
+   */
+  async updateProductGuideForSeller(
+    storeId: string,
+    dto: UpdateStoreProductGuideRequestDto,
+    user: JwtVerifiedPayload,
+  ): Promise<UpdateStoreProductGuideResponseDto> {
+    await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub);
+    const productGuide = dto.productGuide || null;
+    await this.prisma.store.update({ where: { id: storeId }, data: { productGuide } });
+    return { productGuide };
   }
 
   private async assertBankAccountUnchanged(

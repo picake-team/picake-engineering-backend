@@ -365,3 +365,69 @@ describe("assertProductOptionsVersion", () => {
     expect(() => assertProductOptionsVersion(undefined, 3)).not.toThrow();
   });
 });
+
+describe("validateAndNormalizeOrderItem - 2단·사이즈마다 다른 추가금", () => {
+  const filling = (sizePrices?: { sizeId: string; price: number }[]) => ({
+    id: "opt_filling",
+    type: CustomOptionType.SINGLE_SELECT,
+    name: "필링",
+    required: false,
+    visible: EnableStatus.ENABLE,
+    choices: [
+      { id: "f_berry", label: "딸기", price: 5000, visible: EnableStatus.ENABLE, sizePrices },
+    ],
+  });
+  const product = {
+    salePrice: 60000,
+    cakeSizeOptions: [
+      { id: "s1", visible: EnableStatus.ENABLE, displayName: "1호", lengthCm: 15, price: 0 },
+      {
+        id: "s_tier",
+        visible: EnableStatus.ENABLE,
+        displayName: "3호",
+        topDisplayName: "1호",
+        lengthCm: 0,
+        price: 80000,
+      },
+    ],
+    customOptions: [
+      filling([
+        { sizeId: "s1", price: 5000 },
+        { sizeId: "s_tier", price: 12000 },
+      ]),
+    ],
+  };
+  const order = (sizeId: string, target: typeof product = product) =>
+    validateAndNormalizeOrderItem(
+      {
+        sizeId,
+        quantity: 1,
+        options: [{ optionId: "opt_filling", choiceIds: ["f_berry"] }],
+      } as CreateOrderItemDto,
+      buildOrderItemNormalizeContext(target),
+    );
+
+  it("고른 사이즈의 추가금으로 셈하고, 주문에도 그 금액을 남긴다", () => {
+    expect(order("s1")).toMatchObject({
+      sizeDisplayName: "1호",
+      optionsPrice: 5000,
+      itemPrice: 65000,
+    });
+    const tier = order("s_tier");
+    expect(tier).toMatchObject({
+      sizeDisplayName: "2단 (아래 3호 + 위 1호)",
+      sizePrice: 80000,
+      optionsPrice: 12000,
+      itemPrice: 152000,
+    });
+    expect(tier.selectedOptions).toMatchObject([
+      { choices: [{ id: "f_berry", label: "딸기", price: 12000 }], price: 12000 },
+    ]);
+  });
+
+  it("사이즈별 금액이 없는 옵션은 지금처럼 추가금 하나로 셈한다", () => {
+    const plain = { ...product, customOptions: [filling()] } as typeof product;
+    expect(order("s1", plain).itemPrice).toBe(65000);
+    expect(order("s_tier", plain).itemPrice).toBe(145000);
+  });
+});

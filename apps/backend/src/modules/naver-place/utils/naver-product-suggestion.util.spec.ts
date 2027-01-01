@@ -52,20 +52,42 @@ describe("detectSizeDisplayName", () => {
 });
 
 describe("detectSizeHint — 옵션이 없는 상품(스마트스토어·메뉴)의 이름", () => {
-  it("2단은 아래 단 호수를 사이즈로, 이름에 적힌 그대로를 설명으로", () => {
+  it("두 호수가 적힌 2단은 큰 쪽을 아래, 작은 쪽을 위로", () => {
     expect(detectSizeHint("생신 3호+1호 2단 떡케이크")).toEqual({
       displayName: CakeSizeDisplayName.SIZE_3,
+      topDisplayName: CakeSizeDisplayName.SIZE_1,
       description: "3호+1호 2단",
     });
     expect(detectSizeHint("1호 + 2호 2단 케이크")).toEqual({
       displayName: CakeSizeDisplayName.SIZE_2,
+      topDisplayName: CakeSizeDisplayName.SIZE_1,
       description: "1호+2호 2단",
+    });
+    expect(detectSizeHint("꽃 케이크 2호+2호")).toEqual({
+      displayName: CakeSizeDisplayName.SIZE_2,
+      topDisplayName: CakeSizeDisplayName.SIZE_2,
+      description: "2호+2호",
+    });
+  });
+
+  it("위 호수를 모르는 2단과 3단은 짐작하지 않는다", () => {
+    expect(detectSizeHint("꽃 케이크 1호 2단")).toEqual({
+      displayName: CakeSizeDisplayName.SIZE_1,
+      topDisplayName: null,
+      description: "2단",
+    });
+    expect(detectSizeHint("꽃 케이크 3호+1호 3단")).toMatchObject({ topDisplayName: null });
+    expect(detectSizeHint("꽃 케이크 3호+2호+1호 3단")).toEqual({
+      displayName: null,
+      topDisplayName: null,
+      description: "3단",
     });
   });
 
   it("호수가 없는 2단은 단만 알려 주고 사이즈는 비운다", () => {
     expect(detectSizeHint("티아라 2단 떡케이크")).toEqual({
       displayName: null,
+      topDisplayName: null,
       description: "2단",
     });
   });
@@ -73,6 +95,7 @@ describe("detectSizeHint — 옵션이 없는 상품(스마트스토어·메뉴)
   it("호수 하나는 그대로, 아무것도 없으면 null", () => {
     expect(detectSizeHint("딸기 케이크 2호")).toEqual({
       displayName: CakeSizeDisplayName.SIZE_2,
+      topDisplayName: null,
       description: null,
     });
     expect(detectSizeHint("꽃다발 떡케이크")).toBeNull();
@@ -80,6 +103,7 @@ describe("detectSizeHint — 옵션이 없는 상품(스마트스토어·메뉴)
     // Picake에 없는 큰 호수는 사이즈를 비우고 설명만 남긴다
     expect(detectSizeHint("5호+3호 2단")).toEqual({
       displayName: null,
+      topDisplayName: null,
       description: "5호+3호 2단",
     });
   });

@@ -194,7 +194,7 @@ describe("네이버 상품 가져오기·연결 (integration)", () => {
       expect(list.items[0]).toMatchObject({
         priceText: "180,000원",
         imageUrl: "https://shop-phinf.pstatic.net/a.jpg",
-        sizeHint: { displayName: "3호", description: "3호+1호 2단" },
+        sizeHint: { displayName: "3호", topDisplayName: "1호", description: "3호+1호 2단" },
         linkedProduct: null,
       });
       // 네이버 이미지 서버가 아닌 주소는 쓰지 않고, 이미 가져온 상품은 알려 준다
@@ -227,7 +227,7 @@ describe("네이버 상품 가져오기·연결 (integration)", () => {
         suggestedSalePrice: 180000,
         imageUrls: ["https://shop-phinf.pstatic.net/a.jpg"],
         options: [],
-        sizeHint: { displayName: "3호", description: "3호+1호 2단" },
+        sizeHint: { displayName: "3호", topDisplayName: "1호", description: "3호+1호 2단" },
       });
       expect(detail.warnings).toHaveLength(1);
 
@@ -278,6 +278,63 @@ describe("네이버 상품 가져오기·연결 (integration)", () => {
       "https://naverbooking-phinf.pstatic.net/a.jpg",
     );
     expect(uploadService.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  describe("스마트스토어 엑셀로 가져오기 — 네이버 매장을 연결하지 않은 스토어도 된다", () => {
+    it("엑셀에 적힌 사진은 네이버 이미지 주소만 옮기고 나머지는 실패로 알려 준다", async () => {
+      const { store, user } = await setup(false);
+      const { importService, naverBookingService, uploadService } = build();
+
+      const result = await importService.importSmartstoreFileImagesForSeller(
+        store.id,
+        [
+          "https://shop-phinf.pstatic.net/a.jpg",
+          "https://evil.example/a.jpg",
+          "http://169.254.169.254/latest/meta-data",
+        ],
+        user,
+      );
+
+      expect(result).toEqual({
+        urls: ["https://cdn.example.com/uploaded.jpg"],
+        failedIndexes: [1, 2],
+      });
+      expect(naverBookingService.downloadImage).toHaveBeenCalledTimes(1);
+      expect(uploadService.uploadFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("남의 스토어로는 옮길 수 없다", async () => {
+      const { store } = await setup(false);
+      const other = await setup(false);
+      const { importService, naverBookingService } = build();
+
+      await expect(
+        importService.importSmartstoreFileImagesForSeller(
+          store.id,
+          ["https://shop-phinf.pstatic.net/a.jpg"],
+          other.user,
+        ),
+      ).rejects.toThrow();
+      expect(naverBookingService.downloadImage).not.toHaveBeenCalled();
+    });
+
+    it("스마트스토어 상품 번호는 연결 없이 남기고, 두 번 가져오는 것만 막는다", async () => {
+      const { prisma, store } = await setup(false);
+      await expect(
+        ProductNaverLinkUtil.assertLinkable(prisma, store.id, "shop-10000000001"),
+      ).resolves.toBeUndefined();
+      await expect(ProductNaverLinkUtil.assertLinkable(prisma, store.id, "1001")).rejects.toThrow(
+        BadRequestException,
+      );
+
+      await createTestProduct(prisma, store.id, {
+        name: "먼저 가져온 상품",
+        naverBizItemId: "shop-10000000001",
+      });
+      await expect(
+        ProductNaverLinkUtil.assertLinkable(prisma, store.id, "shop-10000000001"),
+      ).rejects.toThrow("먼저 가져온 상품");
+    });
   });
 
   it("상품을 네이버 상품과 연결하고 끊는다", async () => {

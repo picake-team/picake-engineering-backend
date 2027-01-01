@@ -224,11 +224,32 @@ export class ProductNaverImportService {
     user: JwtVerifiedPayload,
   ): Promise<ImportNaverImagesResponseDto> {
     const { imageUrls } = await this.resolveItem(storeId, itemKey, user);
-    const uniqueIndexes = [...new Set(indexes)];
+    return await this.copyImages(imageUrls, [...new Set(indexes)]);
+  }
 
+  /**
+   * 사장님이 올린 스마트스토어 엑셀에 적힌 사진을 Picake 저장소로 옮긴다(네이버 매장 연결 없이).
+   * 주소를 화면에서 받으므로 네이버 이미지 서버 주소만 통과시킨다(`downloadImage`도 다시 보고, 다른 주소로 넘기는 응답은 따라가지 않음).
+   */
+  async importSmartstoreFileImagesForSeller(
+    storeId: string,
+    imageUrls: string[],
+    user: JwtVerifiedPayload,
+  ): Promise<ImportNaverImagesResponseDto> {
+    await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub);
+    return await this.copyImages(
+      imageUrls.map(toNaverImageUrl),
+      imageUrls.map((_, index) => index),
+    );
+  }
+
+  private async copyImages(
+    imageUrls: (string | null)[],
+    indexes: number[],
+  ): Promise<ImportNaverImagesResponseDto> {
     const urls: string[] = [];
     const failedIndexes: number[] = [];
-    for (const index of uniqueIndexes) {
+    for (const index of indexes) {
       const imageUrl = imageUrls[index];
       if (!imageUrl) {
         failedIndexes.push(index);

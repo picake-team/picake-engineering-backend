@@ -6,6 +6,7 @@ import { StoreBusinessCalendarService } from "@apps/backend/modules/store/servic
 import { StoreBusinessCalendarDto } from "@apps/backend/modules/store/dto/store-business-calendar.dto";
 import { CreateStoreRequestDto } from "@apps/backend/modules/store/dto/store-create.dto";
 import { UpdateStoreRequestDto } from "@apps/backend/modules/store/dto/store-update.dto";
+import { UpdateStoreProductGuideRequestDto } from "@apps/backend/modules/store/dto/store-product-guide.dto";
 import {
   GetStoresRequestDto,
   GetSellerStoresRequestDto,
@@ -84,6 +85,17 @@ export class StoreService {
     user: JwtVerifiedPayload,
   ) {
     return await this.storeUpdateService.updateStoreForSeller(storeId, updateStoreDto, user);
+  }
+
+  /**
+   * 모든 상품에 같은 안내 저장 (판매자용)
+   */
+  async updateProductGuideForSeller(
+    storeId: string,
+    dto: UpdateStoreProductGuideRequestDto,
+    user: JwtVerifiedPayload,
+  ) {
+    return await this.storeUpdateService.updateProductGuideForSeller(storeId, dto, user);
   }
 
   /**

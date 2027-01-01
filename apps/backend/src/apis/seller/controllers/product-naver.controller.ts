@@ -28,6 +28,7 @@ import { ProductAiDraftService } from "@apps/backend/modules/product-naver/servi
 import {
   ImportNaverImagesRequestDto,
   ImportNaverImagesResponseDto,
+  ImportSmartstoreFileImagesRequestDto,
   LinkNaverItemRequestDto,
   NaverProductDetailResponseDto,
   NaverProductListResponseDto,
@@ -99,7 +100,8 @@ export class SellerProductNaverController {
   @AllowActAs()
   @Post("store/:storeId/naver-products/:itemKey/images")
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  // 한꺼번에 가져오기가 상품마다 한 번씩 부른다(10번이면 열한 번째 상품부터 막힘)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @ApiOperation({
     summary: "(로그인 필요) 고른 네이버 사진을 Picake에 올리기",
     description:
@@ -117,6 +119,32 @@ export class SellerProductNaverController {
     @Request() req: { user: JwtVerifiedPayload },
   ) {
     return await this.importService.importImagesForSeller(storeId, itemKey, body.indexes, req.user);
+  }
+
+  @AllowActAs()
+  @Post("store/:storeId/smartstore-file/images")
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @ApiOperation({
+    summary: "(로그인 필요) 스마트스토어 엑셀에 적힌 사진을 Picake에 올리기",
+    description:
+      "사장님이 올린 스마트스토어 엑셀(화면에서 읽음)에 적힌 사진 주소를 받아 Picake 저장소에 올리고 주소를 돌려줍니다. 네이버 이미지 서버 주소만 옮깁니다. 네이버 매장을 연결하지 않아도 됩니다.",
+  })
+  @SwaggerResponse(200, { dataDto: ImportNaverImagesResponseDto })
+  @SwaggerAuthResponses()
+  @SwaggerResponse(400, {
+    dataExample: createMessageObject(NAVER_BOOKING_ERROR_MESSAGES.IMAGE_FAILED),
+  })
+  async importSmartstoreFileImages(
+    @Param("storeId") storeId: string,
+    @Body() body: ImportSmartstoreFileImagesRequestDto,
+    @Request() req: { user: JwtVerifiedPayload },
+  ) {
+    return await this.importService.importSmartstoreFileImagesForSeller(
+      storeId,
+      body.imageUrls,
+      req.user,
+    );
   }
 
   @AllowActAs()

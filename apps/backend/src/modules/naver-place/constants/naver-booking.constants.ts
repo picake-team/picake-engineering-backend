@@ -34,6 +34,9 @@ export const NAVER_BOOKING_MAX_IMAGES = 10;
 /** 한 번에 Picake로 옮기는 최대 사진 수 */
 export const NAVER_IMAGE_IMPORT_MAX = 5;
 
+/** 스마트스토어 엑셀에 적힌 사진을 한 번에 옮길 수 있는 수(상품 사진 최대 수와 같음) */
+export const SMARTSTORE_FILE_IMAGE_MAX = 8;
+
 /** 사진 1장 최대 크기 (업로드 제한과 같음) */
 export const NAVER_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
