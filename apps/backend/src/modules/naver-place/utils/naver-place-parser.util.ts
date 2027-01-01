@@ -21,6 +21,25 @@ export type NaverPlaceBusinessDay = {
   description: string | null;
 };
 
+/** 네이버 플레이스 메뉴 1개 */
+export type NaverPlaceMenu = {
+  name: string;
+  price: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  isRecommended: boolean;
+};
+
+/** 매장에 연결된 스마트스토어 상품 1개 */
+export type NaverPlaceShopItem = {
+  /** 스마트스토어 상품 번호 (숫자) */
+  productNo: string;
+  name: string;
+  /** 할인까지 뺀 지금 파는 가격 (원) */
+  price: number | null;
+  imageUrl: string | null;
+};
+
 /** 네이버 플레이스 상세에서 꺼낸 매장 정보 */
 export type NaverPlaceInfo = {
   placeId: string;
@@ -53,14 +72,18 @@ export type NaverPlaceInfo = {
     instagram: string | null;
     others: { type: string; url: string }[];
   };
-  menus: {
-    name: string;
-    price: string | null;
-    description: string | null;
-    imageUrl: string | null;
-    isRecommended: boolean;
-  }[];
+  menus: NaverPlaceMenu[];
   menuImageUrls: string[];
+  /**
+   * 매장에 연결된 스마트스토어 상품. 매장 페이지가 이미 보여 주는 이름·대표 사진·가격만 있고 옵션·설명은 없다
+   * (스마트스토어 상품 페이지는 따로 읽지 않는다)
+   */
+  shop: {
+    url: string | null;
+    /** 네이버가 알려 준 전체 상품 수. 상품이 많은 가게는 매장 페이지에 일부만 온다 */
+    total: number;
+    items: NaverPlaceShopItem[];
+  };
   photos: {
     total: number;
     urls: string[];
@@ -146,11 +169,8 @@ const isInstagramUrl = (value: string): boolean => {
 const strList = (value: unknown): string[] =>
   Array.isArray(value) ? value.map(str).filter((v): v is string => v !== null) : [];
 
-/**
- * Apollo 상태에서 네이버 플레이스 정보를 꺼낸다. 상세 데이터가 없으면 null.
- */
-/** 네이버 예약 업체 ID (숫자 문자열만) */
-function bookingId(v: unknown): string | null {
+/** 네이버 예약 업체 ID·스마트스토어 상품 번호 (숫자 문자열만) */
+function naverNumberId(v: unknown): string | null {
   const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
   return /^\d{1,15}$/.test(s) ? s : null;
 }
@@ -161,6 +181,81 @@ function bookingTypeId(v: unknown): number | null {
   return Number.isInteger(n) && n > 0 && n < 1000 ? n : null;
 }
 
+/** "100000" → "100,000원". 숫자가 아닌 글("시가")은 그대로 */
+function wonText(value: unknown): string | null {
+  const text = typeof value === "number" ? String(value) : str(value);
+  if (!text) return null;
+  return /^\d+$/.test(text) ? `${Number(text).toLocaleString("ko-KR")}원` : text;
+}
+
+/**
+ * 플레이스 메뉴. 매장마다 둘 중 한 곳에만 들어 있다.
+ * - `placeMenus.items`: 사진·분류가 있는 새 메뉴판 (2027-01-01 본 "카페,디저트" 매장)
+ * - `menus`: 메뉴·가격표 (2027-01-01 본 "떡,한과" 매장). 가격은 숫자 글자이고, 비었으면 "변동".
+ *   전에는 이 자리를 읽지 않아 메뉴가 있어도 "네이버에 가져올 상품이 없어요"가 나왔다
+ */
+function parseMenus(state: ApolloState, detail: any): NaverPlaceMenu[] {
+  const placeMenus = detail.placeMenus ?? {};
+  const recommendedIds = new Set<string>(
+    (placeMenus.categories ?? [])
+      .map((c: any) => deref(state, c))
+      .filter((c: any) => c?.kind === "recommend")
+      .flatMap((c: any) => c.itemIds ?? []),
+  );
+  const fromBoard: NaverPlaceMenu[] = (placeMenus.items ?? [])
+    .map((m: any) => deref(state, m))
+    .filter((m: any) => str(m?.name))
+    .map((m: any) => ({
+      name: str(m.name) as string,
+      price: str(m.price?.displayText) ?? str(m.price?.price),
+      description: str(m.description),
+      imageUrl: str(m.thumbnailUrl) ?? str(m.images?.[0]?.url) ?? str(m.images?.[0]),
+      isRecommended: recommendedIds.has(m.id),
+    }));
+  if (fromBoard.length > 0) return fromBoard;
+
+  return (Array.isArray(detail.menus) ? detail.menus : [])
+    .map((m: any) => deref(state, m))
+    .filter((m: any) => str(m?.name))
+    .map((m: any) => ({
+      name: str(m.name) as string,
+      price: wonText(m.price) ?? (m.change === true ? "변동" : null),
+      description: str(m.description),
+      imageUrl: str(m.images?.[0]?.url) ?? str(m.images?.[0]),
+      isRecommended: m.recommend === true,
+    }));
+}
+
+/** 매장 페이지에 같이 온 스마트스토어 상품 (이름·대표 사진·가격) */
+function parseShop(state: ApolloState, shopWindow: any): NaverPlaceInfo["shop"] {
+  const window = deref(state, shopWindow) ?? {};
+  const list = [window.itemsFromChannelNo, window.itemsFromInterlockId].find(
+    (items) => Array.isArray(items) && items.length > 0,
+  );
+  const seen = new Set<string>();
+  const items: NaverPlaceShopItem[] = [];
+  for (const raw of list ?? []) {
+    const item = deref(state, raw);
+    const productNo = naverNumberId(item?.channelProductNo);
+    const name = str(item?.productName);
+    if (!productNo || !name || seen.has(productNo)) continue;
+    seen.add(productNo);
+    const prices = [item.mobileDiscountedSalePrice, item.discountedSalePrice, item.salePrice].map(
+      num,
+    );
+    items.push({
+      productNo,
+      name,
+      price: prices.find((p): p is number => p !== null && p > 0) ?? null,
+      imageUrl: str(item.representImageUrl),
+    });
+  }
+  return { url: str(window.url), total: Math.max(num(window.total) ?? 0, items.length), items };
+}
+
+/**
+ * Apollo 상태에서 네이버 플레이스 정보를 꺼낸다. 상세 데이터가 없으면 null.
+ */
 export function parseNaverPlace(state: ApolloState, placeId: string): NaverPlaceInfo | null {
   const rootQuery = state.ROOT_QUERY ?? {};
   const detailKey = Object.keys(rootQuery).find(
@@ -194,23 +289,8 @@ export function parseNaverPlace(state: ApolloState, placeId: string): NaverPlace
   const instagram =
     allLinks.find((h) => h.type === "인스타그램" || isInstagramUrl(h.url))?.url ?? null;
 
-  const placeMenus = detail.placeMenus ?? {};
-  const recommendedIds = new Set<string>(
-    (placeMenus.categories ?? [])
-      .map((c: any) => deref(state, c))
-      .filter((c: any) => c?.kind === "recommend")
-      .flatMap((c: any) => c.itemIds ?? []),
-  );
-  const menus = (placeMenus.items ?? [])
-    .map((m: any) => deref(state, m))
-    .filter((m: any) => str(m?.name))
-    .map((m: any) => ({
-      name: str(m.name) as string,
-      price: str(m.price?.displayText) ?? str(m.price?.price),
-      description: str(m.description),
-      imageUrl: str(m.thumbnailUrl) ?? str(m.images?.[0]?.url) ?? str(m.images?.[0]),
-      isRecommended: recommendedIds.has(m.id),
-    }));
+  const menus = parseMenus(state, detail);
+  const shop = parseShop(state, detail.shopWindow);
 
   const topPhotos = detail.topPhotos ?? {};
   const photoUrls = (topPhotos.items ?? [])
@@ -258,6 +338,7 @@ export function parseNaverPlace(state: ApolloState, placeId: string): NaverPlace
       others: allLinks.filter((h) => h.url !== instagram),
     },
     menus,
+    shop,
     menuImageUrls: strList((detail.menuImages ?? []).map((m: any) => m?.imageUrl)),
     photos: {
       total: num(topPhotos.total) ?? photoUrls.length,
@@ -273,7 +354,7 @@ export function parseNaverPlace(state: ApolloState, placeId: string): NaverPlace
         .map((k: any) => ({ label: str(k.displayName) as string, count: num(k.count) ?? 0 })),
     },
     naverBookingUrl: str(detail.naverBooking?.naverBookingUrl),
-    bookingBusinessId: bookingId(detail.naverBooking?.bookingBusinessId),
+    bookingBusinessId: naverNumberId(detail.naverBooking?.bookingBusinessId),
     bookingBusinessTypeId: bookingTypeId(detail.naverBooking?.businessTypeId),
     missingInfo: Object.fromEntries(
       Object.entries(base.missingInfo ?? {}).filter(([, v]) => typeof v === "boolean"),

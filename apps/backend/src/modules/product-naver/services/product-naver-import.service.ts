@@ -16,6 +16,7 @@ import {
   toNaverImageUrl,
 } from "@apps/backend/modules/naver-place/utils/naver-booking-parser.util";
 import {
+  detectSizeHint,
   NaverProductSuggestion,
   toNaverOptionProductSuggestion,
   toNaverProductSuggestion,
@@ -30,6 +31,7 @@ import {
 import {
   ImportNaverImagesResponseDto,
   NaverProductDetailResponseDto,
+  NaverProductListItemDto,
   NaverProductListResponseDto,
   NaverProductSource,
 } from "@apps/backend/modules/product-naver/dto/product-naver.dto";
@@ -41,6 +43,9 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
+
+/** 스마트스토어 상품의 목록 키. 상품을 만들면 이 키로 연결해 같은 상품을 다시 가져오지 않게 한다 */
+const shopItemKey = (productNo: string): string => `shop-${productNo}`;
 
 type ResolvedItem = {
   source: NaverProductSource;
@@ -60,6 +65,7 @@ type ResolvedItem = {
  * 스토어에 연결한 네이버 매장에서 상품을 읽어 상품 등록·수정 화면에 채울 제안값을 만든다.
  * 저장은 하지 않는다(판매자가 고른 값을 상품 등록·수정 버튼으로 저장한다).
  * 네이버 예약을 쓰는 매장은 예약 상품·옵션을, 아니면 플레이스 메뉴(이름·가격·설명·사진)를 읽는다.
+ * 매장에 스마트스토어가 연결돼 있으면 매장 페이지에 같이 온 상품(이름·대표 사진·가격)도 보인다.
  */
 @Injectable()
 export class ProductNaverImportService {
@@ -70,52 +76,79 @@ export class ProductNaverImportService {
     private readonly uploadService: UploadService,
   ) {}
 
-  /** 연결한 네이버 매장의 상품 목록 */
+  /**
+   * 연결한 네이버 매장의 상품 목록: 예약 상품 → 스마트스토어 상품 → 메뉴.
+   * 예약을 쓰는 매장의 메뉴는 예약 상품과 겹쳐서 넣지 않는다.
+   */
   async listForSeller(
     storeId: string,
     user: JwtVerifiedPayload,
   ): Promise<NaverProductListResponseDto> {
     const place = await this.getConnectedPlace(storeId, user);
+    const { bookingBusinessId, shop, menus } = place.info;
 
-    if (place.info.bookingBusinessId) {
-      const { items, fetchedAt } = await this.naverBookingService.listItems(
-        place.info.bookingBusinessId,
-      );
-      const linked = await this.findLinkedProducts(
-        storeId,
-        items.map((i) => i.bizItemId),
-      );
-      return {
+    const booking = bookingBusinessId
+      ? await this.naverBookingService.listItems(bookingBusinessId)
+      : null;
+    const linked = await this.findLinkedProducts(storeId, [
+      ...(booking?.items ?? []).map((i) => i.bizItemId),
+      ...shop.items.map((i) => shopItemKey(i.productNo)),
+    ]);
+
+    const items: NaverProductListItemDto[] = [
+      ...(booking?.items ?? []).map((i) => ({
+        itemKey: i.bizItemId,
         source: NaverProductSource.BOOKING,
-        fetchedAt: fetchedAt.toISOString(),
-        items: items.map((i) => ({
-          itemKey: i.bizItemId,
-          source: NaverProductSource.BOOKING,
-          name: i.name,
-          summary: this.summarize(i.desc),
-          priceText: null,
-          imageUrl: i.imageUrls[0] ?? null,
-          isClosed: i.isClosed,
-          linkedProduct: linked.get(i.bizItemId) ?? null,
-        })),
-        warnings: [],
-      };
-    }
-
-    return {
-      source: NaverProductSource.MENU,
-      fetchedAt: place.fetchedAt.toISOString(),
-      items: place.info.menus.map((m, index) => ({
+        name: i.name,
+        summary: this.summarize(i.desc),
+        priceText: null,
+        price: null,
+        sizeHint: null,
+        imageUrl: i.imageUrls[0] ?? null,
+        isClosed: i.isClosed,
+        linkedProduct: linked.get(i.bizItemId) ?? null,
+      })),
+      ...shop.items.map((i) => ({
+        itemKey: shopItemKey(i.productNo),
+        source: NaverProductSource.SMARTSTORE,
+        name: i.name,
+        summary: null,
+        priceText: i.price === null ? null : `${i.price.toLocaleString("ko-KR")}원`,
+        price: i.price,
+        sizeHint: detectSizeHint(i.name),
+        imageUrl: toNaverImageUrl(i.imageUrl),
+        isClosed: false,
+        linkedProduct: linked.get(shopItemKey(i.productNo)) ?? null,
+      })),
+      ...(booking ? [] : menus).map((m, index) => ({
         itemKey: `menu-${index}`,
         source: NaverProductSource.MENU,
         name: m.name,
         summary: this.summarize(m.description),
         priceText: m.price,
+        price: parseMenuPrice(m.price),
+        sizeHint: detectSizeHint(m.name),
         imageUrl: toNaverImageUrl(m.imageUrl),
         isClosed: false,
         linkedProduct: null,
       })),
-      warnings: [NAVER_PRODUCT_WARNINGS.NO_BOOKING],
+    ];
+
+    const warnings: string[] = [];
+    if (shop.items.length > 0) {
+      warnings.push(NAVER_PRODUCT_WARNINGS.SMARTSTORE_BASIC);
+      if (shop.total > shop.items.length) {
+        warnings.push(NAVER_PRODUCT_WARNINGS.SMARTSTORE_PARTIAL(shop.items.length, shop.total));
+      }
+    } else if (!booking) {
+      warnings.push(NAVER_PRODUCT_WARNINGS.NO_BOOKING);
+    }
+
+    return {
+      source: items[0]?.source ?? NaverProductSource.MENU,
+      fetchedAt: (booking?.fetchedAt ?? place.fetchedAt).toISOString(),
+      items,
+      warnings,
     };
   }
 
@@ -143,7 +176,9 @@ export class ProductNaverImportService {
       suggestion = {
         ...base,
         warnings: [
-          NAVER_PRODUCT_WARNINGS.NO_BOOKING,
+          source === NaverProductSource.SMARTSTORE
+            ? NAVER_PRODUCT_WARNINGS.SMARTSTORE_BASIC
+            : NAVER_PRODUCT_WARNINGS.NO_BOOKING,
           ...base.warnings.filter((w) => w !== NAVER_PRODUCT_WARNINGS.NO_OPTIONS),
         ],
       };
@@ -152,9 +187,9 @@ export class ProductNaverImportService {
     // 이미 연결한 Picake 상품 (이 상품, 그리고 옵션을 하나씩 가져온 상품)
     const optionKeys = suggestion.options.map((o) => `${item.bizItemId}-o${o.optionId}`);
     const linkedMap =
-      source === NaverProductSource.BOOKING
-        ? await this.findLinkedProducts(storeId, [itemKey, ...optionKeys])
-        : new Map<string, { id: string; name: string }>();
+      source === NaverProductSource.MENU
+        ? new Map<string, { id: string; name: string }>()
+        : await this.findLinkedProducts(storeId, [itemKey, ...optionKeys]);
 
     return {
       itemKey,
@@ -170,6 +205,7 @@ export class ProductNaverImportService {
       })),
       menuLike: suggestion.menuLike,
       suggestedSalePrice: suggestion.suggestedSalePrice,
+      sizeHint: source === NaverProductSource.BOOKING ? null : detectSizeHint(item.name),
       isClosed: suggestion.isClosed,
       soldOutOptionNames: suggestion.soldOutOptionNames,
       linkedProduct: linkedMap.get(itemKey) ?? null,
@@ -236,26 +272,23 @@ export class ProductNaverImportService {
     if (itemKey.startsWith("menu-")) {
       const menu = place.info.menus[Number(itemKey.slice("menu-".length))];
       if (!menu) throw new NotFoundException(NAVER_BOOKING_ERROR_MESSAGES.ITEM_NOT_FOUND);
-      const imageUrl = toNaverImageUrl(menu.imageUrl);
-      return {
-        source: NaverProductSource.MENU,
-        option: null,
-        imageUrls: imageUrl ? [imageUrl] : [],
-        fetchedAt: place.fetchedAt,
-        businessId: null,
-        businessTypeId: null,
-        item: {
-          bizItemId: itemKey,
-          name: menu.name,
-          desc: menu.description,
-          price: parseMenuPrice(menu.price),
-          subType: null,
-          requiresOption: false,
-          isClosed: false,
-          precautions: [],
-          imageUrls: imageUrl ? [imageUrl] : [],
-        },
-      };
+      return this.simpleItem(NaverProductSource.MENU, itemKey, place.fetchedAt, {
+        name: menu.name,
+        description: menu.description,
+        price: parseMenuPrice(menu.price),
+        imageUrl: menu.imageUrl,
+      });
+    }
+
+    if (itemKey.startsWith("shop-")) {
+      const item = place.info.shop.items.find((i) => shopItemKey(i.productNo) === itemKey);
+      if (!item) throw new NotFoundException(NAVER_BOOKING_ERROR_MESSAGES.ITEM_NOT_FOUND);
+      return this.simpleItem(NaverProductSource.SMARTSTORE, itemKey, place.fetchedAt, {
+        name: item.name,
+        description: null,
+        price: item.price,
+        imageUrl: item.imageUrl,
+      });
     }
 
     const businessId = place.info.bookingBusinessId;
@@ -284,6 +317,41 @@ export class ProductNaverImportService {
       fetchedAt,
       businessId,
       businessTypeId: place.info.bookingBusinessTypeId,
+    };
+  }
+
+  /** 옵션이 없는 네이버 상품(스마트스토어·메뉴)을 예약 상품과 같은 모양으로 */
+  private simpleItem(
+    source: NaverProductSource,
+    itemKey: string,
+    fetchedAt: Date,
+    value: {
+      name: string;
+      description: string | null;
+      price: number | null;
+      imageUrl: string | null;
+    },
+  ): ResolvedItem {
+    const imageUrl = toNaverImageUrl(value.imageUrl);
+    const imageUrls = imageUrl ? [imageUrl] : [];
+    return {
+      source,
+      option: null,
+      imageUrls,
+      fetchedAt,
+      businessId: null,
+      businessTypeId: null,
+      item: {
+        bizItemId: itemKey,
+        name: value.name,
+        desc: value.description,
+        price: value.price,
+        subType: null,
+        requiresOption: false,
+        isClosed: false,
+        precautions: [],
+        imageUrls,
+      },
     };
   }
 

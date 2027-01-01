@@ -94,6 +94,95 @@ describe("parseNaverPlace", () => {
     expect(info.bookingBusinessTypeId).toBe(6);
   });
 
+  it("메뉴판이 없는 매장은 가격표(menus)에서 메뉴를 읽는다", () => {
+    // 2027-01-02: "떡,한과" 같은 업종이 이 모양이라, 메뉴가 있는데도 "가져올 상품이 없어요"가 나왔다
+    const detailKey = `PlaceDetail:${PLACE_ID}`;
+    const other = parseNaverPlace(
+      {
+        ...state,
+        [detailKey]: {
+          ...state[detailKey],
+          placeMenus: null,
+          menus: [
+            { __ref: `Menu:${PLACE_ID}_0` },
+            { name: "원데이 클래스", price: "100000", change: false, images: [], recommend: true },
+            { name: "", price: "1000" },
+          ],
+        },
+        [`Menu:${PLACE_ID}_0`]: {
+          name: "기본 디자인 케이크",
+          price: "",
+          change: true,
+          description: "",
+          images: ["https://example.com/menu.jpg"],
+        },
+      },
+      PLACE_ID,
+    )!;
+    expect(other.menus).toEqual([
+      {
+        name: "기본 디자인 케이크",
+        price: "변동",
+        description: null,
+        imageUrl: "https://example.com/menu.jpg",
+        isRecommended: false,
+      },
+      {
+        name: "원데이 클래스",
+        price: "100,000원",
+        description: null,
+        imageUrl: null,
+        isRecommended: true,
+      },
+    ]);
+  });
+
+  it("매장에 연결된 스마트스토어 상품(이름·대표 사진·지금 파는 가격)", () => {
+    expect(info.shop).toEqual({ url: null, total: 0, items: [] });
+
+    const detailKey = `PlaceDetail:${PLACE_ID}`;
+    const withShop = parseNaverPlace(
+      {
+        ...state,
+        [detailKey]: {
+          ...state[detailKey],
+          shopWindow: {
+            url: "https://smartstore.naver.com/sample",
+            total: 30,
+            itemsFromChannelNo: [
+              {
+                channelProductNo: "1001",
+                productName: "샘플 2단 떡케이크",
+                representImageUrl: "https://shop-phinf.pstatic.net/a.jpg",
+                salePrice: 180000,
+                discountedSalePrice: 170000,
+                mobileDiscountedSalePrice: 160000,
+              },
+              { channelProductNo: "1001", productName: "같은 상품", salePrice: 1 },
+              { channelProductNo: 1002, productName: "가격 없는 상품", salePrice: 0 },
+              { channelProductNo: "../1003", productName: "번호가 이상한 상품" },
+            ],
+            itemsFromInterlockId: null,
+          },
+        },
+      },
+      PLACE_ID,
+    )!;
+    expect(withShop.shop).toEqual({
+      url: "https://smartstore.naver.com/sample",
+      total: 30,
+      items: [
+        {
+          productNo: "1001",
+          name: "샘플 2단 떡케이크",
+          price: 160000,
+          imageUrl: "https://shop-phinf.pstatic.net/a.jpg",
+        },
+        { productNo: "1002", name: "가격 없는 상품", price: null, imageUrl: null },
+      ],
+    });
+  });
+
   it("다른 플레이스 ID로 찾으면 null", () => {
     expect(parseNaverPlace(state, "1")).toBeNull();
   });
