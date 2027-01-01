@@ -149,6 +149,13 @@ export class SellerNotificationPreferenceResponseDto {
 
   @ApiProperty({ description: "밤 9시~아침 8시에는 채팅 알림 끄기. 기본 끔" })
   chatQuietNight: boolean;
+
+  @ApiProperty({
+    description:
+      "사장님 앱에서 알림을 받는 기기 수(계정 기준). 0이면 예약이 들어와도 휴대폰 알림이 가지 않는다",
+    example: 1,
+  })
+  appDeviceCount: number;
 }
 
 export class SellerNotificationUnreadCountQueryDto {

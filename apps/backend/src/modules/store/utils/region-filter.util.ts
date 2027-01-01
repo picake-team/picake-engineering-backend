@@ -176,3 +176,73 @@ export function buildStoreWhereForRegionKeywords(
   if (Object.keys(depth1Condition).length === 0) return depth2Condition;
   return { AND: [depth1Condition, depth2Condition] };
 }
+
+/** 시·도 이름 뒤에 붙는 말 ("서울특별시"·"경기도"·"부산시" → 서울·경기·부산) */
+const SIDO_TAIL = /(특별자치도|특별자치시|특별시|광역시|도|시)$/;
+
+/**
+ * 동네 이름이면서 케이크를 찾을 때 더 자주 쓰는 말(공주 케이크 = 프린세스, 진주 = 펄, 장수 = 오래 사시라는 뜻).
+ * "공주시"처럼 시·군·구까지 적었을 때만 동네로 본다
+ */
+const CAKE_MOTIF_REGIONS = new Set(["공주", "진주", "양주", "화성", "장수", "수영"]);
+
+/** 동네 표에 있는 시·군·구 이름과 줄인 이름("수원시"·"수원", "강남구"·"강남") — 긴 것부터 */
+const REGION_NAMES: string[] = [
+  ...new Set(
+    STORE_REGION_DEPTHS.filter((g) => g.depth1.label !== "전국").flatMap((g) => [
+      g.depth1.label,
+      ...g.depth2
+        .filter((d) => d.label !== ALL_REGION_VALUE)
+        .flatMap((d) => d.searchKeywords as readonly string[])
+        .flatMap((name) => (name.length > 2 ? [name, name.slice(0, -1)] : [name])),
+    ]),
+  ),
+]
+  .filter((name) => !CAKE_MOTIF_REGIONS.has(name))
+  .sort((a, b) => b.length - a.length);
+
+/** 붙여 쓴 말의 앞이 동네 이름이면 그 이름 ("수원떡케이크" → "수원"). 말 전체가 동네 이름이면 null */
+export function regionNameAtStart(word: string): string | null {
+  return REGION_NAMES.find((name) => word.length > name.length && word.startsWith(name)) ?? null;
+}
+
+/**
+ * 검색어 속 한 말이 동네 이름일 때 그 동네 가게를 찾는 조건 ("수원" → 수원시, "장안구", "성수동", "경기도").
+ * 동네 표에 없는 구·동도 주소에 그 이름이 낱말로 있으면 찾는다. 동네가 아닌 말은 주소에 나오지 않아 아무 가게도 걸리지 않는다
+ */
+export function buildStoreWhereForRegionWord(word: string): Prisma.StoreWhereInput | null {
+  if (!/^[가-힣]{2,10}$/.test(word)) return null;
+  if (CAKE_MOTIF_REGIONS.has(word)) return null;
+
+  // "제주시"는 제주도 전체가 아니라 그 시
+  const sidoBase = word === "제주시" ? word : word.replace(SIDO_TAIL, "");
+  const sido = STORE_REGION_DEPTHS.find(
+    ({ depth1: { label } }) =>
+      label !== "전국" &&
+      (label === word ||
+        label === sidoBase ||
+        SIDO_PREFIXES[label]?.some((prefix) => prefix.trim() === word)),
+  );
+  const conditions: Prisma.StoreWhereInput[] = [];
+  const sidoCondition = sido ? addressStartsWithSidoCondition([sido.depth1.label]) : null;
+  if (sidoCondition) conditions.push(sidoCondition);
+
+  const sigungu = [
+    ...(/[시군구]$/.test(word) ? [word] : []),
+    `${word}시`,
+    `${word}군`,
+    `${word}구`,
+  ];
+  const sigunguCondition = addressHasWordCondition(sigungu);
+  if (sigunguCondition) conditions.push(sigunguCondition);
+
+  // 동은 "성수동2가"처럼 뒤가 더 붙기도 해서 낱말 머리로 본다
+  const dong = [...(/[동읍면]$/.test(word) ? [word] : []), `${word}동`, `${word}읍`, `${word}면`];
+  conditions.push(
+    ...dong.flatMap((name) => [
+      { address: { contains: ` ${name}`, mode: "insensitive" as const } },
+      { roadAddress: { contains: ` ${name}`, mode: "insensitive" as const } },
+    ]),
+  );
+  return { OR: conditions };
+}

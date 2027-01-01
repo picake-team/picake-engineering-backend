@@ -23,14 +23,30 @@ import { PRODUCT_AI_DRAFT_LIMITS } from "@apps/backend/modules/product-naver/con
 export enum NaverProductSource {
   /** 네이버 예약 상품 (옵션까지 읽음) */
   BOOKING = "BOOKING",
+  /** 매장에 연결된 스마트스토어 상품 (이름·대표 사진·가격만) */
+  SMARTSTORE = "SMARTSTORE",
   /** 네이버 플레이스 메뉴 (이름·가격·설명·사진만) */
   MENU = "MENU",
+}
+
+/** 옵션이 없는 네이버 상품의 이름에서 읽은 사이즈 */
+export class NaverSizeHintDto {
+  @ApiPropertyOptional({
+    enum: CakeSizeDisplayName,
+    nullable: true,
+    description: "이름에 호수가 없으면 null",
+  })
+  displayName: CakeSizeDisplayName | null;
+
+  @ApiPropertyOptional({ nullable: true, example: "3호+1호 2단" })
+  description: string | null;
 }
 
 /** 네이버 상품 목록 1줄 */
 export class NaverProductListItemDto {
   @ApiProperty({
-    description: "상품을 다시 찾을 때 쓰는 값. 예약 상품은 네이버 상품 ID, 메뉴는 menu-순번",
+    description:
+      "상품을 다시 찾을 때 쓰는 값. 예약 상품은 네이버 상품 ID, 스마트스토어는 shop-상품번호, 메뉴는 menu-순번",
     example: "7954953",
   })
   itemKey: string;
@@ -44,8 +60,17 @@ export class NaverProductListItemDto {
   @ApiPropertyOptional({ nullable: true, description: "네이버 설명 앞부분" })
   summary: string | null;
 
-  @ApiPropertyOptional({ nullable: true, description: "메뉴 가격 표시 (메뉴만)" })
+  @ApiPropertyOptional({ nullable: true, description: "가격 표시 (스마트스토어·메뉴만)" })
   priceText: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: "숫자로 읽은 가격 (스마트스토어·메뉴만, 범위나 '변동'이면 null)",
+  })
+  price: number | null;
+
+  @ApiPropertyOptional({ nullable: true, type: NaverSizeHintDto })
+  sizeHint: NaverSizeHintDto | null;
 
   @ApiPropertyOptional({ nullable: true, description: "대표 사진 주소 (미리보기용)" })
   imageUrl: string | null;
@@ -61,7 +86,11 @@ export class NaverProductListItemDto {
 }
 
 export class NaverProductListResponseDto {
-  @ApiProperty({ enum: NaverProductSource, description: "목록 출처" })
+  @ApiProperty({
+    enum: NaverProductSource,
+    description:
+      "목록의 첫 출처 (예약 → 스마트스토어 → 메뉴 순서로 있는 것). 줄마다 출처는 items[].source",
+  })
   source: NaverProductSource;
 
   @ApiProperty({ example: "2026-11-05T09:00:00.000Z" })
@@ -158,6 +187,13 @@ export class NaverProductDetailResponseDto {
 
   @ApiPropertyOptional({ nullable: true, description: "판매가 후보 (사이즈 중 가장 싼 가격)" })
   suggestedSalePrice: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: NaverSizeHintDto,
+    description: "옵션이 없는 상품의 이름에서 읽은 사이즈 (스마트스토어·메뉴)",
+  })
+  sizeHint: NaverSizeHintDto | null;
 
   @ApiProperty()
   isClosed: boolean;
