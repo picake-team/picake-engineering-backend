@@ -756,6 +756,10 @@ model Store {
    */
   standardCloseTime         String @default("00:00") @map("standard_close_time") @db.VarChar(5)
   /**
+   * 표준 영업시간과 다른 요일 [{ weekday: 0(일)~6(토), openTime, closeTime }]. 주말만 일찍 닫는 가게(2027-01-02)
+   */
+  weekdayHours              Json   @default("[]") @map("weekday_hours")
+  /**
    * 날짜별 예외 [{ date: "YYYY-MM-DD", isOpen, openTime?, closeTime? }]
    */
   businessCalendarOverrides Json   @default("[]") @map("business_calendar_overrides")

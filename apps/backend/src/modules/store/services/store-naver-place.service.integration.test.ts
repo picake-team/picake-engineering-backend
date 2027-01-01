@@ -33,6 +33,7 @@ describe("스토어 네이버 플레이스 연결 (integration)", () => {
       weeklyClosedWeekdays: null,
       standardOpenTime: null,
       standardCloseTime: null,
+      weekdayHours: [],
       warnings: [],
     },
     warnings: [],

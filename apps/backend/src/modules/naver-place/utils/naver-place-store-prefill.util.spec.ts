@@ -91,14 +91,14 @@ describe("toStorePrefill", () => {
 });
 
 describe("mapNaverBusinessHours", () => {
-  it("가짜 매장: 화 휴무, 표준 11:00~19:00, 목요일·쉬는 시간은 경고", () => {
+  it("가짜 매장: 화 휴무, 표준 11:00~19:00, 목요일은 다른 시간, 쉬는 시간은 경고", () => {
     const result = mapNaverBusinessHours(sample);
     expect(result).toMatchObject({
       weeklyClosedWeekdays: [2],
       standardOpenTime: "11:00",
       standardCloseTime: "19:00",
+      weekdayHours: [{ weekday: 4, openTime: "14:00", closeTime: "19:00" }],
     });
-    expect(result.warnings.some((w) => w.includes("목요일 14:00~19:00"))).toBe(true);
     expect(result.warnings.some((w) => w.includes("브레이크타임"))).toBe(true);
   });
 
@@ -131,6 +131,30 @@ describe("mapNaverBusinessHours", () => {
     const result = mapNaverBusinessHours(withDays([day("매일", "10:15", "20:00")]));
     expect(result.standardOpenTime).toBeNull();
     expect(result.warnings[0]).toContain("10:15");
+  });
+
+  it("평일과 주말이 다르면 많은 쪽이 표준, 주말은 다른 시간으로", () => {
+    const result = mapNaverBusinessHours(
+      withDays([day("평일", "11:00", "19:00"), day("주말", "10:00", "17:00")]),
+    );
+    expect(result).toEqual({
+      weeklyClosedWeekdays: [],
+      standardOpenTime: "11:00",
+      standardCloseTime: "19:00",
+      weekdayHours: [
+        { weekday: 0, openTime: "10:00", closeTime: "17:00" },
+        { weekday: 6, openTime: "10:00", closeTime: "17:00" },
+      ],
+      warnings: [],
+    });
+  });
+
+  it("다른 요일의 시간이 30분 단위가 아니면 그 요일만 빼고 경고", () => {
+    const result = mapNaverBusinessHours(
+      withDays([day("평일", "11:00", "19:00"), day("토", "10:15", "17:00")]),
+    );
+    expect(result).toMatchObject({ standardOpenTime: "11:00", weekdayHours: [] });
+    expect(result.warnings.some((w) => w.includes("토요일 10:15~17:00"))).toBe(true);
   });
 
   it("자정을 넘기는 요일은 건너뛰고 경고", () => {

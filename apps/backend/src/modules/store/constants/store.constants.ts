@@ -84,6 +84,8 @@ export const STORE_ERROR_MESSAGES = {
   FORBIDDEN: "스토어를 수정할 권한이 없어요.",
   DEMO_STORE_NOT_NEEDED: "이미 스토어가 있어 예시 스토어를 열 수 없어요.",
   BUSINESS_CALENDAR_STANDARD_TIME_ORDER: "표준 영업 시작 시각은 종료 시각보다 이전이어야 합니다.",
+  BUSINESS_CALENDAR_WEEKDAY_TIME_ORDER:
+    "요일마다 다른 영업시간도 시작 시각이 종료 시각보다 이전이어야 합니다.",
   BUSINESS_CALENDAR_OVERRIDE_OPEN_REQUIRES_TIMES:
     "날짜별 설정에서 영업으로 둔 경우 시작·종료 시각을 모두 입력해야 합니다.",
   BUSINESS_CALENDAR_OVERRIDE_TIME_ORDER:
