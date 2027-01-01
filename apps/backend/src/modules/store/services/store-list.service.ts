@@ -34,7 +34,10 @@ import { LikeStoreDetailService } from "@apps/backend/modules/like/services/like
 import { StoreOwnershipUtil } from "@apps/backend/modules/store/utils/store-ownership.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
-import { storeRowMatchesMapPickupFilter } from "@apps/backend/modules/store/utils/store-business-calendar.util";
+import {
+  STORE_BUSINESS_CALENDAR_SELECT,
+  storeRowMatchesMapPickupFilter,
+} from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { buildStoreKeywordSearchWhere } from "@apps/backend/modules/product/utils/product-search.util";
 import { findSearchStores } from "@apps/backend/modules/product/utils/product-search-stores.util";
 import { productHasSizeSql } from "@apps/backend/modules/product/utils/product-size-filter.util";
@@ -361,10 +364,7 @@ export class StoreListService {
       where: baseWhere,
       select: {
         id: true,
-        weeklyClosedWeekdays: true,
-        standardOpenTime: true,
-        standardCloseTime: true,
-        businessCalendarOverrides: true,
+        ...STORE_BUSINESS_CALENDAR_SELECT,
       },
     });
 

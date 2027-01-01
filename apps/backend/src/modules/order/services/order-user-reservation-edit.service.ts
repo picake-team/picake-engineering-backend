@@ -20,6 +20,7 @@ import {
   UpdateReservationOrderItemsRequestDto,
   UpdateReservationPickupDateRequestDto,
 } from "@apps/backend/modules/order/dto/order-user-reservation-edit.dto";
+import { STORE_BUSINESS_CALENDAR_SELECT } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { isPickupAllowedForStore } from "@apps/backend/modules/order/utils/order-store-business-calendar.util";
 
 /**
@@ -57,10 +58,7 @@ export class OrderUserReservationEditService {
     const store = await this.prisma.store.findUnique({
       where: { id: order.storeId },
       select: {
-        weeklyClosedWeekdays: true,
-        standardOpenTime: true,
-        standardCloseTime: true,
-        businessCalendarOverrides: true,
+        ...STORE_BUSINESS_CALENDAR_SELECT,
       },
     });
     if (!store) {
@@ -234,10 +232,7 @@ export class OrderUserReservationEditService {
     const store = await this.prisma.store.findUnique({
       where: { id: order.storeId },
       select: {
-        weeklyClosedWeekdays: true,
-        standardOpenTime: true,
-        standardCloseTime: true,
-        businessCalendarOverrides: true,
+        ...STORE_BUSINESS_CALENDAR_SELECT,
       },
     });
     if (!store) {

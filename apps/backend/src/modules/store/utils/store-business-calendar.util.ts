@@ -19,11 +19,32 @@ export type StoreBusinessDayOverrideInput = {
   closeTime?: string;
 };
 
+/** 표준 영업시간과 다른 요일 하나(0=일 … 6=토) */
+export type StoreWeekdayHours = { weekday: number; openTime: string; closeTime: string };
+
 export type StoreBusinessCalendarState = {
   weeklyClosedWeekdays: number[];
   standardOpenTime: string;
   standardCloseTime: string;
+  weekdayHours: StoreWeekdayHours[];
   dayOverrides: StoreBusinessDayOverrideInput[];
+};
+
+/** 영업 계산에 쓰는 스토어 칸. 하나라도 빠지면 픽업 시간이 틀어져, 읽는 곳마다 이것을 쓴다 */
+export const STORE_BUSINESS_CALENDAR_SELECT = {
+  weeklyClosedWeekdays: true,
+  standardOpenTime: true,
+  standardCloseTime: true,
+  weekdayHours: true,
+  businessCalendarOverrides: true,
+} as const;
+
+export type StoreBusinessCalendarRow = {
+  weeklyClosedWeekdays: number[];
+  standardOpenTime: string;
+  standardCloseTime: string;
+  weekdayHours: unknown;
+  businessCalendarOverrides: unknown;
 };
 
 /**
@@ -107,6 +128,29 @@ function openMinuteIntervalsOverlap(a0: number, a1: number, b0: number, b1: numb
 }
 
 /**
+ * 그날 문 여는 시간. 그날만 바꾼 것 → 쉬는 요일 → 요일마다 다른 시간 → 표준 영업시간 순서로 본다. 쉬면 null.
+ * 손님 웹(store-business-calendar.util)·사장님 웹(business-day.util)과 같은 규칙이라 고치면 같이 고친다.
+ */
+function openWindowOf(
+  state: StoreBusinessCalendarState,
+  dateKey: string,
+  weekday: number,
+): { openTime: string; closeTime: string } | null {
+  const override = state.dayOverrides.find((o) => o.date === dateKey);
+  if (override) {
+    const { isOpen, openTime, closeTime } = override;
+    return isOpen && openTime && closeTime ? { openTime, closeTime } : null;
+  }
+  if (state.weeklyClosedWeekdays.includes(weekday)) return null;
+  return (
+    state.weekdayHours.find((hours) => hours.weekday === weekday) ?? {
+      openTime: state.standardOpenTime,
+      closeTime: state.standardCloseTime,
+    }
+  );
+}
+
+/**
  * 해당 서울 달력 날짜의 유효 영업 구간(분 단위, 당일 0시 기준). 휴무·미설정이면 null.
  * `isMinuteWithinHalfHourWindow`와 동일한 해석(00:00+00:00 = 하루 전체).
  */
@@ -118,30 +162,14 @@ export function getEffectiveSeoulDayOpenMinuteRange(
 ): { openMin: number; closeMin: number } | null {
   const anchor = new Date(Date.UTC(year, month1To12 - 1, day, 12 - 9, 0, 0, 0));
   const { dateKey, weekday } = getSeoulWallClockForPickup(anchor);
-
-  const override = state.dayOverrides.find((o) => o.date === dateKey);
-  if (override) {
-    if (!override.isOpen) return null;
-    if (!override.openTime || !override.closeTime) return null;
-    if (isStoreBusinessFullDayWindow(override.openTime, override.closeTime)) {
-      return { openMin: 0, closeMin: 24 * 60 };
-    }
-    return {
-      openMin: parseHalfHourTimeToMinutes(override.openTime),
-      closeMin: parseHalfHourTimeToMinutes(override.closeTime),
-    };
-  }
-
-  if (state.weeklyClosedWeekdays.includes(weekday)) {
-    return null;
-  }
-
-  if (isStoreBusinessFullDayWindow(state.standardOpenTime, state.standardCloseTime)) {
+  const window = openWindowOf(state, dateKey, weekday);
+  if (!window) return null;
+  if (isStoreBusinessFullDayWindow(window.openTime, window.closeTime)) {
     return { openMin: 0, closeMin: 24 * 60 };
   }
   return {
-    openMin: parseHalfHourTimeToMinutes(state.standardOpenTime),
-    closeMin: parseHalfHourTimeToMinutes(state.standardCloseTime),
+    openMin: parseHalfHourTimeToMinutes(window.openTime),
+    closeMin: parseHalfHourTimeToMinutes(window.closeTime),
   };
 }
 
@@ -183,20 +211,7 @@ export function isStoreOpenOnSeoulCalendarDayFromYmd(
   month1To12: number,
   day: number,
 ): boolean {
-  const anchor = new Date(Date.UTC(year, month1To12 - 1, day, 12 - 9, 0, 0, 0));
-  const { dateKey, weekday } = getSeoulWallClockForPickup(anchor);
-
-  const override = state.dayOverrides.find((o) => o.date === dateKey);
-  if (override) {
-    if (!override.isOpen) return false;
-    return Boolean(override.openTime && override.closeTime);
-  }
-
-  if (state.weeklyClosedWeekdays.includes(weekday)) {
-    return false;
-  }
-
-  return Boolean(state.standardOpenTime && state.standardCloseTime);
+  return getEffectiveSeoulDayOpenMinuteRange(state, year, month1To12, day) !== null;
 }
 
 /**
@@ -205,12 +220,7 @@ export function isStoreOpenOnSeoulCalendarDayFromYmd(
  * - morning/afternoon: 서울 오전(00:00~12:00 미만)·오후(12:00~24:00 미만)와 영업 구간 겹침
  */
 export function storeRowMatchesMapPickupFilter(
-  row: {
-    weeklyClosedWeekdays: number[];
-    standardOpenTime: string;
-    standardCloseTime: string;
-    businessCalendarOverrides: unknown;
-  },
+  row: StoreBusinessCalendarRow,
   pickupDateYmd: string,
   period: StoreMapPickupPeriodKind,
 ): boolean {
@@ -240,19 +250,10 @@ export function pickupFitsBusinessCalendarState(
   state: StoreBusinessCalendarState,
 ): boolean {
   const { dateKey, minuteOfDay, weekday } = getSeoulWallClockForPickup(pickupUtc);
-
-  const override = state.dayOverrides.find((o) => o.date === dateKey);
-  if (override) {
-    if (!override.isOpen) return false;
-    if (!override.openTime || !override.closeTime) return false;
-    return isMinuteWithinHalfHourWindow(minuteOfDay, override.openTime, override.closeTime);
-  }
-
-  if (state.weeklyClosedWeekdays.includes(weekday)) {
-    return false;
-  }
-
-  return isMinuteWithinHalfHourWindow(minuteOfDay, state.standardOpenTime, state.standardCloseTime);
+  const window = openWindowOf(state, dateKey, weekday);
+  return (
+    window !== null && isMinuteWithinHalfHourWindow(minuteOfDay, window.openTime, window.closeTime)
+  );
 }
 
 /** DB JSON → 정규화(날짜 오름차순, 동일 날짜는 뒤 항목 우선) */
@@ -277,31 +278,37 @@ export function normalizeDayOverridesFromJson(raw: unknown): StoreBusinessDayOve
   return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => v);
 }
 
-export function businessCalendarStateFromStoreRow(row: {
-  weeklyClosedWeekdays: number[];
-  standardOpenTime: string;
-  standardCloseTime: string;
-  businessCalendarOverrides: unknown;
-}): StoreBusinessCalendarState {
+/** DB JSON → 요일 순서로, 요일마다 하나(뒤 항목 우선). 모양이 틀린 것은 버린다 */
+export function normalizeWeekdayHoursFromJson(raw: unknown): StoreWeekdayHours[] {
+  if (!Array.isArray(raw)) return [];
+  const byWeekday = new Map<number, StoreWeekdayHours>();
+  for (const row of raw as Partial<StoreWeekdayHours>[]) {
+    const { weekday, openTime, closeTime } = row ?? {};
+    if (!Number.isInteger(weekday) || weekday! < 0 || weekday! > 6) continue;
+    if (!isValidHalfHourHhmm(String(openTime)) || !isValidHalfHourHhmm(String(closeTime))) continue;
+    byWeekday.set(weekday!, { weekday: weekday!, openTime: openTime!, closeTime: closeTime! });
+  }
+  return [...byWeekday.values()].sort((a, b) => a.weekday - b.weekday);
+}
+
+export function businessCalendarStateFromStoreRow(
+  row: StoreBusinessCalendarRow,
+): StoreBusinessCalendarState {
   return {
     weeklyClosedWeekdays: [...row.weeklyClosedWeekdays].sort((a, b) => a - b),
     standardOpenTime: row.standardOpenTime,
     standardCloseTime: row.standardCloseTime,
+    weekdayHours: normalizeWeekdayHoursFromJson(row.weekdayHours),
     dayOverrides: normalizeDayOverridesFromJson(row.businessCalendarOverrides),
   };
 }
 
 /** API 응답용 (휴무일은 open/close 생략 가능) */
-export function toStoreBusinessCalendarApiShape(state: StoreBusinessCalendarState): {
-  weeklyClosedWeekdays: number[];
-  standardOpenTime: string;
-  standardCloseTime: string;
-  dayOverrides: StoreBusinessDayOverrideInput[];
-} {
+export function toStoreBusinessCalendarApiShape(
+  state: StoreBusinessCalendarState,
+): StoreBusinessCalendarState {
   return {
-    weeklyClosedWeekdays: state.weeklyClosedWeekdays,
-    standardOpenTime: state.standardOpenTime,
-    standardCloseTime: state.standardCloseTime,
+    ...state,
     dayOverrides: state.dayOverrides.map((o) => ({
       date: o.date,
       isOpen: o.isOpen,

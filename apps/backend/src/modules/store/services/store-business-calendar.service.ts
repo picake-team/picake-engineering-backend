@@ -15,8 +15,11 @@ import {
   STORE_BUSINESS_CALENDAR_BLOCKING_ORDER_STATUSES,
 } from "@apps/backend/modules/store/utils/store-business-calendar-order-conflict.util";
 import {
+  STORE_BUSINESS_CALENDAR_SELECT,
   businessCalendarStateFromStoreRow,
+  normalizeWeekdayHoursFromJson,
   parseHalfHourTimeToMinutes,
+  toStoreBusinessCalendarApiShape,
   type StoreBusinessCalendarState,
 } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 
@@ -32,35 +35,44 @@ export class StoreBusinessCalendarService {
     dto: StoreBusinessCalendarDto,
     user: JwtVerifiedPayload,
   ): Promise<UpdateStoreBusinessCalendarResponseDto> {
-    await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub);
+    const saved = await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub, {
+      weekdayHours: true,
+    });
 
     this.validateTimeRanges(dto);
 
-    const proposedState = this.dtoToState(dto);
-    await this.assertNoActiveOrderConflicts(storeId, proposedState);
+    const state = this.dtoToState(dto, saved.weekdayHours);
+    await this.assertNoActiveOrderConflicts(storeId, state);
 
-    const normalizedOverrides = this.normalizeOverridesFromDto(dto.dayOverrides);
-
-    await this.prisma.store.update({
+    const updated = await this.prisma.store.update({
       where: { id: storeId },
       data: {
-        weeklyClosedWeekdays: [...new Set(dto.weeklyClosedWeekdays)].sort((a, b) => a - b),
-        standardOpenTime: dto.standardOpenTime,
-        standardCloseTime: dto.standardCloseTime,
-        businessCalendarOverrides: normalizedOverrides as unknown as Prisma.InputJsonValue,
+        weeklyClosedWeekdays: state.weeklyClosedWeekdays,
+        standardOpenTime: state.standardOpenTime,
+        standardCloseTime: state.standardCloseTime,
+        weekdayHours: state.weekdayHours,
+        businessCalendarOverrides: state.dayOverrides as unknown as Prisma.InputJsonValue,
       },
+      select: STORE_BUSINESS_CALENDAR_SELECT,
     });
-
-    const updated = await this.prisma.store.findUniqueOrThrow({ where: { id: storeId } });
-    const state = businessCalendarStateFromStoreRow(updated);
-    return { businessCalendar: this.stateToResponseDto(state) };
+    return {
+      businessCalendar: toStoreBusinessCalendarApiShape(businessCalendarStateFromStoreRow(updated)),
+    };
   }
 
-  private dtoToState(dto: StoreBusinessCalendarDto): StoreBusinessCalendarState {
+  /** 요일마다 다른 시간은 안 오면(예전 화면) 저장된 것을 그대로 두고, 표준과 똑같은 요일은 따로 적지 않는다 */
+  private dtoToState(
+    dto: StoreBusinessCalendarDto,
+    savedWeekdayHours: unknown,
+  ): StoreBusinessCalendarState {
     return {
       weeklyClosedWeekdays: [...new Set(dto.weeklyClosedWeekdays)].sort((a, b) => a - b),
       standardOpenTime: dto.standardOpenTime,
       standardCloseTime: dto.standardCloseTime,
+      weekdayHours: normalizeWeekdayHoursFromJson(dto.weekdayHours ?? savedWeekdayHours).filter(
+        (hours) =>
+          hours.openTime !== dto.standardOpenTime || hours.closeTime !== dto.standardCloseTime,
+      ),
       dayOverrides: this.normalizeOverridesFromDto(dto.dayOverrides),
     };
   }
@@ -81,20 +93,6 @@ export class StoreBusinessCalendarService {
       });
     }
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => v);
-  }
-
-  private stateToResponseDto(state: StoreBusinessCalendarState): StoreBusinessCalendarDto {
-    return {
-      weeklyClosedWeekdays: state.weeklyClosedWeekdays,
-      standardOpenTime: state.standardOpenTime,
-      standardCloseTime: state.standardCloseTime,
-      dayOverrides: state.dayOverrides.map((o) => ({
-        date: o.date,
-        isOpen: o.isOpen,
-        openTime: o.openTime,
-        closeTime: o.closeTime,
-      })),
-    };
   }
 
   private async assertNoActiveOrderConflicts(
@@ -142,6 +140,12 @@ export class StoreBusinessCalendarService {
     );
     if (!standardFullDay && so >= sc) {
       throw new BadRequestException(STORE_ERROR_MESSAGES.BUSINESS_CALENDAR_STANDARD_TIME_ORDER);
+    }
+    for (const { openTime, closeTime } of dto.weekdayHours ?? []) {
+      if (isStoreBusinessFullDayWindow(openTime, closeTime)) continue;
+      if (parseHalfHourTimeToMinutes(openTime) >= parseHalfHourTimeToMinutes(closeTime)) {
+        throw new BadRequestException(STORE_ERROR_MESSAGES.BUSINESS_CALENDAR_WEEKDAY_TIME_ORDER);
+      }
     }
     for (const o of dto.dayOverrides) {
       if (o.isOpen) {

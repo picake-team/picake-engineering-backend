@@ -30,6 +30,7 @@ import {
   buildOrderItemNormalizeContext,
   validateAndNormalizeOrderItem,
 } from "@apps/backend/modules/order/utils/order-item-normalize.util";
+import { STORE_BUSINESS_CALENDAR_SELECT } from "@apps/backend/modules/store/utils/store-business-calendar.util";
 import { isPickupAllowedForStore } from "@apps/backend/modules/order/utils/order-store-business-calendar.util";
 import {
   koreaCalendarDayEndUtc,
@@ -408,10 +409,7 @@ export class OrderCreateService {
         zonecode: true,
         latitude: true,
         longitude: true,
-        weeklyClosedWeekdays: true,
-        standardOpenTime: true,
-        standardCloseTime: true,
-        businessCalendarOverrides: true,
+        ...STORE_BUSINESS_CALENDAR_SELECT,
         refundCancellationPolicy: true,
         businessNo: true,
         seller: { select: { isActive: true } },

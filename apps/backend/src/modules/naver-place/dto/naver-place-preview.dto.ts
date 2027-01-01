@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { IsNotEmpty, IsString, Matches, MaxLength } from "class-validator";
+import { StoreWeekdayHoursDto } from "@apps/backend/modules/store/dto/store-business-calendar.dto";
 import { NAVER_PLACE_ID_REGEX } from "@apps/backend/modules/naver-place/utils/naver-place-url.util";
 
 /**
@@ -126,10 +127,16 @@ export class NaverPlaceCalendarSuggestionDto {
   standardCloseTime: string | null;
 
   @ApiProperty({
-    description: "그대로 옮길 수 없어 직접 설정해야 하는 항목 (요일마다 다른 시간, 쉬는 시간 등)",
-    example: [
-      "영업시간이 다른 요일이 있어요: 목요일 14:00~19:00. 캘린더에서 날짜별로 바꿔 주세요.",
-    ],
+    description: "표준과 다른 시간에 여는 요일 (표준을 못 읽었으면 빈 배열)",
+    example: [{ weekday: 4, openTime: "14:00", closeTime: "19:00" }],
+    type: [StoreWeekdayHoursDto],
+  })
+  weekdayHours: StoreWeekdayHoursDto[];
+
+  @ApiProperty({
+    description:
+      "그대로 옮길 수 없어 직접 설정해야 하는 항목 (30분 단위가 아닌 시간, 쉬는 시간 등)",
+    example: ["네이버의 브레이크타임은 Picake에 저장되지 않아요."],
     type: [String],
   })
   warnings: string[];

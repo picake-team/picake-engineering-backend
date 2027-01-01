@@ -77,6 +77,55 @@ describe("영업 캘린더 저장과 기존 예약 보호 (integration)", () => 
     expect(saved.businessCalendarOverrides).toEqual([DAY_OVERRIDE]);
   });
 
+  describe("요일마다 다른 영업시간", () => {
+    const SATURDAY = { weekday: 6, openTime: "10:00", closeTime: "15:00" };
+
+    it("저장하고, 표준과 똑같은 요일은 따로 적지 않는다", async () => {
+      const { prisma, store, service, user } = await setup(OrderStatus.CONFIRMED);
+
+      const { businessCalendar } = await service.updateForSeller(
+        store.id,
+        {
+          ...calendar([]),
+          weekdayHours: [SATURDAY, { weekday: 0, openTime: "11:00", closeTime: "19:00" }],
+        },
+        user,
+      );
+
+      expect(businessCalendar.weekdayHours).toEqual([SATURDAY]);
+      const saved = await prisma.store.findUniqueOrThrow({ where: { id: store.id } });
+      expect(saved.weekdayHours).toEqual([SATURDAY]);
+    });
+
+    it("안 보내면(예전 화면) 저장된 것을 그대로 두고, 빈 목록을 보내면 지운다", async () => {
+      const { prisma, store, service, user } = await setup(OrderStatus.CONFIRMED);
+      const saved = () => prisma.store.findUniqueOrThrow({ where: { id: store.id } });
+      await service.updateForSeller(store.id, { ...calendar([]), weekdayHours: [SATURDAY] }, user);
+
+      await service.updateForSeller(store.id, calendar([1]), user);
+      expect((await saved()).weekdayHours).toEqual([SATURDAY]);
+
+      await service.updateForSeller(store.id, { ...calendar([1]), weekdayHours: [] }, user);
+      expect((await saved()).weekdayHours).toEqual([]);
+    });
+
+    it("그 요일 시간 밖에 예약이 있으면 막고, 끝이 시작보다 이르면 받지 않는다", async () => {
+      const { store, service, user } = await setup(OrderStatus.CONFIRMED);
+      const tuesday = (openTime: string, closeTime: string) =>
+        service.updateForSeller(
+          store.id,
+          { ...calendar([]), weekdayHours: [{ weekday: 2, openTime, closeTime }] },
+          user,
+        );
+
+      await expect(tuesday("10:00", "13:00")).rejects.toMatchObject({
+        response: { code: "BUSINESS_CALENDAR_ORDER_CONFLICT" },
+      });
+      await expect(tuesday("15:00", "10:00")).rejects.toThrow(BadRequestException);
+      await expect(tuesday("10:00", "15:00")).resolves.toBeDefined();
+    });
+  });
+
   it("픽업 시각이 지난 진행 중 예약(픽업 완료를 안 누른 픽업대기)은 막지 않는다", async () => {
     const { prisma, store, service, user } = await setup(OrderStatus.PICKUP_PENDING);
     // 지난주 화요일 14:00 KST
