@@ -133,7 +133,45 @@
           "targetOut": true
         }
       ]
+    },
+    {
+      "key": "SELLER_NEW_RESERVATION",
+      "name": "사장님새예약(손님이 예약을 신청했을 때, 앱 알림을 못 받는 사장님에게)",
+      "categoryCode": "002003",
+      "messageType": "BA",
+      "emphasizeType": "TEXT",
+      "emphasizeTitle": "새 예약 안내",
+      "emphasizeSubtitle": "picake",
+      "content": "안녕하세요 #{스토어명} 사장님,\nPicake에서 새 예약 신청이 도착했습니다.\n\n예약번호 : #{주문번호}\n상품명 : #{상품명}\n픽업일시 : #{픽업일시}\n결제금액 : #{결제금액}\n\n아래 버튼에서 확인하고 예약을 받아 주세요.",
+      "buttons": [
+        {
+          "buttonType": "WL",
+          "buttonName": "예약 보기",
+          "linkMo": "https://#{도메인}/stores/#{스토어ID}/orders/#{주문ID}",
+          "linkPc": "https://#{도메인}/stores/#{스토어ID}/orders/#{주문ID}",
+          "targetOut": true
+        }
+      ]
+    },
+    {
+      "key": "SELLER_DEPOSIT_REPORTED",
+      "name": "사장님입금확인(손님이 입금 완료를 눌렀을 때, 앱 알림을 못 받는 사장님에게)",
+      "categoryCode": "002003",
+      "messageType": "BA",
+      "emphasizeType": "TEXT",
+      "emphasizeTitle": "입금 확인 안내",
+      "emphasizeSubtitle": "picake",
+      "content": "안녕하세요 #{스토어명} 사장님,\n손님이 예약 금액을 입금했다고 알려 왔습니다.\n\n예약번호 : #{주문번호}\n상품명 : #{상품명}\n픽업일시 : #{픽업일시}\n결제금액 : #{결제금액}\n\n통장을 확인하신 뒤 아래 버튼에서 예약을 확정해 주세요.",
+      "buttons": [
+        {
+          "buttonType": "WL",
+          "buttonName": "예약 보기",
+          "linkMo": "https://#{도메인}/stores/#{스토어ID}/orders/#{주문ID}",
+          "linkPc": "https://#{도메인}/stores/#{스토어ID}/orders/#{주문ID}",
+          "targetOut": true
+        }
+      ]
     }
   ],
-  "inspectionComment": "손님이 Picake에서 직접 보낸 케이크 견적 요청·채팅 문의에 대한 안내입니다. 견적이 도착하거나 견적 없이 마감되었을 때 요청한 손님 본인에게, 손님 문의에 가게가 답했을 때 그 손님에게, 손님이 가게에 문의했을 때 그 가게 사장님에게만 보냅니다. 앱 알림을 받지 못하거나 읽지 않은 경우에만 보내며 광고 내용은 없습니다."
+  "inspectionComment": "손님이 Picake에서 직접 보낸 케이크 견적 요청·채팅 문의에 대한 안내입니다. 견적이 도착하거나 견적 없이 마감되었을 때 요청한 손님 본인에게, 손님 문의에 가게가 답했을 때 그 손님에게, 손님이 가게에 문의했을 때 그 가게 사장님에게만 보냅니다. 새 예약·입금 확인 안내는 손님이 그 가게에 예약을 신청하거나 입금 완료를 눌렀을 때, 예약을 받을 그 가게 사장님 본인에게만 주문 처리를 위해 보냅니다. 앱 알림을 받지 못하거나 읽지 않은 경우에만 보내며 광고 내용은 없습니다."
 }

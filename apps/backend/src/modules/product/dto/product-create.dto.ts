@@ -28,6 +28,7 @@ import {
   CakeSizeDisplayName,
   CustomOptionType,
   CUSTOM_OPTION_LIMITS,
+  CAKE_SIZE_MAX_PEOPLE,
 } from "@apps/backend/modules/product/constants/product.constants";
 import { SWAGGER_EXAMPLES as STORE_SWAGGER_EXAMPLES } from "@apps/backend/modules/store/constants/store.constants";
 import { SWAGGER_EXAMPLES as PRODUCT_SWAGGER_EXAMPLES } from "@apps/backend/modules/product/constants/product.constants";
@@ -54,13 +55,24 @@ export class CreateCakeSizeOptionDto {
   visible: EnableStatus;
 
   @ApiProperty({
-    description: "표시명",
+    description: "표시명 (2단이면 아래 케이크 사이즈)",
     enum: CakeSizeDisplayName,
     example: CakeSizeDisplayName.MINI,
   })
   @IsNotEmpty()
   @IsEnum(CakeSizeDisplayName)
   displayName: CakeSizeDisplayName;
+
+  @ApiPropertyOptional({
+    description:
+      "2단이면 위 케이크 사이즈 (아래와 같거나 작은 것, 도시락은 안 됨). 보내지 않으면 1단으로 저장",
+    enum: CakeSizeDisplayName,
+    example: null,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsEnum(CakeSizeDisplayName)
+  topDisplayName?: CakeSizeDisplayName | null;
 
   @ApiProperty({
     description: "케이크 지름/길이 (cm 단위, 숫자만)",
@@ -88,6 +100,43 @@ export class CreateCakeSizeOptionDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @ApiPropertyOptional({
+    description: "몇 명이 먹는지 - 적은 쪽 (하나만 보내면 둘 다 그 수)",
+    example: 2,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(CAKE_SIZE_MAX_PEOPLE)
+  minPeople?: number | null;
+
+  @ApiPropertyOptional({
+    description: "몇 명이 먹는지 - 많은 쪽",
+    example: 4,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(CAKE_SIZE_MAX_PEOPLE)
+  maxPeople?: number | null;
+}
+
+/** 사이즈 하나의 추가금 (사이즈마다 추가금이 다른 옵션값) */
+export class CustomOptionSizePriceDto {
+  @ApiProperty({ description: "사이즈 옵션 ID (cakeSizeOptions[].id)", example: "size_abcd1234" })
+  @IsNotEmpty()
+  @IsString()
+  @MaxLength(100)
+  sizeId: string;
+
+  @ApiProperty({ description: "그 사이즈일 때의 옵션가 (추가 금액, 0 이상)", example: 5000 })
+  @IsInt()
+  @Min(0)
+  @Max(CUSTOM_OPTION_LIMITS.MAX_CHOICE_PRICE)
+  price: number;
 }
 
 /**
@@ -108,11 +157,26 @@ export class CustomOptionChoiceDto {
   @MaxLength(CUSTOM_OPTION_LIMITS.MAX_CHOICE_LABEL_LENGTH)
   label: string;
 
-  @ApiProperty({ description: "옵션가 (추가 금액, 0 이상)", example: 1000 })
+  @ApiProperty({
+    description: "옵션가 (추가 금액, 0 이상). sizePrices가 있으면 그중 가장 낮은 금액",
+    example: 1000,
+  })
   @IsInt()
   @Min(0)
   @Max(CUSTOM_OPTION_LIMITS.MAX_CHOICE_PRICE)
   price: number;
+
+  @ApiPropertyOptional({
+    description:
+      "사이즈마다 추가금이 다르면 사이즈별 금액. 상품의 사이즈를 모두 담는다. 모두 같으면 price 하나로 저장",
+    type: [CustomOptionSizePriceDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(CUSTOM_OPTION_LIMITS.MAX_SIZE_PRICES)
+  @ValidateNested({ each: true })
+  @Type(() => CustomOptionSizePriceDto)
+  sizePrices?: CustomOptionSizePriceDto[];
 
   @ApiProperty({ description: "노출 여부", enum: EnableStatus, example: EnableStatus.ENABLE })
   @IsEnum(EnableStatus)
@@ -325,7 +389,7 @@ export class CreateProductRequestDto {
 
   @ApiPropertyOptional({
     description:
-      "네이버에서 가져온 상품이면 네이버 예약 상품 ID(상품 안 옵션 하나를 가져왔으면 `상품ID-o옵션ID`, 스마트스토어 상품이면 `shop-상품번호`). 스토어에 네이버 매장이 연결돼 있어야 하고, 같은 스토어의 다른 상품과 겹치면 안 됩니다.",
+      "네이버에서 가져온 상품이면 네이버 예약 상품 ID(상품 안 옵션 하나를 가져왔으면 `상품ID-o옵션ID`, 스마트스토어 상품이면 `shop-상품번호`). 스토어에 네이버 매장이 연결돼 있어야 하고(스마트스토어 상품은 엑셀로도 가져와 연결 없이 됨), 같은 스토어의 다른 상품과 겹치면 안 됩니다.",
     example: "7954953",
   })
   @IsOptional()

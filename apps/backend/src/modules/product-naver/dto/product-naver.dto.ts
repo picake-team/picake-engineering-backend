@@ -15,6 +15,7 @@ import {
 import {
   NAVER_IMAGE_IMPORT_MAX,
   NAVER_PRODUCT_LINK_KEY_REGEX,
+  SMARTSTORE_FILE_IMAGE_MAX,
 } from "@apps/backend/modules/naver-place/constants/naver-booking.constants";
 import { CakeSizeDisplayName } from "@apps/backend/modules/product/constants/product.constants";
 import { PRODUCT_AI_DRAFT_LIMITS } from "@apps/backend/modules/product-naver/constants/product-naver.constants";
@@ -37,6 +38,14 @@ export class NaverSizeHintDto {
     description: "이름에 호수가 없으면 null",
   })
   displayName: CakeSizeDisplayName | null;
+
+  @ApiPropertyOptional({
+    enum: CakeSizeDisplayName,
+    nullable: true,
+    description:
+      '2단이면 위 케이크 사이즈("3호+1호 2단"의 1호). 이름에 두 호수가 다 있을 때만, 이때 `displayName`은 아래 케이크',
+  })
+  topDisplayName: CakeSizeDisplayName | null;
 
   @ApiPropertyOptional({ nullable: true, example: "3호+1호 2단" })
   description: string | null;
@@ -228,6 +237,23 @@ export class ImportNaverImagesRequestDto {
   @Min(0, { each: true })
   @Max(50, { each: true })
   indexes: number[];
+}
+
+/** 스마트스토어 엑셀에 적힌 사진 주소로 가져오기 요청 */
+export class ImportSmartstoreFileImagesRequestDto {
+  @ApiProperty({
+    description:
+      "사장님이 올린 스마트스토어 엑셀에 적힌 사진 주소. 스마트스토어 사진 서버(`https://shop-phinf.pstatic.net/`) 것만 옮기고, 나머지는 `failedIndexes`로 알려 준다",
+    example: ["https://shop-phinf.pstatic.net/20270102_1/cake.jpg"],
+    type: [String],
+    maxItems: SMARTSTORE_FILE_IMAGE_MAX,
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(SMARTSTORE_FILE_IMAGE_MAX)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  imageUrls: string[];
 }
 
 export class ImportNaverImagesResponseDto {

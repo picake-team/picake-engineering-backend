@@ -10,22 +10,19 @@ import {
   EnableStatus,
 } from "@apps/backend/modules/product/constants/product.constants";
 import {
+  choicePriceForSize,
   CustomOption,
   isSelectOptionType,
   parseCustomOptions,
 } from "@apps/backend/modules/product/utils/product-custom-option.util";
+import {
+  type ParsedSizeOption,
+  parseSizeOptions,
+  sizeOptionLabel,
+} from "@apps/backend/modules/product/utils/product-size-option.util";
 import { isAllowedUploadUrl } from "@apps/backend/modules/upload/utils/upload-url.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
-
-export type ParsedSizeOption = {
-  id: string;
-  visible: EnableStatus;
-  displayName: string;
-  lengthCm?: number;
-  description?: string;
-  price: number;
-};
 
 /** 주문 항목에 저장하는 추가 옵션 스냅샷 (order_items.selected_options) */
 export type SelectedOptionSnapshot = {
@@ -63,44 +60,6 @@ export type OrderItemNormalizeContext = {
 /** 레거시 요청(letteringMessage·imageUrls)에 맞는 옵션이 상품에 없을 때 쓰는 스냅샷 ID */
 const LEGACY_LETTERING_OPTION = { optionId: "legacy_lettering", name: "레터링 문구" } as const;
 const LEGACY_IMAGE_OPTION = { optionId: "legacy_image", name: "참고사진" } as const;
-
-export function parseSizeOptions(options: unknown): ParsedSizeOption[] {
-  if (!Array.isArray(options)) {
-    return [];
-  }
-
-  return options
-    .map((option) => {
-      if (!option || typeof option !== "object") {
-        return null;
-      }
-
-      const candidate = option as Record<string, unknown>;
-      if (
-        typeof candidate.id !== "string" ||
-        typeof candidate.visible !== "string" ||
-        typeof candidate.displayName !== "string" ||
-        typeof candidate.price !== "number"
-      ) {
-        return null;
-      }
-
-      const parsed: ParsedSizeOption = {
-        id: candidate.id,
-        visible: candidate.visible as EnableStatus,
-        displayName: candidate.displayName,
-        price: candidate.price,
-      };
-      if (typeof candidate.lengthCm === "number") {
-        parsed.lengthCm = candidate.lengthCm;
-      }
-      if (typeof candidate.description === "string") {
-        parsed.description = candidate.description;
-      }
-      return parsed;
-    })
-    .filter((option): option is ParsedSizeOption => option !== null);
-}
 
 /**
  * 상품 엔티티에서 주문 항목 검증 컨텍스트를 만듭니다.
@@ -162,10 +121,12 @@ function validateImageUrls(urls: string[], maxCount: number, logLabel: string): 
 /**
  * 새 형식(options) 선택값 1개를 상품 옵션 기준으로 검증해 스냅샷을 만듭니다.
  * 선택값이 비어 있으면(빈 배열·공백 문구) 선택하지 않은 것으로 보고 null을 반환합니다.
+ * 사이즈마다 추가금이 다른 옵션값은 고른 사이즈(sizeId)의 금액으로 셈합니다.
  */
 function normalizeOptionInput(
   option: CustomOption,
   input: OrderItemOptionInputDto,
+  sizeId: string | null,
 ): SelectedOptionSnapshot | null {
   const base = { optionId: option.id, type: option.type, name: option.name };
 
@@ -193,7 +154,11 @@ function normalizeOptionInput(
           `없거나 숨김인 옵션값 - ${option.id}/${choiceId}`,
         );
       }
-      return { id: choice.id, label: choice.label, price: choice.price };
+      return {
+        id: choice.id,
+        label: choice.label,
+        price: choicePriceForSize(choice, sizeId),
+      };
     });
     // 판매자가 정한 옵션값 순서로 저장
     const order = new Map((option.choices ?? []).map((choice, index) => [choice.id, index]));
@@ -291,6 +256,7 @@ function convertLegacyInput(
 export function normalizeSelectedOptions(
   item: CreateOrderItemDto,
   customOptions: CustomOption[],
+  sizeId: string | null,
 ): { selectedOptions: SelectedOptionSnapshot[]; optionsPrice: number } {
   const visibleOptions = customOptions.filter((option) => option.visible === EnableStatus.ENABLE);
   const optionsById = new Map(visibleOptions.map((option) => [option.id, option]));
@@ -318,7 +284,7 @@ export function normalizeSelectedOptions(
     if (snapshotsById.has(option.id)) {
       reject(ORDER_ERROR_MESSAGES.INVALID_OPTION_SELECTION, `추가 옵션 중복 - ${option.id}`);
     }
-    const snapshot = normalizeOptionInput(option, input);
+    const snapshot = normalizeOptionInput(option, input, sizeId);
     if (snapshot) {
       snapshotsById.set(option.id, snapshot);
     }
@@ -372,7 +338,8 @@ export function validateAndNormalizeOrderItem(
     }
     selectedSize = {
       id: matchedSize.id,
-      displayName: matchedSize.displayName,
+      // 2단이면 "2단 (아래 1호 + 위 1호)" — 주문서·알림·후기에 이 이름이 그대로 보인다
+      displayName: sizeOptionLabel(matchedSize),
       lengthCm: matchedSize.lengthCm,
       description: matchedSize.description,
       price: matchedSize.price,
@@ -386,7 +353,11 @@ export function validateAndNormalizeOrderItem(
     reject(ORDER_ERROR_MESSAGES.SIZE_REQUIRED, "노출 중인 사이즈가 있는데 sizeId 없음");
   }
 
-  const { selectedOptions, optionsPrice } = normalizeSelectedOptions(item, customOptions);
+  const { selectedOptions, optionsPrice } = normalizeSelectedOptions(
+    item,
+    customOptions,
+    selectedSize?.id ?? null,
+  );
 
   const itemPrice = baseSalePrice + (selectedSize?.price ?? 0) + optionsPrice;
 

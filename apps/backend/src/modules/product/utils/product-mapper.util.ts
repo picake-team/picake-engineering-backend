@@ -24,6 +24,7 @@ const PRODUCT_RESPONSE_STORE_SELECT = {
   latitude: true,
   longitude: true,
   refundCancellationPolicy: true,
+  productGuide: true,
 } as const satisfies Prisma.StoreSelect;
 
 /**
@@ -137,6 +138,8 @@ export class ProductMapperUtil {
       storeName: store.name,
       storeLogoImageUrl: store?.logoImageUrl || undefined,
       storeRefundCancellationPolicy: refundCancellationPolicyFromDb(store.refundCancellationPolicy),
+      // 모든 상품에 같은 안내는 상세에서만 쓴다(목록은 상품마다 같은 글이 되풀이돼 뺀다)
+      ...(options === "list" ? {} : { storeProductGuide: store.productGuide }),
       // 픽업장소
       pickupAddress: store.address ?? "",
       pickupRoadAddress: store.roadAddress ?? "",

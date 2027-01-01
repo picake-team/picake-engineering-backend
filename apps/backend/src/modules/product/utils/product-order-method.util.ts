@@ -5,7 +5,10 @@ import {
   ProductOrderMethod,
   ProductType,
 } from "@apps/backend/modules/product/constants/product.constants";
-import { parseCustomOptions } from "@apps/backend/modules/product/utils/product-custom-option.util";
+import {
+  choicePriceForSize,
+  parseCustomOptions,
+} from "@apps/backend/modules/product/utils/product-custom-option.util";
 
 /**
  * 저장할 주문 받는 방법(기획 I-01 2026-11-19).
@@ -40,20 +43,26 @@ function isPositivePrice(value: unknown): boolean {
  * 숨긴 사이즈·옵션·선택지는 손님이 고를 수 없어 세지 않는다.
  */
 export function productHasExtraPrice(cakeSizeOptions: unknown, customOptions: unknown): boolean {
-  const sizes = Array.isArray(cakeSizeOptions) ? cakeSizeOptions : [];
-  const sizeExtra = sizes.some(
-    (size) =>
+  const visibleSizes = (
+    Array.isArray(cakeSizeOptions) ? (cakeSizeOptions as unknown[]) : []
+  ).filter(
+    (size): size is { id?: unknown; price?: unknown } =>
       size !== null &&
       typeof size === "object" &&
-      (size as { visible?: unknown }).visible === EnableStatus.ENABLE &&
-      isPositivePrice((size as { price?: unknown }).price),
+      (size as { visible?: unknown }).visible === EnableStatus.ENABLE,
   );
-  if (sizeExtra) return true;
+  if (visibleSizes.some((size) => isPositivePrice(size.price))) return true;
+
+  const sizeIds = visibleSizes.map((size) => (typeof size.id === "string" ? size.id : null));
   return parseCustomOptions(customOptions).some(
     (option) =>
       option.visible === EnableStatus.ENABLE &&
       (option.choices ?? []).some(
-        (choice) => choice.visible === EnableStatus.ENABLE && isPositivePrice(choice.price),
+        (choice) =>
+          choice.visible === EnableStatus.ENABLE &&
+          // 사이즈마다 다른 추가금은 보이는 사이즈 것만 본다
+          (isPositivePrice(choice.price) ||
+            sizeIds.some((sizeId) => isPositivePrice(choicePriceForSize(choice, sizeId)))),
       ),
   );
 }

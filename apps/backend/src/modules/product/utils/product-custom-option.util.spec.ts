@@ -9,8 +9,10 @@ import { CustomOptionDto } from "@apps/backend/modules/product/dto/product-creat
 
 import {
   canonicalJson,
+  choicePriceForSize,
   deriveLegacyOptionFields,
   normalizeCustomOptionsForSave,
+  parseCustomOptions,
   toVisibleCustomOptions,
 } from "./product-custom-option.util";
 
@@ -207,5 +209,101 @@ describe("canonicalJson", () => {
       canonicalJson([{ a: { c: 3, d: 2 }, b: 1 }]),
     );
     expect(canonicalJson({ a: 1 })).not.toBe(canonicalJson({ a: 2 }));
+  });
+});
+
+describe("사이즈마다 다른 추가금", () => {
+  const sizes = [
+    { id: "s1", displayName: "1호" },
+    { id: "s2", displayName: "2호" },
+    { id: "s3", displayName: "3호", topDisplayName: "1호" },
+  ];
+  const filling = (sizePrices: { sizeId: string; price: number }[], price = 0) =>
+    selectOption({
+      name: "필링",
+      choices: [{ label: "딸기", price, visible: EnableStatus.ENABLE, sizePrices }],
+    });
+  const save = (option: CustomOptionDto, list = sizes) =>
+    normalizeCustomOptionsForSave([option], [], list)[0].choices![0];
+
+  it("사이즈마다 다르면 그대로 남기고, price에는 가장 낮은 금액을 적는다", () => {
+    const choice = save(
+      filling([
+        { sizeId: "s1", price: 5000 },
+        { sizeId: "s2", price: 7000 },
+        { sizeId: "s3", price: 10000 },
+      ]),
+    );
+    expect(choice.price).toBe(5000);
+    expect(choice.sizePrices).toHaveLength(3);
+    expect(choicePriceForSize(choice, "s2")).toBe(7000);
+    expect(choicePriceForSize(choice, "s3")).toBe(10000);
+  });
+
+  it("모두 같으면 금액 하나로 줄인다", () => {
+    const choice = save(
+      filling(
+        sizes.map(({ id }) => ({ sizeId: id, price: 3000 })),
+        99,
+      ),
+    );
+    expect(choice.price).toBe(3000);
+    expect(choice).not.toHaveProperty("sizePrices");
+  });
+
+  it("지운 사이즈의 금액은 버린다. 남은 사이즈가 하나면 금액 하나가 된다", () => {
+    const choice = save(
+      filling([
+        { sizeId: "s1", price: 5000 },
+        { sizeId: "s_deleted", price: 1000 },
+      ]),
+      [sizes[0]],
+    );
+    expect(choice.price).toBe(5000);
+    expect(choice).not.toHaveProperty("sizePrices");
+  });
+
+  it("금액이 빠진 사이즈가 있으면 막는다(조용히 낮은 금액으로 팔리지 않게)", () => {
+    expect(() => save(filling([{ sizeId: "s1", price: 5000 }]), sizes.slice(0, 2))).toThrow(
+      "'딸기'의 '2호' 추가금을 입력해주세요",
+    );
+    expect(() =>
+      save(
+        filling([
+          { sizeId: "s1", price: 5000 },
+          { sizeId: "s2", price: 7000 },
+        ]),
+      ),
+    ).toThrow("'딸기'의 '2단 (아래 3호 + 위 1호)' 추가금을 입력해주세요");
+  });
+
+  it("보내지 않으면 지금처럼 추가금 하나", () => {
+    const choice = save(filling([], 2000));
+    expect(choice.price).toBe(2000);
+    expect(choicePriceForSize(choice, "s1")).toBe(2000);
+    expect(choicePriceForSize(choice, null)).toBe(2000);
+  });
+
+  it("DB의 형식이 깨진 사이즈별 금액은 버리고 price로 셈한다", () => {
+    const [option] = parseCustomOptions([
+      {
+        id: "opt_1",
+        type: CustomOptionType.SINGLE_SELECT,
+        name: "필링",
+        required: false,
+        visible: EnableStatus.ENABLE,
+        choices: [
+          {
+            id: "c1",
+            label: "딸기",
+            price: 1000,
+            visible: EnableStatus.ENABLE,
+            sizePrices: [{ sizeId: "s1", price: "9" }, null],
+          },
+        ],
+      },
+    ]);
+    expect(option.choices![0]).not.toHaveProperty("sizePrices");
+    expect(choicePriceForSize(option.choices![0], "s1")).toBe(1000);
   });
 });

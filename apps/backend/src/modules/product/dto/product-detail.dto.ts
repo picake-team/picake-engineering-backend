@@ -329,5 +329,14 @@ export class ProductResponseDto extends PickupAddressDto {
   })
   storeRefundCancellationPolicy: RefundCancellationPolicyDto;
 
+  @ApiPropertyOptional({
+    description:
+      "가게가 모든 상품에 똑같이 보이게 적은 안내(줄바꿈 그대로). 없으면 null, 목록 응답에는 없다",
+    example: "받으신 날 드시는 것이 가장 맛있어요.",
+    nullable: true,
+    type: String,
+  })
+  storeProductGuide?: string | null;
+
   // 픽업장소 정보는 PickupAddressDto 상속
 }

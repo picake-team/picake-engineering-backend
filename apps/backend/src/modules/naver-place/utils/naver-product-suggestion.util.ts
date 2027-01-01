@@ -107,16 +107,19 @@ export function detectSizeDisplayName(name: string): CakeSizeDisplayName | null 
 export type NaverSizeHint = {
   /** Picake 사이즈. 이름에 호수가 없으면 null (판매자가 고른다) */
   displayName: CakeSizeDisplayName | null;
-  /** 사이즈 설명 칸에 넣을 말 (예: "3호+1호 2단") */
+  /** 2단이면 위 케이크 사이즈(이름에 두 호수가 다 있을 때만). 이때 `displayName`은 아래 케이크 */
+  topDisplayName: CakeSizeDisplayName | null;
+  /** 사이즈 설명 칸에 넣을 말 (예: "3호+1호 2단"). `topDisplayName`이 있으면 화면은 쓰지 않는다 */
   description: string | null;
 };
 
 const TIERS = /([2-5])\s*단/;
-const STACKED_SIZES = /([1-9])\s*호\s*\+\s*([1-9])\s*호/;
+/** 두 케이크를 쌓은 이름. 앞뒤로 세 개째가 이어지면(3단) 보지 않는다 */
+const STACKED_SIZES = /(?<!호\s*\+\s*)([1-9])\s*호\s*\+\s*([1-9])\s*호(?!\s*\+\s*[1-9]\s*호)/;
 
 /**
- * 상품 이름에서 사이즈를 읽는다: "…생신 3호+1호 2단 디자인…" → 3호, "3호+1호 2단".
- * 2단 케이크는 아래 단(큰 쪽) 호수가 사이즈다. 이름에 적힌 것만 쓰고 추정하지 않는다.
+ * 상품 이름에서 사이즈를 읽는다: "…생신 3호+1호 2단 디자인…" → 아래 3호 + 위 1호.
+ * 2단 케이크는 아래 단(큰 쪽) 호수가 사이즈다. 이름에 적힌 것만 쓰고 추정하지 않는다("1호 2단"은 위 호수를 모른다).
  */
 export function detectSizeHint(name: string): NaverSizeHint | null {
   const tiers = name.match(TIERS);
@@ -124,13 +127,20 @@ export function detectSizeHint(name: string): NaverSizeHint | null {
   const stacked = name.match(STACKED_SIZES);
   if (stacked) {
     const sizes = [stacked[1], stacked[2]];
+    const displayName = detectSizeDisplayName(`${Math.max(...sizes.map(Number))}호`);
+    const isTwoTier = displayName !== null && (!tiers || tiers[1] === "2");
     return {
-      displayName: detectSizeDisplayName(`${Math.max(...sizes.map(Number))}호`),
+      displayName,
+      topDisplayName: isTwoTier
+        ? detectSizeDisplayName(`${Math.min(...sizes.map(Number))}호`)
+        : null,
       description: [sizes.map((n) => `${n}호`).join("+"), tierText].filter(Boolean).join(" "),
     };
   }
   const displayName = detectSizeDisplayName(name);
-  return displayName || tierText ? { displayName, description: tierText } : null;
+  return displayName || tierText
+    ? { displayName, topDisplayName: null, description: tierText }
+    : null;
 }
 
 /**

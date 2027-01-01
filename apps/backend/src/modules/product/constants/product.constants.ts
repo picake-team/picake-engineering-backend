@@ -16,6 +16,8 @@ export const PRODUCT_ERROR_MESSAGES = {
   DISTANCE_SORT_REQUIRES_COORDINATES:
     "거리순 정렬에는 latitude와 longitude 쿼리 파라미터가 필요합니다.",
   SIZE_OPTION_REQUIRED: "노출 중인 사이즈 옵션이 1개 이상 필요합니다.",
+  TIER_SIZE_ONLY: "2단은 미니·1호·2호·3호로만 쌓을 수 있어요.",
+  TIER_TOP_TOO_BIG: "2단은 위 케이크가 아래 케이크보다 클 수 없어요.",
   /** AI 초안의 "[판매자 확인 필요]" 표시가 상세설명에 남음(기획 P-62 "남아 있으면 저장되지 않는다", 화면과 같은 기준) */
   SELLER_CHECK_LEFT:
     "상세설명에 [판매자 확인 필요] 표시가 남아 있어요. 내용을 확인해 고친 뒤 저장해 주세요.",
@@ -47,6 +49,8 @@ export const CUSTOM_OPTION_LIMITS = {
   MAX_NAME_LENGTH: 20,
   MAX_CHOICE_LABEL_LENGTH: 30,
   MAX_CHOICE_PRICE: 1_000_000,
+  /** 옵션값 하나에 담는 사이즈별 추가금 수(사이즈는 보통 5개, 2단을 섞어도 이만큼이면 넉넉) */
+  MAX_SIZE_PRICES: 30,
   MAX_TEXT_LENGTH: 100,
   MAX_PLACEHOLDER_LENGTH: 50,
   MAX_IMAGE_COUNT: 3,
@@ -145,6 +149,17 @@ export enum CakeSizeDisplayName {
   SIZE_2 = "2호",
   SIZE_3 = "3호",
 }
+
+/** 2단으로 쌓을 수 있는 사이즈, 작은 것부터(위 케이크는 아래 케이크와 같거나 작아야 한다). 웹 TIER_CAKE_SIZES와 같게 */
+export const TIER_CAKE_SIZES: readonly CakeSizeDisplayName[] = [
+  CakeSizeDisplayName.MINI,
+  CakeSizeDisplayName.SIZE_1,
+  CakeSizeDisplayName.SIZE_2,
+  CakeSizeDisplayName.SIZE_3,
+];
+
+/** 사이즈 하나를 몇 명이 먹는지 적는 칸의 가장 큰 수 */
+export const CAKE_SIZE_MAX_PEOPLE = 999;
 
 /**
  * Swagger 예시 데이터

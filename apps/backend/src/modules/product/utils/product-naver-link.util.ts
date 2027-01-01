@@ -11,7 +11,7 @@ export const PRODUCT_NAVER_LINK_MESSAGES = {
 
 /**
  * 상품 ↔ 네이버 예약 상품 연결 규칙
- * - 스토어에 네이버 매장이 연결돼 있어야 한다
+ * - 스토어에 네이버 매장이 연결돼 있어야 한다. 스마트스토어 상품(`shop-상품번호`)은 사장님이 올린 엑셀로도 가져와 연결 없이 된다
  * - 네이버 상품 하나는 같은 스토어 안에서 한 상품에만 연결한다 (DB 유니크 제약과 같음)
  */
 export class ProductNaverLinkUtil {
@@ -21,12 +21,14 @@ export class ProductNaverLinkUtil {
     naverBizItemId: string,
     exceptProductId?: string,
   ): Promise<void> {
-    const store = await prisma.store.findUnique({
-      where: { id: storeId },
-      select: { naverPlaceId: true },
-    });
-    if (!store?.naverPlaceId) {
-      throw new BadRequestException(NAVER_BOOKING_ERROR_MESSAGES.NOT_CONNECTED);
+    if (!naverBizItemId.startsWith("shop-")) {
+      const store = await prisma.store.findUnique({
+        where: { id: storeId },
+        select: { naverPlaceId: true },
+      });
+      if (!store?.naverPlaceId) {
+        throw new BadRequestException(NAVER_BOOKING_ERROR_MESSAGES.NOT_CONNECTED);
+      }
     }
 
     const linked = await prisma.product.findFirst({

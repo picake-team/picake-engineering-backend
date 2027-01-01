@@ -34,11 +34,17 @@ export const NAVER_BOOKING_MAX_IMAGES = 10;
 /** 한 번에 Picake로 옮기는 최대 사진 수 */
 export const NAVER_IMAGE_IMPORT_MAX = 5;
 
+/** 스마트스토어 엑셀에 적힌 사진을 한 번에 옮길 수 있는 수(상품 사진 최대 수와 같음) */
+export const SMARTSTORE_FILE_IMAGE_MAX = 8;
+
 /** 사진 1장 최대 크기 (업로드 제한과 같음) */
 export const NAVER_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 /** 네이버 사진을 받을 수 있는 호스트 (네이버 이미지 서버만) */
 export const NAVER_IMAGE_HOST_SUFFIX = ".pstatic.net";
+
+/** 스마트스토어 상품 사진이 있는 서버. 사장님이 올린 엑셀의 사진은 이 서버 것만 받는다 */
+export const SMARTSTORE_IMAGE_ORIGIN = "https://shop-phinf.pstatic.net/";
 
 /** 상품 목록 쿼리 (화면에 쓰는 필드만) */
 export const NAVER_BOOKING_ITEMS_QUERY = `query bizItems($input: BizItemsParams) {

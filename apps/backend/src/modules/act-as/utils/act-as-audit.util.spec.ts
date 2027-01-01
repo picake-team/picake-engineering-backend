@@ -67,6 +67,8 @@ describe("운영자 대신 입력 기록 한 줄(기획 I-41)", () => {
           route: "/seller/store/:storeId/naver-products/:itemKey/images",
           status: 200,
         },
+        { method: "POST", route: "/seller/store/:storeId/smartstore-file/images", status: 200 },
+        { method: "PUT", route: "/seller/store/:id/product-guide", status: 200 },
         { method: "POST", route: "/seller/products", status: 400 },
         { method: "POST", route: "/seller/stores/:storeId/manual-orders", status: 201 },
         { method: "PUT", route: "/seller/store/:id/business-calendar", status: 200 },
@@ -75,7 +77,7 @@ describe("운영자 대신 입력 기록 한 줄(기획 I-41)", () => {
         { method: "PUT", route: "/seller/store/:id", status: 403 },
         { method: "POST", route: "/seller/mypage/withdraw", status: 403 },
       ]),
-    ).toEqual({ product: 2, manualOrder: 1, calendar: 1, store: 1, view: 1, blocked: 2 });
+    ).toEqual({ product: 4, manualOrder: 1, calendar: 1, store: 1, view: 1, blocked: 2 });
   });
 
   it("주소에 스토어가 있어도 새로 만든 주문은 응답 id를 남긴다", () => {

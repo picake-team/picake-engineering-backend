@@ -106,6 +106,29 @@ describe("productHasExtraPrice", () => {
     expect(productHasExtraPrice([size(0)], [select([3000], ENABLE, DISABLE)])).toBe(false);
   });
 
+  it("사이즈마다 다른 추가금은 보이는 사이즈 것만 본다", () => {
+    const filling = {
+      ...select([0]),
+      choices: [
+        {
+          id: "c0",
+          label: "딸기",
+          price: 0,
+          visible: ENABLE,
+          sizePrices: [
+            { sizeId: "s_small", price: 0 },
+            { sizeId: "s_big", price: 3000 },
+          ],
+        },
+      ],
+    };
+    const small = { ...size(0), id: "s_small" };
+    expect(productHasExtraPrice([small, { ...size(0), id: "s_big" }], [filling])).toBe(true);
+    expect(productHasExtraPrice([small, { ...size(0, DISABLE), id: "s_big" }], [filling])).toBe(
+      false,
+    );
+  });
+
   it("형식이 깨진 값은 무시한다", () => {
     expect(productHasExtraPrice([{ visible: ENABLE, price: "1000" }, 3, null], "x")).toBe(false);
   });

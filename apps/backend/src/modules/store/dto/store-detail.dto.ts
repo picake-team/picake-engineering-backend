@@ -265,6 +265,15 @@ export class StoreResponseDto extends OmitType(StoreAddressDto, ["detailAddress"
   })
   refundCancellationPolicy: RefundCancellationPolicyDto;
 
+  @ApiPropertyOptional({
+    description:
+      "모든 상품에 같은 안내 — 사장님 본인 응답만(없으면 null). 손님은 상품 상세 응답의 storeProductGuide로 본다",
+    example: "받으신 날 드시는 것이 가장 맛있어요.",
+    nullable: true,
+    type: String,
+  })
+  productGuide?: string | null;
+
   @ApiProperty({
     description: "생성일시",
     example: SWAGGER_EXAMPLES.CREATED_AT,
