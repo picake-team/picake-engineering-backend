@@ -10,8 +10,9 @@ import {
   SendSmsParams,
   SendSmsResult,
 } from "@apps/backend/modules/solapi/types/solapi.types";
+import { solapiGet } from "@apps/backend/modules/solapi/utils/solapi-get.util";
 
-/** 솔라피 한 번 보내기(와 템플릿 상태 묻기)를 기다리는 최대 시간 */
+/** 솔라피 한 번 보내기를 기다리는 최대 시간 */
 export const SOLAPI_SEND_TIMEOUT_MS = 15_000;
 /** 아직 승인되지 않은 템플릿은 이만큼 지나야 다시 묻는다 */
 export const SOLAPI_TEMPLATE_RECHECK_MS = 10 * 60 * 1000;
@@ -99,12 +100,18 @@ export class SolapiService implements OnModuleInit {
    */
   async isAlimtalkTemplateApproved(templateId: string, now: Date = new Date()): Promise<boolean> {
     if (this.approvedTemplateIds.has(templateId)) return true;
-    if (!this.client) return false;
+    const apiKey = this.configService.get<string>("SOLAPI_API_KEY");
+    const apiSecret = this.configService.get<string>("SOLAPI_API_SECRET");
+    if (!apiKey || !apiSecret) return false;
     const askedAt = this.templateAskedAt.get(templateId);
     if (askedAt !== undefined && now.getTime() - askedAt < SOLAPI_TEMPLATE_RECHECK_MS) return false;
     this.templateAskedAt.set(templateId, now.getTime());
     try {
-      const { status } = await this.withTimeout(this.client.getKakaoAlimtalkTemplate(templateId));
+      const { status } = await solapiGet<{ status?: string }>(
+        `/kakao/v2/templates/${templateId}`,
+        apiKey,
+        apiSecret,
+      );
       LoggerUtil.log(`[SolapiService] 템플릿 ${templateId} 상태: ${status}`);
       if (status !== "APPROVED") return false;
       this.approvedTemplateIds.add(templateId);
@@ -113,6 +120,7 @@ export class SolapiService implements OnModuleInit {
       LoggerUtil.log(
         `[SolapiService] 템플릿 ${templateId} 상태를 묻지 못함: ${e instanceof Error ? e.message : String(e)}`,
       );
+      SentryUtil.captureException(e, "warning", { module: "solapi", operation: "template-status" });
       return false;
     }
   }
@@ -192,19 +200,8 @@ export class SolapiService implements OnModuleInit {
     client: SolapiMessageService,
     message: Parameters<SolapiMessageService["send"]>[0],
   ): Promise<string> {
-    const response = await this.withTimeout(client.send(message, { showMessageList: true }));
-    const messageId = response.messageList?.[0]?.messageId;
-    if (!messageId) {
-      throw new Error("[SolapiService] SOLAPI 메시지 발송 응답에 messageId가 없습니다.");
-    }
-    return messageId;
-  }
-
-  /**
-   * SDK fetch에는 시간 제한이 없어(Node 기본 약 300초) 솔라피가 멈추면 문자 인증·알림톡 배치가 몇 분씩 붙잡혔다(12-23 검토).
-   * 끊은 뒤에도 솔라피가 이미 받았으면 나갈 수 있다(그래서 실패로 알려도 손님이 받았을 수 있음)
-   */
-  private async withTimeout<T>(work: Promise<T>): Promise<T> {
+    // SDK fetch에는 시간 제한이 없어(Node 기본 약 300초) 솔라피가 멈추면 문자 인증·알림톡 배치가 몇 분씩 붙잡혔다(12-23 검토).
+    // 끊은 뒤에도 솔라피가 이미 받았으면 나갈 수 있다(그래서 실패로 알려도 손님이 받았을 수 있음)
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -217,11 +214,17 @@ export class SolapiService implements OnModuleInit {
         SOLAPI_SEND_TIMEOUT_MS,
       );
     });
+    let response: Awaited<ReturnType<SolapiMessageService["send"]>>;
     try {
-      return await Promise.race([work, timeout]);
+      response = await Promise.race([client.send(message, { showMessageList: true }), timeout]);
     } finally {
       clearTimeout(timer);
     }
+    const messageId = response.messageList?.[0]?.messageId;
+    if (!messageId) {
+      throw new Error("[SolapiService] SOLAPI 메시지 발송 응답에 messageId가 없습니다.");
+    }
+    return messageId;
   }
 
   /** 하이픈·공백·괄호를 제거해 숫자만 남깁니다. */
