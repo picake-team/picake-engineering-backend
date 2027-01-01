@@ -300,6 +300,11 @@ export class NotificationService {
     return this.toPreferenceDto(row);
   }
 
+  /** 사장님 앱에서 알림을 받는 기기 수(계정 기준). 웹만 쓰는 사장님께 앱 받기를 안내할지 정한다 */
+  async countSellerAppDevices(userId: string): Promise<number> {
+    return this.prisma.sellerFcmToken.count({ where: { sellerId: userId } });
+  }
+
   /**
    * 스토어 단위 알림 설정을 갱신합니다. 먼저 `getOrCreate`로 행을 보장한 뒤 **전달된 칸만** 씁니다.
    * 읽은 값으로 다섯 칸을 모두 다시 쓰던 때는 두 기기(휴대폰·PC)에서 거의 같이 바꾸면 한쪽이 다른 쪽 설정을

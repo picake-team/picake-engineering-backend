@@ -88,7 +88,11 @@ export class SellerNotificationController {
     @Query() query: SellerNotificationPreferenceQueryDto,
     @Request() req: { user: JwtVerifiedPayload },
   ): Promise<SellerNotificationPreferenceResponseDto> {
-    return this.notificationService.getOrCreatePreferenceSellerWeb(req.user.sub, query.storeId);
+    const preference = await this.notificationService.getOrCreatePreferenceSellerWeb(
+      req.user.sub,
+      query.storeId,
+    );
+    return this.withAppDevices(req.user.sub, preference);
   }
 
   @Put("preferences")
@@ -100,7 +104,22 @@ export class SellerNotificationController {
     @Request() req: { user: JwtVerifiedPayload },
   ): Promise<SellerNotificationPreferenceResponseDto> {
     const { storeId, ...patch } = body;
-    return this.notificationService.updatePreferenceSellerWeb(req.user.sub, storeId, patch);
+    const preference = await this.notificationService.updatePreferenceSellerWeb(
+      req.user.sub,
+      storeId,
+      patch,
+    );
+    return this.withAppDevices(req.user.sub, preference);
+  }
+
+  private async withAppDevices(
+    sellerId: string,
+    preference: Omit<SellerNotificationPreferenceResponseDto, "appDeviceCount">,
+  ): Promise<SellerNotificationPreferenceResponseDto> {
+    return {
+      ...preference,
+      appDeviceCount: await this.notificationService.countSellerAppDevices(sellerId),
+    };
   }
 
   @Patch("read-all")
