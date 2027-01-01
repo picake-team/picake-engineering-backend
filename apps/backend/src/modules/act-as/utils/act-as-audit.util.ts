@@ -90,6 +90,8 @@ export function actAsActionArea(action: {
   if (
     r.startsWith("/seller/products") ||
     r.includes("/naver-products") ||
+    r.includes("/smartstore-file") ||
+    r.includes("/product-guide") ||
     r.includes("/description-draft") ||
     r.startsWith("/seller/uploads")
   ) {
