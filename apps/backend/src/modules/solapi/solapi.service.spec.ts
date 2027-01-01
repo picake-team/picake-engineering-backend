@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConfigService } from "@nestjs/config";
 import type { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
-import { SOLAPI_SEND_TIMEOUT_MS, SolapiService } from "@apps/backend/modules/solapi/solapi.service";
+import {
+  SOLAPI_SEND_TIMEOUT_MS,
+  SOLAPI_TEMPLATE_RECHECK_MS,
+  SolapiService,
+} from "@apps/backend/modules/solapi/solapi.service";
 
 /** SDK 클라이언트 대신 send만 흉내 낸다(실제 솔라피로 보내지 않음) */
 function setup(send: ReturnType<typeof vi.fn>, configured = true) {
@@ -91,5 +95,49 @@ describe("SolapiService.sendSms — 인증번호 문자 실패도 운영자에�
     await expect(off.service.sendSms(sms)).rejects.toThrow(/환경변수/);
     expect(sent.ops.notifyVerificationSmsFailure).not.toHaveBeenCalled();
     expect(off.ops.notifyVerificationSmsFailure).not.toHaveBeenCalled();
+  });
+});
+
+describe("SolapiService.isAlimtalkTemplateApproved — 승인되는 대로 저절로 켜지는 템플릿(2027-01-02)", () => {
+  const AT = new Date("2027-01-04T03:00:00.000Z");
+  const later = (ms: number) => new Date(AT.getTime() + ms);
+
+  function setupTemplate(ask: ReturnType<typeof vi.fn>) {
+    const { service } = setup(vi.fn());
+    Object.assign(service as unknown as Record<string, unknown>, {
+      client: { getKakaoAlimtalkTemplate: ask },
+    });
+    return service;
+  }
+
+  it("승인 전이면 false, 10분이 지나야 다시 묻고 승인되면 더 묻지 않는다", async () => {
+    const ask = vi.fn().mockResolvedValue({ status: "INSPECTING" });
+    const service = setupTemplate(ask);
+    expect(await service.isAlimtalkTemplateApproved("T1", AT)).toBe(false);
+    ask.mockResolvedValue({ status: "APPROVED" });
+    expect(await service.isAlimtalkTemplateApproved("T1", later(60_000))).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    expect(await service.isAlimtalkTemplateApproved("T1", later(SOLAPI_TEMPLATE_RECHECK_MS))).toBe(
+      true,
+    );
+    expect(await service.isAlimtalkTemplateApproved("T1", later(SOLAPI_TEMPLATE_RECHECK_MS))).toBe(
+      true,
+    );
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("템플릿마다 따로 묻는다", async () => {
+    const ask = vi.fn(async (id: string) => ({ status: id === "T1" ? "APPROVED" : "REJECTED" }));
+    const service = setupTemplate(ask);
+    expect(await service.isAlimtalkTemplateApproved("T1", AT)).toBe(true);
+    expect(await service.isAlimtalkTemplateApproved("T2", AT)).toBe(false);
+  });
+
+  it("묻지 못하거나 설정이 없으면 승인 전으로 본다(던지지 않음)", async () => {
+    const service = setupTemplate(vi.fn().mockRejectedValue(new Error("network")));
+    expect(await service.isAlimtalkTemplateApproved("T1", AT)).toBe(false);
+    const off = setup(vi.fn(), false).service;
+    expect(await off.isAlimtalkTemplateApproved("T1", AT)).toBe(false);
   });
 });
