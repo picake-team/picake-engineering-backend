@@ -142,6 +142,9 @@ for (const t of config.templates) {
     log(`- 새로 만듦: ${current.templateId} (${current.status})`);
   } else if (current) {
     log(`- 이미 있음: ${current.templateId} (${current.status})`);
+    // 서버가 승인됐는지 묻는 것과 같은 주소(SolapiService.isAlimtalkTemplateApproved)
+    const one = await call("GET", `/kakao/v2/templates/${current.templateId}`);
+    log(`- 서버가 물을 때 보이는 상태: ${one.status}`);
   } else {
     log("- 아직 없음(APPLY=true로 돌리면 만듦)");
   }

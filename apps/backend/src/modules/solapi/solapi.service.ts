@@ -10,9 +10,12 @@ import {
   SendSmsParams,
   SendSmsResult,
 } from "@apps/backend/modules/solapi/types/solapi.types";
+import { solapiGet } from "@apps/backend/modules/solapi/utils/solapi-get.util";
 
 /** 솔라피 한 번 보내기를 기다리는 최대 시간 */
 export const SOLAPI_SEND_TIMEOUT_MS = 15_000;
+/** 아직 승인되지 않은 템플릿은 이만큼 지나야 다시 묻는다 */
+export const SOLAPI_TEMPLATE_RECHECK_MS = 10 * 60 * 1000;
 
 /**
  * SOLAPI 메시지 발송 래퍼 (SMS·카카오 알림톡 공통).
@@ -28,6 +31,10 @@ export class SolapiService implements OnModuleInit {
   private client: SolapiMessageService | null = null;
   private senderPhone: string | null = null;
   private pfId: string | null = null;
+  /** 카카오 승인을 확인한 템플릿(다시 묻지 않음) */
+  private readonly approvedTemplateIds = new Set<string>();
+  /** 승인 전 템플릿을 마지막으로 물어본 시각 */
+  private readonly templateAskedAt = new Map<string, number>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -82,6 +89,40 @@ export class SolapiService implements OnModuleInit {
   /** 알림톡 발송 가능 여부 (SMS 설정 + 발신 프로필 키) */
   get isAlimtalkEnabled(): boolean {
     return this.isSmsEnabled && this.pfId !== null;
+  }
+
+  /**
+   * 카카오 검수를 통과한 템플릿인지 묻습니다. 새 템플릿은 ID를 먼저 배포해 두고, 승인되는 대로 저절로 보내기 시작하는 데 씁니다
+   * (검수가 며칠 걸려 승인된 날 다시 배포해야 했다, 2027-01-02).
+   *
+   * - 승인을 확인하면 다시 묻지 않고, 승인 전이면 10분에 한 번만 묻습니다.
+   * - 묻지 못하면 승인 전으로 봅니다(보내지 않음). 던지지 않습니다.
+   */
+  async isAlimtalkTemplateApproved(templateId: string, now: Date = new Date()): Promise<boolean> {
+    if (this.approvedTemplateIds.has(templateId)) return true;
+    const apiKey = this.configService.get<string>("SOLAPI_API_KEY");
+    const apiSecret = this.configService.get<string>("SOLAPI_API_SECRET");
+    if (!apiKey || !apiSecret) return false;
+    const askedAt = this.templateAskedAt.get(templateId);
+    if (askedAt !== undefined && now.getTime() - askedAt < SOLAPI_TEMPLATE_RECHECK_MS) return false;
+    this.templateAskedAt.set(templateId, now.getTime());
+    try {
+      const { status } = await solapiGet<{ status?: string }>(
+        `/kakao/v2/templates/${templateId}`,
+        apiKey,
+        apiSecret,
+      );
+      LoggerUtil.log(`[SolapiService] 템플릿 ${templateId} 상태: ${status}`);
+      if (status !== "APPROVED") return false;
+      this.approvedTemplateIds.add(templateId);
+      return true;
+    } catch (e) {
+      LoggerUtil.log(
+        `[SolapiService] 템플릿 ${templateId} 상태를 묻지 못함: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      SentryUtil.captureException(e, "warning", { module: "solapi", operation: "template-status" });
+      return false;
+    }
   }
 
   /**

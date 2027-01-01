@@ -66,7 +66,12 @@ describe("사장님 주문 알림톡 (integration)", () => {
       });
     }
     const sendAlimtalk = vi.fn().mockResolvedValue({ messageId: "m-1" });
-    const solapi = { isAlimtalkEnabled: true, sendAlimtalk } as unknown as SolapiService;
+    const isAlimtalkTemplateApproved = vi.fn().mockResolvedValue(true);
+    const solapi = {
+      isAlimtalkEnabled: true,
+      isAlimtalkTemplateApproved,
+      sendAlimtalk,
+    } as unknown as SolapiService;
     const config = { get: () => "https://seller.picakes.test" } as unknown as ConfigService;
     const service = new OrderSellerAlimtalkService(prisma, solapi, config);
     service.templateIds = { NEW_RESERVATION: "T-NEW", DEPOSIT_REPORTED: "T-DEPOSIT" };
@@ -75,7 +80,17 @@ describe("사장님 주문 알림톡 (integration)", () => {
         .map((c) => c[0])
         .filter((arg) => arg.variables["#{주문ID}"] === order.id);
     const fresh = () => prisma.order.findUniqueOrThrow({ where: { id: order.id } });
-    return { prisma, seller, store, order, service, sendAlimtalk, callsFor, fresh };
+    return {
+      prisma,
+      seller,
+      store,
+      order,
+      service,
+      sendAlimtalk,
+      isAlimtalkTemplateApproved,
+      callsFor,
+      fresh,
+    };
   }
 
   it("앱이 없는 사장님에게 새 예약을 바로 한 번 보낸다", async () => {
@@ -190,7 +205,21 @@ describe("사장님 주문 알림톡 (integration)", () => {
     expect(t.callsFor()).toHaveLength(1);
   });
 
-  it("템플릿 ID가 비어 있으면(카카오 승인 전) 아무것도 보내지 않는다", async () => {
+  it("카카오 검수가 끝나기 전에는 기다렸다가, 승인되면 남아 있는 예약부터 보낸다", async () => {
+    const t = await setup();
+    t.isAlimtalkTemplateApproved.mockResolvedValue(false);
+    expect(await t.service.runOnce(NOON)).toBe(0);
+    expect(t.isAlimtalkTemplateApproved).toHaveBeenCalledWith("T-NEW", NOON);
+    expect(t.callsFor()).toHaveLength(0);
+    // 보낸 것으로 적지 않아야 승인된 뒤에 나간다
+    expect((await t.fresh()).sellerRequestAlimtalkAt).toBeNull();
+
+    t.isAlimtalkTemplateApproved.mockResolvedValue(true);
+    await t.service.runOnce(new Date(NOON.getTime() + 10 * MIN));
+    expect(t.callsFor()).toHaveLength(1);
+  });
+
+  it("템플릿 ID가 비어 있으면 아무것도 보내지 않는다", async () => {
     const t = await setup();
     t.service.templateIds = { NEW_RESERVATION: "", DEPOSIT_REPORTED: "" };
     expect(await t.service.runOnce(NOON)).toBe(0);

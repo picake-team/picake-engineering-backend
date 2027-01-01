@@ -1,4 +1,3 @@
-import { createHmac, randomBytes } from "node:crypto";
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { isProduction } from "@apps/backend/common/utils/environment.util";
@@ -11,9 +10,8 @@ import {
   type SolapiHealthProblem,
 } from "@apps/backend/modules/ops-alert/ops-alert-message.util";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
+import { solapiGet } from "@apps/backend/modules/solapi/utils/solapi-get.util";
 
-const SOLAPI_API = "https://api.solapi.com";
-const REQUEST_TIMEOUT_MS = 10_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 보는 때: 매일 한국 시각 10시대(알림이 와도 바로 손댈 수 있는 낮) */
@@ -111,7 +109,7 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
   private async look(apiKey: string, apiSecret: string, now: Date): Promise<SolapiHealthProblem[]> {
     const problems: SolapiHealthProblem[] = [];
 
-    const cash = await this.get<{ balance?: number; point?: number }>(
+    const cash = await solapiGet<{ balance?: number; point?: number }>(
       "/cash/v1/balance",
       apiKey,
       apiSecret,
@@ -124,7 +122,7 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
     }
 
     const sender = digits(this.configService.get<string>("SOLAPI_SENDER_PHONE"));
-    const { senderIds } = await this.get<{ senderIds?: SenderId[] | Record<string, SenderId> }>(
+    const { senderIds } = await solapiGet<{ senderIds?: SenderId[] | Record<string, SenderId> }>(
       "/senderid/v1/numbers",
       apiKey,
       apiSecret,
@@ -156,30 +154,5 @@ export class SolapiHealthService implements OnModuleInit, OnModuleDestroy {
       `[SolapiHealth] 잔액 ${won < SOLAPI_LOW_BALANCE_WON ? "모자람" : "괜찮음"}, 발신번호 ${mine?.status ?? "없음"}, 만료까지 ${days ?? "?"}일`,
     );
     return problems;
-  }
-
-  private async get<T>(path: string, apiKey: string, apiSecret: string): Promise<T> {
-    const date = new Date().toISOString();
-    const salt = randomBytes(16).toString("hex");
-    const signature = createHmac("sha256", apiSecret)
-      .update(date + salt)
-      .digest("hex");
-    const res = await fetch(`${SOLAPI_API}${path}`, {
-      headers: {
-        Authorization: `HMAC-SHA256 apiKey=${apiKey}, date=${date}, salt=${salt}, signature=${signature}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    const body = (await res.json().catch(() => ({}))) as T & {
-      errorCode?: string;
-      errorMessage?: string;
-    };
-    if (!res.ok) {
-      throw Object.assign(new Error(`솔라피 ${path} HTTP ${res.status}`), {
-        errorCode: body.errorCode ?? `HTTP ${res.status}`,
-        errorMessage: body.errorMessage ?? "",
-      });
-    }
-    return body;
   }
 }
