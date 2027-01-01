@@ -48,12 +48,15 @@ describe("productSearchWords — 여러 말로 찾기(12-23)", () => {
     expect(productSearchWords("곰인형케이크")).toEqual(["곰인형"]);
     expect(productSearchWords("#빈티지 하트")).toEqual(["빈티지", "하트"]);
     expect(productSearchWords("딸기 딸기 케이크")).toEqual(["딸기"]);
+    expect(productSearchWords("떡케이크 추천")).toEqual(["떡케이크"]);
+    expect(productSearchWords("선물용 꽃 케이크 파는 곳")).toEqual(["꽃"]);
   });
 
   it("한 말이거나 남는 말이 없으면 빈 배열(친 말 그대로만 찾는다)", () => {
     expect(productSearchWords("곰")).toEqual([]);
     expect(productSearchWords("케이크")).toEqual([]);
     expect(productSearchWords("주문제작 케이크")).toEqual([]);
+    expect(productSearchWords("케이크 맛집 추천")).toEqual([]);
     expect(productSearchWords("  ")).toEqual([]);
   });
 

@@ -140,6 +140,8 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
     expect(await productNames("환갑떡케이크")).toEqual(["환갑 2단 떡케이크"]);
     expect(await productNames("수원꽃다발떡케익")).toEqual(["꽃다발 떡케이크"]);
     expect(await productNames("수제떡케이크")).toEqual(rice);
+    // 뒤에 흔히 붙이는 말
+    expect(await productNames("떡케이크 전문점 추천")).toEqual(rice);
     expect(await productNames("앙금꽃")).toEqual(["앙금플라워 한 송이"]);
     // 가게 이름도 다르게 적어 찾는다
     expect(await storeIds("꽃결케이크")).toEqual([named]);

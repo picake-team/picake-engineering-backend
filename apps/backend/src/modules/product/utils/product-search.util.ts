@@ -64,8 +64,8 @@ const CAKE_WORDS = new Set([
   "수제",
   "맞춤",
 ]);
-/** 동네와 함께 쓰는, 거르는 힘이 없는 말 ("수원 케이크 맛집") */
-const PLACE_WORDS = new Set([
+/** 찾는 말 뒤에 흔히 붙이는, 거르는 힘이 없는 말 ("수원 케이크 맛집", "떡케이크 추천") */
+const FILLER_WORDS = new Set([
   "맛집",
   "추천",
   "가게",
@@ -75,7 +75,19 @@ const PLACE_WORDS = new Set([
   "전문",
   "근처",
   "픽업",
+  "예약",
+  "가격",
+  "선물",
+  "선물용",
+  "파는곳",
+  "파는",
+  "곳",
 ]);
+/** 어느 케이크에나 맞는 말인지 ("케이크", "주문제작", "맛집") */
+export function isGenericCakeWord(word: string): boolean {
+  return CAKE_WORDS.has(word) || FILLER_WORDS.has(word);
+}
+
 const CAKE_TAIL = /(케이크|케익)$/;
 const JOINED_RICE_CAKE = /^(.+)(떡(?:케이크|케익))$/;
 const MAX_SEARCH_WORDS = 6;
@@ -100,7 +112,7 @@ export function productSearchWords(keyword: string): string[] {
   const trimmed = keyword.trim();
   const words = new Set<string>();
   for (const word of typedWords(trimmed)) {
-    if (!word || CAKE_WORDS.has(word)) continue;
+    if (!word || isGenericCakeWord(word)) continue;
     // "곰인형케이크" → 곰인형. 한 글자만 남으면(떡케이크 → 떡) 엉뚱한 이름에 걸려 그대로 둔다
     const base = word.replace(CAKE_TAIL, "");
     words.add(base.length >= 2 ? base : word);
@@ -115,11 +127,6 @@ export function productSearchWords(keyword: string): string[] {
  */
 function wordNamePatterns(word: string): string[] {
   return word.length >= 2 ? searchSpellings(word).map((w) => `%${w}%`) : [`${word}%`, `% ${word}%`];
-}
-
-/** 어느 케이크에나 맞는 말인지 ("케이크", "주문제작", "맛집") */
-export function isGenericCakeWord(word: string): boolean {
-  return CAKE_WORDS.has(word) || PLACE_WORDS.has(word);
 }
 
 /** 이름에 이 말이 들어 있는지(다르게 적은 같은 말도) */
