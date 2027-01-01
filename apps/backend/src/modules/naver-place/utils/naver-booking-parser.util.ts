@@ -2,6 +2,7 @@ import {
   NAVER_BOOKING_ID_REGEX,
   NAVER_BOOKING_MAX_IMAGES,
   NAVER_IMAGE_HOST_SUFFIX,
+  SMARTSTORE_IMAGE_ORIGIN,
 } from "@apps/backend/modules/naver-place/constants/naver-booking.constants";
 
 /** 네이버 예약 상품 1개 (화면에 필요한 값만) */
@@ -68,6 +69,23 @@ export function toNaverImageUrl(value: unknown): string | null {
     if (!url.hostname.endsWith(NAVER_IMAGE_HOST_SUFFIX)) return null;
     if (url.username || url.password || url.port) return null;
     return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 사장님이 올린 스마트스토어 엑셀에 적힌 사진 주소. 네이버가 아니라 화면에서 받는 값이라 더 좁게 본다:
+ * 서버 주소는 우리가 정한 것을 쓰고, 그 뒤 경로만 조각마다 다시 적는다(물음표 뒤 크기 값은 버려 원본을 받는다).
+ */
+export function toSmartstoreImageUrl(value: unknown): string | null {
+  const raw = str(value);
+  if (!raw?.startsWith(SMARTSTORE_IMAGE_ORIGIN)) return null;
+  const [path] = raw.slice(SMARTSTORE_IMAGE_ORIGIN.length).split(/[?#]/);
+  if (!path) return null;
+  try {
+    const parts = path.split("/").map((part) => encodeURIComponent(decodeURIComponent(part)));
+    return `${SMARTSTORE_IMAGE_ORIGIN}${parts.join("/")}`;
   } catch {
     return null;
   }

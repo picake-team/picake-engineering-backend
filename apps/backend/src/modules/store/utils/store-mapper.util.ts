@@ -178,6 +178,8 @@ export class StoreMapperUtil {
               openingDate: store.openingDate,
               businessName: store.businessName,
               permissionManagementNumber: store.permissionManagementNumber,
+              // 손님은 상품 상세 응답(storeProductGuide)으로 본다
+              productGuide: store.productGuide,
             }
           : {}),
         // 기본 정보

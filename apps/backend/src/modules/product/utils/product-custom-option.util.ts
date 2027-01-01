@@ -7,14 +7,27 @@ import {
   PRODUCT_ERROR_MESSAGES,
   RESERVED_CUSTOM_OPTION_NAMES,
 } from "@apps/backend/modules/product/constants/product.constants";
-import { CustomOptionDto } from "@apps/backend/modules/product/dto/product-create.dto";
+import {
+  CustomOptionChoiceDto,
+  CustomOptionDto,
+} from "@apps/backend/modules/product/dto/product-create.dto";
+import {
+  type ParsedSizeOption,
+  sizeOptionLabel,
+} from "@apps/backend/modules/product/utils/product-size-option.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
+
+/** 사이즈 하나의 추가금 */
+export type CustomOptionSizePrice = { sizeId: string; price: number };
 
 /** DB(products.custom_options)에 저장되는 선택지 */
 export type CustomOptionChoice = {
   id: string;
   label: string;
+  /** 추가금. 사이즈마다 다르면(sizePrices) 그중 가장 낮은 금액 */
   price: number;
+  /** 사이즈마다 추가금이 다를 때만 있다 */
+  sizePrices?: CustomOptionSizePrice[];
   visible: EnableStatus;
 };
 
@@ -57,6 +70,44 @@ function isEnumValue<T extends Record<string, string>>(
 }
 
 /**
+ * 고른 사이즈에서의 옵션값 추가금. 사이즈마다 다르지 않거나 그 사이즈 금액이 없으면 `price`.
+ * 주문 금액은 이 값으로 다시 셈하므로 손님 웹(`choicePriceForSize`)과 같은 규칙이어야 한다(다르면 주문이 거절됨).
+ */
+export function choicePriceForSize(
+  choice: Pick<CustomOptionChoice, "price" | "sizePrices">,
+  sizeId: string | null | undefined,
+): number {
+  return choice.sizePrices?.find((sizePrice) => sizePrice.sizeId === sizeId)?.price ?? choice.price;
+}
+
+function isSizePrice(value: unknown): value is CustomOptionSizePrice {
+  return isRecord(value) && typeof value.sizeId === "string" && typeof value.price === "number";
+}
+
+/** DB의 선택지 하나 (형식이 깨졌으면 null) */
+function parseChoice(raw: unknown): CustomOptionChoice | null {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    typeof raw.label !== "string" ||
+    typeof raw.price !== "number" ||
+    !isEnumValue(EnableStatus, raw.visible)
+  ) {
+    return null;
+  }
+  const sizePrices = Array.isArray(raw.sizePrices) ? raw.sizePrices.filter(isSizePrice) : [];
+  return {
+    id: raw.id,
+    label: raw.label,
+    price: raw.price,
+    visible: raw.visible,
+    ...(sizePrices.length > 0
+      ? { sizePrices: sizePrices.map(({ sizeId, price }) => ({ sizeId, price })) }
+      : {}),
+  };
+}
+
+/**
  * DB Json → CustomOption[] (형식이 깨진 항목은 버림)
  */
 export function parseCustomOptions(raw: unknown): CustomOption[] {
@@ -87,14 +138,9 @@ export function parseCustomOptions(raw: unknown): CustomOption[] {
 
     if (isSelectOptionType(option.type)) {
       option.choices = Array.isArray(candidate.choices)
-        ? candidate.choices.filter(
-            (choice): choice is CustomOptionChoice =>
-              isRecord(choice) &&
-              typeof choice.id === "string" &&
-              typeof choice.label === "string" &&
-              typeof choice.price === "number" &&
-              isEnumValue(EnableStatus, choice.visible),
-          )
+        ? candidate.choices
+            .map(parseChoice)
+            .filter((choice): choice is CustomOptionChoice => choice !== null)
         : [];
       if (typeof candidate.maxSelect === "number") option.maxSelect = candidate.maxSelect;
     }
@@ -122,14 +168,45 @@ function invalid(reason: string): never {
   throw new BadRequestException(`${PRODUCT_ERROR_MESSAGES.CUSTOM_OPTION_INVALID} (${reason})`);
 }
 
+/** 추가금을 매길 때 보는 사이즈(저장할 상품의 사이즈 목록) */
+export type PricedSize = Pick<ParsedSizeOption, "id" | "displayName" | "topDisplayName">;
+
+/**
+ * 옵션값의 추가금. 사이즈마다 다르면 지금 있는 사이즈의 금액만 남기고, 모두 같으면 금액 하나로 줄인다.
+ * 금액이 빠진 사이즈가 있으면 막는다 — 조용히 낮은 금액으로 팔리지 않게
+ */
+function normalizeChoicePrice(
+  dto: CustomOptionChoiceDto,
+  sizes: readonly PricedSize[],
+  label: string,
+): Pick<CustomOptionChoice, "price" | "sizePrices"> {
+  const sent = new Map((dto.sizePrices ?? []).map(({ sizeId, price }) => [sizeId, price]));
+  const sizePrices: CustomOptionSizePrice[] = [];
+  let missing: PricedSize | undefined;
+  for (const size of sizes) {
+    const price = sent.get(size.id);
+    if (price === undefined) missing ??= size;
+    else sizePrices.push({ sizeId: size.id, price });
+  }
+  if (sizePrices.length === 0) return { price: dto.price };
+  if (missing) invalid(`'${label}'의 '${sizeOptionLabel(missing)}' 추가금을 입력해주세요`);
+
+  const lowest = Math.min(...sizePrices.map(({ price }) => price));
+  return sizePrices.every(({ price }) => price === lowest)
+    ? { price: lowest }
+    : { price: lowest, sizePrices };
+}
+
 /**
  * 판매자가 보낸 추가 옵션을 저장 형태로 정규화하고 조합 규칙을 검증합니다.
  * - 기존에 있던 옵션·선택지 ID는 유지하고, 새 항목(또는 모르는 ID)에는 새 ID를 발급
  * - 형식과 맞지 않는 필드는 저장하지 않음
+ * - sizes: 같이 저장할(또는 지금 저장된) 상품 사이즈. 사이즈마다 다른 추가금을 이 목록에 맞춘다
  */
 export function normalizeCustomOptionsForSave(
   input: CustomOptionDto[],
   existingRaw: unknown,
+  sizes: readonly PricedSize[] = [],
 ): CustomOption[] {
   if (input.length > CUSTOM_OPTION_LIMITS.MAX_OPTIONS) {
     invalid(`옵션은 최대 ${CUSTOM_OPTION_LIMITS.MAX_OPTIONS}개까지 등록할 수 있습니다`);
@@ -187,7 +264,12 @@ export function normalizeCustomOptionsForSave(
             ? choiceDto.id
             : generateId("choice");
         usedChoiceIds.add(choiceId);
-        return { id: choiceId, label, price: choiceDto.price, visible: choiceDto.visible };
+        return {
+          id: choiceId,
+          label,
+          ...normalizeChoicePrice(choiceDto, sizes, label),
+          visible: choiceDto.visible,
+        };
       });
 
       const visibleChoiceCount = option.choices.filter(

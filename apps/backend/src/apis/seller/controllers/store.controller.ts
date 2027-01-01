@@ -40,6 +40,10 @@ import {
   UpdateStoreRequestDto,
   UpdateStoreResponseDto,
 } from "@apps/backend/modules/store/dto/store-update.dto";
+import {
+  UpdateStoreProductGuideRequestDto,
+  UpdateStoreProductGuideResponseDto,
+} from "@apps/backend/modules/store/dto/store-product-guide.dto";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
 import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
 import {
@@ -69,6 +73,7 @@ import {
 @ApiExtraModels(
   CreateStoreResponseDto,
   UpdateStoreResponseDto,
+  UpdateStoreProductGuideResponseDto,
   StoreListResponseDto,
   StoreResponseDto,
   StoreBusinessCalendarDto,
@@ -277,6 +282,30 @@ export class SellerStoreController {
     @Request() req: { user: JwtVerifiedPayload },
   ) {
     return await this.storeService.updateBusinessCalendarForSeller(id, body, req.user);
+  }
+
+  /**
+   * 모든 상품에 같은 안내 저장 API
+   * 픽업·보관·상담 방법처럼 상품마다 되풀이하던 글을 스토어에 한 번만 적습니다.
+   */
+  @AllowActAs()
+  @Put(":id/product-guide")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 모든 상품에 같은 안내 저장",
+    description:
+      "손님의 모든 상품 상세에서 상품 설명 아래에 똑같이 보이는 안내를 저장합니다. 빈 글자를 보내면 안내를 지웁니다.",
+  })
+  @SwaggerResponse(200, { dataDto: UpdateStoreProductGuideResponseDto })
+  @SwaggerAuthResponses()
+  @SwaggerResponse(403, { dataExample: createMessageObject(STORE_ERROR_MESSAGES.FORBIDDEN) })
+  @SwaggerResponse(404, { dataExample: createMessageObject(STORE_ERROR_MESSAGES.NOT_FOUND) })
+  async updateProductGuide(
+    @Param("id") id: string,
+    @Body() body: UpdateStoreProductGuideRequestDto,
+    @Request() req: { user: JwtVerifiedPayload },
+  ) {
+    return await this.storeService.updateProductGuideForSeller(id, body, req.user);
   }
 
   /**

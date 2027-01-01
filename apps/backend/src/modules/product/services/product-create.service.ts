@@ -10,6 +10,7 @@ import {
   hasVisibleOption,
   normalizeCustomOptionsForSave,
 } from "@apps/backend/modules/product/utils/product-custom-option.util";
+import { normalizeSizeOptionsForSave } from "@apps/backend/modules/product/utils/product-size-option.util";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { ProductOwnershipUtil } from "@apps/backend/modules/product/utils/product-ownership.util";
@@ -26,15 +27,6 @@ import { resolveProductOrderMethod } from "@apps/backend/modules/product/utils/p
 @Injectable()
 export class ProductCreateService {
   constructor(private readonly prisma: PrismaService) {}
-
-  /**
-   * 케이크 옵션용 랜덤 ID 생성
-   * - 생성 시 한 번만 부여되고 이후에는 변경되지 않도록 사용
-   */
-  private generateOptionId(prefix: "size"): string {
-    const random = Math.random().toString(36).substring(2, 10);
-    return `${prefix}_${random}`;
-  }
 
   /**
    * 상품 등록 (판매자용)
@@ -68,7 +60,12 @@ export class ProductCreateService {
     if (SELLER_CHECK_SAVE_PATTERN.test(createProductDto.detailDescription ?? "")) {
       throw new BadRequestException(PRODUCT_ERROR_MESSAGES.SELLER_CHECK_LEFT);
     }
-    const customOptions = normalizeCustomOptionsForSave(createProductDto.customOptions ?? [], []);
+    const cakeSizeOptions = normalizeSizeOptionsForSave(createProductDto.cakeSizeOptions);
+    const customOptions = normalizeCustomOptionsForSave(
+      createProductDto.customOptions ?? [],
+      [],
+      cakeSizeOptions,
+    );
 
     try {
       return await this.prisma.$transaction(
@@ -84,11 +81,6 @@ export class ProductCreateService {
           const randomPart = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
           const productNumber = `${dateStr}-${timePart}${randomPart}`;
 
-          const cakeSizeOptionsWithId = createProductDto.cakeSizeOptions.map((option) => ({
-            ...option,
-            id: option.id ?? this.generateOptionId("size"),
-          }));
-
           const productData: Prisma.ProductCreateInput = {
             store: {
               connect: {
@@ -103,7 +95,7 @@ export class ProductCreateService {
             // 운영자가 대신 만든 상품(기획 I-41)은 숨김으로 저장한다. 공개는 사장님이 노출을 켠다(부탁하면 운영자가 켜도 됨)
             visibilityStatus: user.actor ? EnableStatus.DISABLE : createProductDto.visibilityStatus,
             ...(user.actor ? { createdByAdminId: user.actor.adminId } : {}),
-            cakeSizeOptions: cakeSizeOptionsWithId as unknown as Prisma.InputJsonValue,
+            cakeSizeOptions: cakeSizeOptions as unknown as Prisma.InputJsonValue,
             customOptions: customOptions as unknown as Prisma.InputJsonValue,
             ...deriveLegacyOptionFields(customOptions),
             productType: createProductDto.productType,

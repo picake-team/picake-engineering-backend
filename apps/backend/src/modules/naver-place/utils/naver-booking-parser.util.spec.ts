@@ -5,6 +5,7 @@ import {
   pickNaverBookingDate,
   pickNaverBookingSlot,
   toNaverImageUrl,
+  toSmartstoreImageUrl,
 } from "@apps/backend/modules/naver-place/utils/naver-booking-parser.util";
 
 // 네이버 예약 응답 형태를 본뜬 예시 데이터 (실제 매장 데이터 아님)
@@ -58,6 +59,32 @@ describe("parseNaverBookingItems", () => {
   it("형식이 다르면 빈 목록", () => {
     expect(parseNaverBookingItems({})).toEqual([]);
     expect(parseNaverBookingItems({ data: { bizItems: null } })).toEqual([]);
+  });
+});
+
+describe("toSmartstoreImageUrl — 화면에서 받은 사진 주소", () => {
+  it("스마트스토어 사진 서버의 경로만 남긴다", () => {
+    expect(toSmartstoreImageUrl("https://shop-phinf.pstatic.net/2027_1/a b.jpg?type=f40")).toBe(
+      "https://shop-phinf.pstatic.net/2027_1/a%20b.jpg",
+    );
+    expect(toSmartstoreImageUrl("https://shop-phinf.pstatic.net/2027_1/%EB%96%A1.jpg")).toBe(
+      "https://shop-phinf.pstatic.net/2027_1/%EB%96%A1.jpg",
+    );
+  });
+
+  it("다른 서버·망가진 주소는 받지 않는다", () => {
+    for (const url of [
+      "https://ldb-phinf.pstatic.net/a.jpg",
+      "https://shop-phinf.pstatic.net.evil.com/a.jpg",
+      "https://shop-phinf.pstatic.net@evil.com/a.jpg",
+      "https://shop-phinf.pstatic.net:8443/a.jpg",
+      "http://169.254.169.254/latest/meta-data",
+      "https://shop-phinf.pstatic.net/",
+      "https://shop-phinf.pstatic.net/%E0%A4%A.jpg",
+      "",
+    ]) {
+      expect(toSmartstoreImageUrl(url), url).toBeNull();
+    }
   });
 });
 
