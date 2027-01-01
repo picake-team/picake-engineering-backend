@@ -7,7 +7,9 @@ import {
 import {
   buildProductKeywordOrConditions,
   buildProductKeywordSearchSqlCondition,
+  getProductSearchTagVariants,
   productSearchWords,
+  searchSpellings,
 } from "@apps/backend/modules/product/utils/product-search.util";
 
 describe("검색어가 당일픽업 분류로 이어질 때(기획 I-01)", () => {
@@ -62,6 +64,32 @@ describe("productSearchWords — 여러 말로 찾기(12-23)", () => {
 
   it("말은 여섯 개까지만 본다", () => {
     expect(productSearchWords("가 나 다 라 마 바 사 아")).toHaveLength(6);
+  });
+});
+
+describe("다르게 적는 같은 말(2027-01-02)", () => {
+  it("케익·케이크, 앙금꽃·앙금플라워를 서로 바꿔 본다", () => {
+    expect(searchSpellings("떡케익")).toEqual(["떡케익", "떡케이크"]);
+    expect(searchSpellings("떡케이크")).toEqual(["떡케이크", "떡케익"]);
+    expect(searchSpellings("앙금꽃 떡케익").sort()).toEqual(
+      ["앙금꽃 떡케익", "앙금꽃 떡케이크", "앙금플라워 떡케익", "앙금플라워 떡케이크"].sort(),
+    );
+    expect(searchSpellings("초코")).toEqual(["초코"]);
+  });
+
+  it("이름과 태그를 모두 그렇게 찾는다(목록 조건·정렬용 SQL 같게)", () => {
+    const names = buildProductKeywordOrConditions("떡케익").flatMap((c) =>
+      c.name && typeof c.name === "object" ? [c.name.contains] : [],
+    );
+    expect(names).toEqual(["떡케익", "떡케이크"]);
+    expect(getProductSearchTagVariants("떡케익")).toEqual([
+      "떡케익",
+      "#떡케익",
+      "떡케이크",
+      "#떡케이크",
+    ]);
+    const { values } = buildProductKeywordSearchSqlCondition("떡케익", "p");
+    expect(values).toEqual(expect.arrayContaining(["%떡케익%", "%떡케이크%", "#떡케이크"]));
   });
 });
 

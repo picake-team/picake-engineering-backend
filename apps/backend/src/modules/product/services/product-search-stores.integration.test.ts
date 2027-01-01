@@ -111,4 +111,22 @@ describe("손님 검색 — 가게 이름과 동네 (integration)", () => {
     // 진주(펄)는 진주시로 보지 않는다
     expect(await productNames("진주")).toEqual(["진주 장식 상자"]);
   });
+
+  it("다르게 적는 같은 말도 찾는다 (떡케익 = 떡케이크, 앙금꽃 = 앙금플라워)", async () => {
+    const { suwon, gangnam } = await setup();
+    const named = await storeWith("꽃결케익", "부산 해운대구 우동 1", [
+      "앙금플라워 한 송이",
+      "딸기 떡케익",
+    ]);
+    const rice = ["꽃다발 떡케이크", "딸기 떡케익", "콩가루 떡케이크", "환갑 2단 떡케이크"];
+    for (const search of ["떡케익", "떡케이크"]) {
+      expect(await productNames(search), search).toEqual(rice);
+      expect(await storeIds(search), search).toEqual([suwon, gangnam, named].sort());
+    }
+    expect(await productNames("수원 떡케익")).toEqual(["꽃다발 떡케이크", "환갑 2단 떡케이크"]);
+    expect(await productNames("앙금꽃")).toEqual(["앙금플라워 한 송이"]);
+    // 가게 이름도 다르게 적어 찾는다
+    expect(await storeIds("꽃결케이크")).toEqual([named]);
+    expect(await productNames("꽃결케이크")).toEqual(["딸기 떡케익", "앙금플라워 한 송이"]);
+  });
 });

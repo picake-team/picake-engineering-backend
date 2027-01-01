@@ -6,6 +6,28 @@ import {
 } from "@apps/backend/modules/product/constants/product.constants";
 import { productCategoryFromKeyword } from "@apps/backend/modules/product/utils/product-category.util";
 
+/** 다르게 적는 같은 말. 이름과 태그에 어느 쪽으로 적혀 있어도 찾는다 */
+const SAME_WORDS = [
+  ["케이크", "케익"],
+  ["앙금플라워", "앙금꽃"],
+] as const;
+
+/**
+ * 친 말과, 다르게 적은 같은 말: "떡케익" → ["떡케익", "떡케이크"].
+ * 전에는 "떡케익"으로 찾으면 이름이 "떡케이크"인 상품이 빠졌다(2027-01-02)
+ */
+export function searchSpellings(text: string): string[] {
+  let spellings = [text];
+  for (const [a, b] of SAME_WORDS) {
+    spellings = spellings.flatMap((spelling) => [
+      spelling,
+      spelling.replaceAll(a, b),
+      spelling.replaceAll(b, a),
+    ]);
+  }
+  return [...new Set(spellings)];
+}
+
 /**
  * 검색어와 search_tags exact match 시 비교할 변형 목록.
  * 판매자 입력 태그는 `#연인` 형태, 사용자 검색은 `연인`·`#연인` 모두 허용.
@@ -14,12 +36,15 @@ export function getProductSearchTagVariants(keyword: string): string[] {
   const trimmed = keyword.trim();
   if (!trimmed) return [];
 
-  const variants = new Set<string>([trimmed]);
-  if (trimmed.startsWith("#")) {
-    const withoutHash = trimmed.slice(1).trim();
-    if (withoutHash) variants.add(withoutHash);
-  } else {
-    variants.add(`#${trimmed}`);
+  const variants = new Set<string>();
+  for (const spelling of searchSpellings(trimmed)) {
+    variants.add(spelling);
+    if (spelling.startsWith("#")) {
+      const withoutHash = spelling.slice(1).trim();
+      if (withoutHash) variants.add(withoutHash);
+    } else {
+      variants.add(`#${spelling}`);
+    }
   }
   return [...variants];
 }
@@ -77,7 +102,7 @@ export function productSearchWords(keyword: string): string[] {
  * (손님 웹 productNamesMatch와 같은 규칙)
  */
 function wordNamePatterns(word: string): string[] {
-  return word.length >= 2 ? [`%${word}%`] : [`${word}%`, `% ${word}%`];
+  return word.length >= 2 ? searchSpellings(word).map((w) => `%${w}%`) : [`${word}%`, `% ${word}%`];
 }
 
 /** 어느 케이크에나 맞는 말인지 ("케이크", "주문제작", "맛집") */
@@ -85,11 +110,18 @@ export function isGenericCakeWord(word: string): boolean {
   return CAKE_WORDS.has(word) || PLACE_WORDS.has(word);
 }
 
-/** 위와 같은 뜻의 Prisma 조건 */
+/** 이름에 이 말이 들어 있는지(다르게 적은 같은 말도) */
+function nameContains(text: string): { name: Prisma.StringFilter }[] {
+  return searchSpellings(text).map((spelling) => ({
+    name: { contains: spelling, mode: Prisma.QueryMode.insensitive },
+  }));
+}
+
+/** wordNamePatterns와 같은 뜻의 Prisma 조건 */
 function wordNameWhere(word: string): { name: Prisma.StringFilter }[] {
   const mode = Prisma.QueryMode.insensitive;
   return word.length >= 2
-    ? [{ name: { contains: word, mode } }]
+    ? nameContains(word)
     : [{ name: { startsWith: word, mode } }, { name: { contains: ` ${word}`, mode } }];
 }
 
@@ -126,9 +158,8 @@ export function buildProductKeywordOrConditions(
   if (!trimmed) return [];
 
   const words = productSearchWords(trimmed);
-  const whole = { name: { contains: trimmed, mode: Prisma.QueryMode.insensitive } };
   return [
-    whole,
+    ...nameContains(trimmed),
     ...tagOrCategoryConditions(trimmed, options),
     ...(words.length > 0
       ? [
@@ -197,7 +228,7 @@ export function buildStoreKeywordSearchWhere(
 
   return {
     OR: [
-      { name: { contains: trimmed, mode: Prisma.QueryMode.insensitive } },
+      ...nameContains(trimmed),
       ...(words.length > 0
         ? [
             {
@@ -238,7 +269,8 @@ export function buildProductKeywordSearchSqlCondition(
   { stores, ...options }: KeywordOptions = {},
 ): Prisma.Sql {
   const trimmed = keyword.trim();
-  const conditions = [phraseSqlCondition(trimmed, [`%${trimmed}%`], tableAlias, options)];
+  const wholePatterns = searchSpellings(trimmed).map((spelling) => `%${spelling}%`);
+  const conditions = [phraseSqlCondition(trimmed, wholePatterns, tableAlias, options)];
   const words = productSearchWords(trimmed);
   if (words.length > 0) {
     const everyWord = Prisma.join(

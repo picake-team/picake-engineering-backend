@@ -1,7 +1,10 @@
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import type { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { productCategoryFromKeyword } from "@apps/backend/modules/product/utils/product-category.util";
-import { isGenericCakeWord } from "@apps/backend/modules/product/utils/product-search.util";
+import {
+  isGenericCakeWord,
+  searchSpellings,
+} from "@apps/backend/modules/product/utils/product-search.util";
 import type { ProductSearchStores } from "@apps/backend/modules/product/utils/product-search.util";
 import {
   buildStoreWhereForRegionWord,
@@ -58,9 +61,9 @@ async function findNamedStoreIds(prisma: PrismaService, trimmed: string): Promis
   ) {
     return [];
   }
-  const pattern = `${compact.replace(/[\\%_]/g, "\\$&")}%`;
+  const patterns = searchSpellings(compact).map((t) => `${t.replace(/[\\%_]/g, "\\$&")}%`);
   const rows = await prisma.$queryRaw<{ id: string }[]>(
-    Prisma.sql`SELECT id FROM stores WHERE replace(name, ' ', '') ILIKE ${pattern}`,
+    Prisma.sql`SELECT id FROM stores WHERE replace(name, ' ', '') ILIKE ANY (${patterns})`,
   );
   return rows.map((row) => row.id);
 }
