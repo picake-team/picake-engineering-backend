@@ -2,6 +2,8 @@ import {
   ALIMTALK_REASON_MAX,
   clipReason,
 } from "@apps/backend/modules/notification/utils/user-order-alimtalk.util";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -25,6 +27,7 @@ vi.mock(
         CANCEL_REFUND_PENDING_BY_ADMIN: "TEST_ADMIN_REVERT",
         PICKUP_COMPLETED: "TEST_PICKUP_COMPLETED",
         CONFIRMED: "TEST_CONFIRMED",
+        PAYMENT_PENDING_EXTRA: "TEST_PAYMENT_PENDING_EXTRA",
       },
     };
   },
@@ -32,9 +35,16 @@ vi.mock(
 
 import { USER_ORDER_ALIMTALK_TEMPLATE_IDS } from "@apps/backend/modules/notification/constants/user-order-alimtalk.constants";
 import {
+  buildPaymentPendingExtraAlimtalkPayload,
+  buildPaymentReminderAlimtalkPayload,
   buildUserOrderAlimtalkPayload,
   type UserOrderAlimtalkOrderInfo,
 } from "./user-order-alimtalk.util";
+
+/** SOLAPI에 등록하는 글 원문. src 밖이라 import하지 않는다(빌드 결과 폴더 모양이 바뀐다) */
+const templates = JSON.parse(
+  readFileSync(join(__dirname, "../../../../scripts/alimtalk-templates/templates.json"), "utf8"),
+) as { templates: { key: string; content: string; buttons: { linkMo: string }[] }[] };
 
 const order: UserOrderAlimtalkOrderInfo = {
   publicUserDomain: "https://picakes.com",
@@ -45,6 +55,8 @@ const order: UserOrderAlimtalkOrderInfo = {
   reservationContactName: "홍길동",
   productName: "레터링 케이크",
   totalPrice: 32000,
+  extraPrice: 0,
+  extraPriceReason: null,
   pickupDate: new Date("2026-12-15T05:00:00.000Z"),
   pickupRoadAddress: "서울 마포구 양화로 1",
   pickupAddress: null,
@@ -87,6 +99,66 @@ describe("취소환불대기 알림톡", () => {
 
   it("손님이 직접 환불을 요청하면 보내지 않는다(본인이 한 일)", () => {
     expect(toRefundPending(ORDER_STATUS_TRANSITION_SOURCE.USER_ACTION)).toBeNull();
+  });
+});
+
+describe("입금 안내 알림톡 — 사장님이 추가 금액을 더한 예약(기획 F-26)", () => {
+  const confirmed = {
+    fromStatus: OrderStatus.RESERVATION_REQUESTED,
+    toStatus: OrderStatus.PAYMENT_PENDING,
+    source: ORDER_STATUS_TRANSITION_SOURCE.SELLER_STATUS_UPDATE,
+  } as never;
+  const withExtra: UserOrderAlimtalkOrderInfo = {
+    ...order,
+    totalPrice: 40000,
+    extraPrice: 8000,
+    extraPriceReason: "꽃 추가",
+    paymentPendingDeadlineAt: new Date("2026-12-14T12:00:00.000Z"),
+    storeBankName: "KAKAO_BANK",
+    storeBankAccountNumber: "3333-01-0000000",
+    storeAccountHolderName: "홍길동",
+  };
+
+  it("추가 금액·내용과 더한 결제금액을 같이 보낸다", () => {
+    const payload = buildPaymentPendingExtraAlimtalkPayload(confirmed, withExtra);
+    expect(payload?.templateId).toBe("TEST_PAYMENT_PENDING_EXTRA");
+    expect(payload?.variables).toMatchObject({
+      "#{추가금액}": "8,000원",
+      "#{추가내용}": "꽃 추가",
+      "#{결제금액}": "40,000원",
+      "#{계좌번호}": "3333-01-0000000",
+      "#{예금주}": "홍길동",
+    });
+  });
+
+  it("등록하는 글의 변수와 보내는 변수가 하나도 어긋나지 않는다(빠지면 카카오가 보내지 않음)", () => {
+    const template = templates.templates.find((t) => t.key === "PAYMENT_PENDING_EXTRA")!;
+    const used = new Set(
+      [template.content, ...template.buttons.map((b) => b.linkMo)].join("\n").match(/#\{[^}]+\}/g),
+    );
+    const sent = buildPaymentPendingExtraAlimtalkPayload(confirmed, withExtra)!.variables;
+    expect(new Set(Object.keys(sent))).toEqual(used);
+  });
+
+  it("더하지 않은 예약과 다른 상태에는 쓰지 않는다", () => {
+    expect(buildPaymentPendingExtraAlimtalkPayload(confirmed, order)).toBeNull();
+    expect(
+      buildPaymentPendingExtraAlimtalkPayload(
+        { toStatus: OrderStatus.CONFIRMED } as never,
+        withExtra,
+      ),
+    ).toBeNull();
+  });
+
+  it("지금 입금 안내와 재입금 안내의 결제금액도 더한 금액이다", () => {
+    const now = buildUserOrderAlimtalkPayload(confirmed, withExtra);
+    expect(now?.templateId).toBe(USER_ORDER_ALIMTALK_TEMPLATE_IDS.PAYMENT_PENDING);
+    expect(now?.variables["#{결제금액}"]).toBe("40,000원");
+    expect(now?.variables["#{은행명}"]).toBe("카카오뱅크");
+    expect(now?.variables).not.toHaveProperty("#{추가금액}");
+    expect(buildPaymentReminderAlimtalkPayload(withExtra)?.variables["#{결제금액}"]).toBe(
+      "40,000원",
+    );
   });
 });
 

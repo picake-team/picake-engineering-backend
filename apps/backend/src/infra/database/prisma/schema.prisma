@@ -1177,7 +1177,12 @@ model Order {
   // 비즈니스 필드 - 주문 기본 정보
   orderNumber   String @unique @map("order_number") // 주문 번호 (사용자에게 보여줄 번호, 예: ORD-20240101-001)
   totalQuantity Int    @map("total_quantity") // 총 수량
-  totalPrice    Int    @map("total_price") // 총 금액
+  totalPrice    Int    @map("total_price") // 총 금액 (항목 금액의 합 + extraPrice)
+
+  /// 사장님이 예약을 확인할 때 더한 추가 금액(기획 F-26, 2027-01-02). 이미 totalPrice에 들어 있다. 더하지 않았으면 0
+  extraPrice       Int     @default(0) @map("extra_price")
+  /// 추가 금액의 내용(예: 꽃 추가). 손님 예약 상세·알림에 그대로 보인다. 추가 금액이 없으면 null
+  extraPriceReason String? @map("extra_price_reason")
 
   // 비즈니스 필드 - 픽업 정보
   pickupDate          DateTime? @map("pickup_date") // 픽업 날짜 및 시간 (주문 전체에 대해 하나로 고정)

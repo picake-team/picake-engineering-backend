@@ -51,3 +51,39 @@ describe("buildUserOrderNotificationCopy — 자동 취소", () => {
     ).toBe("예약 취소가 완료되었어요");
   });
 });
+
+describe("buildUserOrderNotificationCopy — 예약 확인(입금 안내)", () => {
+  const confirmed = {
+    fromStatus: OrderStatus.RESERVATION_REQUESTED,
+    toStatus: OrderStatus.PAYMENT_PENDING,
+    source: ORDER_STATUS_TRANSITION_SOURCE.SELLER_STATUS_UPDATE,
+  };
+  const plain =
+    "가게가 예약을 확인했어요. 예약 상세에 있는 계좌로 입금해 주세요. 입금까지 남은 시간도 예약 상세에서 볼 수 있어요. 시간이 지나면 예약이 자동으로 취소될 수 있어요.";
+
+  it("추가 금액이 없으면 지금 글 그대로", () => {
+    expect(buildUserOrderNotificationCopy(confirmed)?.body).toBe(plain);
+    expect(
+      buildUserOrderNotificationCopy(confirmed, {
+        totalPrice: 70000,
+        extraPrice: 0,
+        extraPriceReason: null,
+      })?.body,
+    ).toBe(plain);
+  });
+
+  it("더했으면 얼마를 왜 더해 얼마인지 먼저 말한다", () => {
+    const copy = buildUserOrderNotificationCopy(confirmed, {
+      totalPrice: 78000,
+      extraPrice: 8000,
+      extraPriceReason: "장미 다섯 송이 추가",
+    });
+    expect(copy?.title).toBe("이제 입금해 주세요");
+    expect(copy?.body).toBe(
+      plain.replace(
+        "확인했어요. ",
+        "확인했어요. 추가 금액 8,000원(장미 다섯 송이 추가)을 더해 78,000원이에요. ",
+      ),
+    );
+  });
+});

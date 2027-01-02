@@ -32,6 +32,14 @@ export const ORDER_ERROR_MESSAGES = {
   PICKUP_PASSED_CANNOT_CONFIRM:
     "픽업 시간이 지난 예약은 확인할 수 없어요. 손님과 날짜를 다시 정하거나 예약을 취소해 주세요.",
   SAME_STATUS: "이미 해당 상태예요.",
+  /** 사장님이 예약을 보는 사이 손님이 옵션·픽업 시간을 바꿈. 금액이 달라졌을 수 있어 다시 보고 누르게 한다(2027-01-02) */
+  RESERVATION_CHANGED: "손님이 방금 예약을 바꿨어요. 바뀐 내용을 확인하고 다시 눌러 주세요.",
+  EXTRA_PRICE_INVALID: "추가 금액은 1,000,000원까지 적을 수 있어요.",
+  EXTRA_PRICE_REASON_REQUIRED: "추가 금액과 추가 내용을 함께 적어 주세요.",
+  EXTRA_PRICE_REASON_TOO_LONG: "추가 내용은 50자까지 적을 수 있어요.",
+  EXTRA_PRICE_ONLY_ON_CONFIRM: "추가 금액은 예약을 확인할 때만 더할 수 있어요.",
+  /** 견적 예약은 견적 금액 그대로(기획 P-88) */
+  EXTRA_PRICE_NOT_FOR_QUOTE: "견적으로 만든 예약은 금액을 더할 수 없어요.",
   PAYMENT_PENDING_EXPIRED: "입금 가능 시간이 지나 예약이 취소됐어요.",
   /** 마감 뒤 "입금했어요"로 환불 계좌를 보냄 — 취소는 그대로지만 신고와 계좌는 남겼다는 것까지 알린다(P-20) */
   PAYMENT_PENDING_EXPIRED_CLAIM_SAVED:
@@ -54,6 +62,12 @@ export const ORDER_ERROR_MESSAGES = {
   INVALID_OPTION_SELECTION: "선택한 옵션을 다시 확인해주세요.",
   INVALID_OPTION_TEXT: "입력한 옵션 문구를 다시 확인해주세요.",
   INVALID_OPTION_IMAGE: "첨부한 사진을 다시 확인해주세요.",
+} as const;
+
+/** 사장님이 예약을 확인할 때 더하는 추가 금액(기획 F-26). 한도는 옵션 하나에 붙는 금액과 같다(CUSTOM_OPTION_LIMITS.MAX_CHOICE_PRICE) */
+export const ORDER_EXTRA_PRICE_LIMITS = {
+  MAX_PRICE: 1_000_000,
+  MAX_REASON_LENGTH: 50,
 } as const;
 
 /** 사장님이 정지돼 취소된 예약의 까닭 — 손님 주문 상세와 알림톡(#{취소사유})에 그대로 보인다 */
@@ -197,6 +211,8 @@ export const SWAGGER_EXAMPLES = {
     storeRefundCancellationPolicy: STORE_SWAGGER_EXAMPLES.REFUND_CANCELLATION_POLICY,
     totalQuantity: 2,
     totalPrice: 140000,
+    extraPrice: 0,
+    extraPriceReason: null as null,
     productOptionsVersion: 3,
     pickupDate: new Date("2024-01-15T14:00:00.000Z"),
     pickupAddress: STORE_SWAGGER_EXAMPLES.ADDRESS,

@@ -22,6 +22,11 @@ export function isAlimtalkRecipientPhone(phone: string): boolean {
 export class ConsumerOrderAlimtalkService {
   constructor(private readonly solapiService: SolapiService) {}
 
+  /** 카카오 승인을 받은 템플릿인지. 새 템플릿의 ID를 승인 전에 배포해 두고 승인되면 저절로 쓰기 시작한다 */
+  isTemplateApproved(templateId: string): Promise<boolean> {
+    return this.solapiService.isAlimtalkTemplateApproved(templateId);
+  }
+
   /**
    * 구매자에게 주문 알림톡을 발송합니다.
    */

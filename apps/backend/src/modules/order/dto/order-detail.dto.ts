@@ -271,10 +271,24 @@ export class OrderResponseDto extends PickupAddressDto {
   totalQuantity: number;
 
   @ApiProperty({
-    description: "총 금액",
+    description: "총 금액(손님이 낼 금액). 사장님이 더한 추가 금액(extraPrice)이 들어 있습니다.",
     example: SWAGGER_EXAMPLES.ORDER_DATA.totalPrice,
   })
   totalPrice: number;
+
+  @ApiProperty({
+    description:
+      "사장님이 예약을 확인할 때 더한 추가 금액(원). 이미 totalPrice에 들어 있습니다. 더하지 않았으면 0",
+    example: SWAGGER_EXAMPLES.ORDER_DATA.extraPrice,
+  })
+  extraPrice: number;
+
+  @ApiPropertyOptional({
+    description: "추가 금액의 내용(사장님이 쓴 글, 손님에게 그대로 보임). 추가 금액이 없으면 null",
+    example: "꽃 추가",
+    nullable: true,
+  })
+  extraPriceReason: string | null;
 
   @ApiProperty({
     description: "픽업 날짜 및 시간",
