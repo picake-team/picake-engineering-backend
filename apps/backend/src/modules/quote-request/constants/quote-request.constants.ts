@@ -21,10 +21,15 @@ export const QUOTE_REQUEST_LIMITS = {
   MAX_STORES: 5,
   MIN_QUANTITY: 1,
   MAX_QUANTITY: 50,
-  /** 예산 막대: 1만원 ~ 10만원+, 1만원 단위 */
+  /** "다른 크기"를 골라 직접 적는 글(예: 3호, 15명쯤 먹어요) */
+  SIZE_TEXT_MAX_LENGTH: 50,
+  /**
+   * 예산: 1만원 단위. 손님 화면의 범위 칸(예: 20만~25만원)은 그 상품 값에 맞춰 만들어지므로 여기서는 위아래 끝만 본다.
+   * 위 끝은 가게가 보낼 수 있는 견적 금액(QUOTE_LIMITS.UNIT_PRICE_MAX)과 같다(2027-01-02, 전에는 막대라 10만원까지)
+   */
   BUDGET_STEP: 10_000,
   BUDGET_MIN: 10_000,
-  BUDGET_MAX: 100_000,
+  BUDGET_MAX: 10_000_000,
   /** 한 손님이 동시에 열어 둘 수 있는 요청 수(장난 요청이 운영자 시간을 잡아먹지 않게) */
   MAX_OPEN_PER_CONSUMER: 5,
 } as const;
@@ -40,6 +45,12 @@ export const QUOTE_CAKE_SIZE_LABELS: Record<QuoteCakeSize, string> = {
   NO3: "3호",
   LARGER: "더 큰",
 };
+
+/** 직접 적은 크기(sizeText)의 이름. 적은 글은 손님 글이라 이름에 넣지 않고 따로 보낸다 */
+export const QUOTE_OTHER_SIZE_LABEL = "다른 크기";
+
+/** 예산을 안 고른 요청에 보이는 글(가게·손님·운영자 화면이 같게) */
+export const QUOTE_BUDGET_UNSET_LABEL = "안 정했어요";
 
 export const QUOTE_CREAM_LABELS: Record<QuoteCream, string> = {
   FRESH_CREAM: "생크림",
@@ -100,7 +111,13 @@ export const QUOTE_REQUEST_ERROR_MESSAGES = {
     "차단한 가게에는 견적을 요청할 수 없어요. 그 가게와의 채팅에서 차단을 풀고 다시 보내 주세요.",
   /** 운영자 "가게 추가": 손님이 그 가게를 차단함 */
   ADMIN_BLOCKED_STORE: "손님이 이 가게를 차단해서 넣을 수 없어요.",
-  BUDGET_INVALID: "예산은 1만원부터 10만원까지 1만원 단위로 골라 주세요.",
+  BUDGET_INVALID: "예산을 다시 골라 주세요.",
+  /** 크기는 정해 둔 칸·사장님이 적은 크기·직접 적은 크기 중 꼭 하나 */
+  SIZE_REQUIRED: "케이크 크기를 골라 주세요.",
+  /** 요청서를 쓰는 사이 사장님이 그 크기를 지우거나 숨겼다 */
+  SIZE_CHANGED: "사장님이 크기를 바꿨어요. 크기를 다시 골라 주세요.",
+  /** 요청서를 쓰는 사이 사장님이 값·크기·옵션을 고쳤다(손님이 본 것과 다른 크기·값이 저장되지 않게) */
+  PRODUCT_CHANGED: "사장님이 상품 내용을 바꿨어요. 크기와 예산을 다시 확인해 주세요.",
   TOO_MANY_OPEN: "진행 중인 견적 요청이 많아요. 진행 중인 요청을 닫은 뒤 다시 보내 주세요.",
   NOT_OPEN: "견적을 받는 중인 요청만 닫을 수 있어요.",
   PHOTO_DETAILS_MISMATCH: "사진 정보가 맞지 않아요. 다시 시도해 주세요.",

@@ -106,6 +106,30 @@ describe("견적 요청서 photoDetails", () => {
     expect(await errorsOf("ALL")).toHaveLength(1);
   });
 
+  it("크기는 세 칸 중 하나, 예산은 없어도 된다(2027-01-02). 예전 화면이 보내던 모양도 그대로 받는다", async () => {
+    const invalid = async (body: object) =>
+      (
+        await validate(plainToInstance(CreateQuoteRequestDto, body), {
+          whitelist: true,
+          forbidNonWhitelisted: true,
+        })
+      ).map((e) => e.property);
+    const bare = { pickupDate: "2026-12-24", quantity: 1, description: "곰돌이" };
+    expect(await invalid({ ...bare, size: "NO1", budgetMin: 30000, budgetMax: 50000 })).toEqual([]);
+    expect(await invalid({ ...bare, size: "NO1", budgetMin: 80000 })).toEqual([]);
+    expect(await invalid({ ...bare, productId: "p1", productSizeId: "size_1" })).toEqual([]);
+    expect(await invalid({ ...bare, productId: "p1", sizeText: "3호", budgetMax: 200000 })).toEqual(
+      [],
+    );
+    expect(await invalid({ ...bare, size: null, budgetMin: null, budgetMax: null })).toEqual([]);
+
+    expect(await invalid({ ...bare, size: "NO9" })).toEqual(["size"]);
+    expect(await invalid({ ...bare, sizeText: "가".repeat(51) })).toEqual(["sizeText"]);
+    expect(await invalid({ ...bare, sizeText: 3 })).toEqual(["sizeText"]);
+    expect(await invalid({ ...bare, budgetMin: 30000.5 })).toEqual(["budgetMin"]);
+    expect(await invalid({ ...bare, budgetMin: "30000" })).toEqual(["budgetMin"]);
+  });
+
   it("들어온 곳에 디자인 모음(DESIGN)을 받는다", async () => {
     const errors = await validate(
       plainToInstance(CreateQuoteRequestDto, { ...base, entry: "DESIGN" }),

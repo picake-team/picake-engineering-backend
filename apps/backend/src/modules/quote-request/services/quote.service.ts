@@ -34,10 +34,7 @@ import {
   QUOTE_RESERVATION_ACTIVE_STATUSES,
   QUOTE_SIMILARITY_LABELS,
 } from "@apps/backend/modules/quote-request/constants/quote.constants";
-import {
-  QUOTE_CAKE_SIZE_LABELS,
-  QUOTE_REQUEST_ERROR_MESSAGES,
-} from "@apps/backend/modules/quote-request/constants/quote-request.constants";
+import { QUOTE_REQUEST_ERROR_MESSAGES } from "@apps/backend/modules/quote-request/constants/quote-request.constants";
 import type {
   AdminQuoteSectionDto,
   ChooseQuoteResponseDto,
@@ -47,6 +44,7 @@ import type {
   QuoteInputDto,
   QuoteLinkViewDto,
   QuoteRequestForShopDto,
+  QuoteShopProductDto,
 } from "@apps/backend/modules/quote-request/dto/quote.dto";
 import type { QuoteRequestStoreInputDto } from "@apps/backend/modules/quote-request/dto/quote-request.dto";
 import {
@@ -68,6 +66,8 @@ import {
   formatCake,
   formatKstDateTime,
   formatPickup,
+  formatSize,
+  hasBudget,
 } from "@apps/backend/modules/quote-request/utils/quote-request-label.util";
 import { readPhotoDetails } from "@apps/backend/modules/quote-request/utils/quote-photo-detail.util";
 import {
@@ -150,7 +150,13 @@ const REQUEST_SELECT = {
   description: true,
   photoUrls: true,
   photoDetails: true,
+  productId: true,
+  productName: true,
+  productPrice: true,
   size: true,
+  productSizeLabel: true,
+  productSizePrice: true,
+  sizeText: true,
   quantity: true,
   creams: true,
   flavorNote: true,
@@ -264,12 +270,13 @@ export class QuoteService {
    * 12-15 전 요청은 전체 이름이 없어 "서울 화곡동".
    * 손님 이름·휴대폰은 보낼 때 안내를 보고 보낸 요청(shareContact)에만, 손님 글과 같은 기간 동안 넣는다(운영자 결정 11-13).
    */
-  private forShop(
+  private async forShop(
     t: TargetWithRequest,
     now: Date,
     consumerBlocked = false,
-  ): QuoteRequestForShopDto {
+  ): Promise<QuoteRequestForShopDto> {
     const r = t.quoteRequest;
+    const product = await this.shopProduct(t);
     const state = this.stateOf(r, t, now);
     // 끝난 요청의 손님 글·사진은 보내지 않는다(처리방침 보유 기간, 화면만 가리지 않고 서버에서)
     const visible = shopCanSeeRequestContent(state, r.pickupStartAt, now);
@@ -279,6 +286,13 @@ export class QuoteService {
       storeName: this.storeName(t),
       pickup: formatPickup(r),
       cake: formatCake(r),
+      product,
+      size: {
+        label: formatSize(r),
+        // 시작 값과 같으면 상품 줄에 이미 있는 값이라 비운다
+        price: r.productSizePrice !== product?.price ? r.productSizePrice : null,
+        text: visible ? r.sizeText : null,
+      },
       budget: formatBudget(r),
       area: formatAreaPlace(r),
       deadline: formatKstDateTime(r.deadlineAt),
@@ -304,6 +318,27 @@ export class QuoteService {
       quote: this.toQuoteDto(t, r.quantity),
       declineReason: t.quote ? null : t.declineReason,
       prefillContacts: t.quote ? this.contactsDto(t.quote.contacts) : [],
+    };
+  }
+
+  /**
+   * 상품 화면에서 연 요청의 상품 줄. 이름·값은 보낼 때 손님이 본 그대로, 사진은 지금 상품 것을 쓴다.
+   * 상품을 지웠으면 이름·값만 남고, 이름을 남기기 전(2027-01-02 전) 요청은 지금 상품에서 읽는다
+   */
+  private async shopProduct(t: TargetWithRequest): Promise<QuoteShopProductDto | null> {
+    const { productId, productName, productPrice } = t.quoteRequest;
+    if (!productId || !t.storeId) return null;
+    const live = await this.prisma.product.findFirst({
+      where: { id: productId, storeId: t.storeId },
+      select: { id: true, name: true, salePrice: true, images: true },
+    });
+    const name = productName ?? live?.name;
+    if (!name) return null;
+    return {
+      id: live?.id ?? null,
+      name,
+      price: productName ? productPrice : (live?.salePrice ?? null),
+      imageUrl: live?.images[0] ?? null,
     };
   }
 
@@ -333,10 +368,13 @@ export class QuoteService {
   private requestCardSubtitle(r: RequestRow): string {
     // 개수는 묻지 않아 늘 1개(11-14). 그 전 요청이 여러 개면 그대로
     const count = r.quantity > 1 ? ` ${r.quantity}개` : "";
-    // 크기 이름이 "더 큰"처럼 꾸미는 말일 때만 "케이크"를 붙인다("… · 더 큰 · 예산 …"으로 보이던 것, 12-23 검토)
-    const label = QUOTE_CAKE_SIZE_LABELS[r.size];
-    const size = label.endsWith("큰") ? `${label} 케이크` : label;
-    return `${formatPickup(r)} · ${size}${count} · 예산 ${formatBudget(r)}`;
+    return [
+      formatPickup(r),
+      `${formatSize(r)}${count}`,
+      hasBudget(r) ? `예산 ${formatBudget(r)}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   }
 
   // ───────────────────────── 견적 보내기(세 길 공통) ─────────────────────────
@@ -537,7 +575,7 @@ export class QuoteService {
       ? await this.chat.consumerBlockedShop(r.consumerId, t.shopId)
       : false;
     return {
-      ...this.forShop(t, now, consumerBlocked),
+      ...(await this.forShop(t, now, consumerBlocked)),
       showEntryGuide: !t.storeId,
       threadId,
       chatOpen: !!threadId && !!chatOpenUntil && chatOpenUntil.getTime() > now.getTime(),

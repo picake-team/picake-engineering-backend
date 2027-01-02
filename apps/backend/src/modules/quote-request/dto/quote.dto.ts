@@ -257,13 +257,65 @@ export class QuoteShopCustomerDto {
   @ApiProperty({ example: "010-1234-5678" }) phone!: string;
 }
 
+/** 상품 화면에서 연 요청의 상품(사장님 요청서 맨 위 줄) */
+export class QuoteShopProductDto {
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "상품 ID. 그사이 상품을 지웠으면 null(눌러서 열 곳이 없다)",
+  })
+  id!: string | null;
+  @ApiProperty({ description: "보낼 때 손님이 본 상품 이름", example: "달력 레터링 케이크" })
+  name!: string;
+  @ApiProperty({ nullable: true, type: Number, description: "보낼 때 손님이 본 시작 값(판매가)" })
+  price!: number | null;
+  @ApiProperty({ nullable: true, type: String, description: "상품의 지금 대표 사진" })
+  imageUrl!: string | null;
+}
+
+/** 요청서의 크기 한 줄 */
+export class QuoteShopSizeDto {
+  @ApiProperty({
+    description: "'1호'·'2단 (아래 3호 + 위 1호)'·'더 큰 크기', 직접 적었으면 '다른 크기'",
+    example: "1호",
+  })
+  label!: string;
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: "그 크기의 값(판매가 + 크기 추가금). 상품 시작 값과 같으면 null",
+    example: 40000,
+  })
+  price!: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "손님이 직접 적은 크기. 설명·요청 사항처럼 끝난 요청에서는 null",
+    example: "3호, 15명쯤 먹어요",
+  })
+  text!: string | null;
+}
+
 export class QuoteRequestForShopDto {
   @ApiProperty() requestId!: string;
   @ApiProperty() targetId!: string;
   @ApiProperty() storeName!: string;
   @ApiProperty() pickup!: string;
-  @ApiProperty() cake!: string;
-  @ApiProperty() budget!: string;
+  @ApiProperty({
+    description: "한 줄 이름. 상품 화면에서 연 요청은 '상품 이름 · 크기'",
+    example: "1호 케이크",
+  })
+  cake!: string;
+  @ApiProperty({
+    nullable: true,
+    type: QuoteShopProductDto,
+    description: "상품 화면에서 연 요청의 상품. 아니면 null",
+  })
+  product!: QuoteShopProductDto | null;
+  @ApiProperty({ type: QuoteShopSizeDto })
+  size!: QuoteShopSizeDto;
+  @ApiProperty({ description: "'3만~5만원'·'5만원까지'·'15만원 이상'·'안 정했어요'" })
+  budget!: string;
   @ApiProperty({
     nullable: true,
     type: String,

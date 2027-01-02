@@ -110,6 +110,38 @@ describe("견적으로 예약하기 (integration)", () => {
     };
   }
 
+  it("상품에서 온 요청: 주문 이름은 상품 이름·크기, 직접 적은 크기는 주문 안에서만 보이고 픽업 24시간 뒤 가린다(2027-01-02)", async () => {
+    const t = await build();
+    await t.prisma.quoteRequest.update({
+      where: { id: t.requestId },
+      data: {
+        quantity: 1,
+        productId: "gone",
+        productName: "달력 레터링 케이크",
+        productPrice: 25_000,
+        size: null,
+        sizeText: "3호, 15명쯤 먹어요",
+      },
+    });
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, t.requestId, t.input(90_000));
+    const picked = (await t.quotes.consumerSection(t.consumer.id, t.requestId)).quotes[0];
+    await t.quotes.choose(t.consumer.id, t.requestId, picked.id);
+    const { orderId } = await t.reservation.reserve(t.consumer.id, t.requestId, {
+      pickupDate: t.pickupAt.toISOString(),
+    });
+    const order = await t.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: OrderMapperUtil.ORDER_ITEMS_INCLUDE,
+    });
+    expect(order.productName).toBe("견적 달력 레터링 케이크 · 다른 크기");
+    expect(OrderMapperUtil.quoteInfo(order)).toMatchObject({ sizeText: "3호, 15명쯤 먹어요" });
+    const later = new Date(t.pickupAt.getTime() + 25 * H);
+    expect(OrderMapperUtil.quoteInfo(order, later)).toMatchObject({
+      sizeText: null,
+      contentHidden: true,
+    });
+  });
+
   it("입점 가게 견적을 고르면 예약 전까지 고칠 수 있고, 예약하면 예약신청 주문이 생기고 다시 고르기·고치기가 막힌다", async () => {
     const t = await build();
     await t.quotes.sellerSubmit(t.seller.id, t.store.id, t.requestId, t.input(25_000));
