@@ -47,7 +47,7 @@ import { refundCancellationPolicyFromDb } from "@apps/backend/modules/store/util
 
 const PAGE_SIZE = 20;
 const REQUEST_ID = z.string().describe("Request id from list_my_quote_requests.");
-const QUOTE_ID = z.string().describe("Quote id from get_my_quote_request.");
+const QUOTE_ID = z.string().describe("Quote id from list_my_quote_requests with request_id.");
 
 const CLOSE_REASONS: Record<QuoteRequestCloseReason, string> = {
   EXPIRED: "견적 마감이 지남",
@@ -74,13 +74,17 @@ export class ConsumerQuoteTools {
         name: "list_my_quote_requests",
         title: "내 견적 요청",
         description:
-          "Quote requests the signed-in user sent on Picake(픽케이크) and how many quotes each one got.",
+          "Quote requests the signed-in user sent on Picake(픽케이크) and how many quotes each one got. With request_id, one request and the quotes shops sent for it: price, how close to the wanted design, the shop's message, and what can be done next (choose_quote, then book_with_quote).",
         input: {
+          request_id: REQUEST_ID.optional(),
           past: z.boolean().optional().describe("true: requests that are over."),
           page: z.number().int().min(1).optional(),
         },
         effect: AI_EFFECT.READ,
-        run: async ({ past, page = 1 }, user) => {
+        run: async ({ request_id, past, page = 1 }, user) => {
+          if (request_id) {
+            return { text: await this.describe(user.sub, request_id), targetId: request_id };
+          }
           const { data, meta } = await this.reader.listForConsumer(user.sub, {
             tab: past ? "PAST" : "ONGOING",
             page,
@@ -104,19 +108,6 @@ export class ConsumerQuoteTools {
             }),
           );
         },
-      }),
-
-      defineAiTool({
-        name: "get_my_quote_request",
-        title: "받은 견적 보기",
-        description:
-          "One quote request and the quotes shops sent for it: price, how close to the wanted design, the shop's message. Also tells what can be done next: choose_quote, then book_with_quote.",
-        input: { request_id: REQUEST_ID },
-        effect: AI_EFFECT.READ,
-        run: async ({ request_id }, user) => ({
-          text: await this.describe(user.sub, request_id),
-          targetId: request_id,
-        }),
       }),
 
       defineAiTool({
@@ -170,7 +161,7 @@ export class ConsumerQuoteTools {
         name: "choose_quote",
         title: "견적 고르기",
         description:
-          "Choose one shop's quote. The shop is told, a chat with it opens, and the other shops stop waiting. Not a booking yet: book_with_quote comes next. Another quote can still be chosen for a while, as the result says.",
+          "Choose one shop's quote for a Picake(픽케이크) quote request. The shop is told, a chat with it opens, and the other shops stop waiting. Not a booking yet: book_with_quote comes next. Another quote can still be chosen for a while, as the result says.",
         input: { request_id: REQUEST_ID, quote_id: QUOTE_ID, agreed_total: AGREED_TOTAL },
         effect: AI_EFFECT.CHANGE_AND_SEND,
         run: async ({ request_id, quote_id, agreed_total }, user) => {
@@ -190,7 +181,7 @@ export class ConsumerQuoteTools {
         name: "book_with_quote",
         title: "고른 견적으로 예약신청 보내기",
         description:
-          "Send a booking request to the chosen shop at the quoted price. The shop confirms it, then the user pays the shop by bank transfer. First show the user the pickup time, the total and every line under '예약 전에 알려 드릴 것' from get_my_quote_request.",
+          "Send a Picake(픽케이크) booking request to the chosen shop at the quoted price. The shop confirms it, then the user pays the shop by bank transfer. First show the user the pickup time, the total and every line under '예약 전에 알려 드릴 것' from list_my_quote_requests with request_id.",
         input: {
           request_id: REQUEST_ID,
           quote_id: QUOTE_ID,
@@ -211,7 +202,7 @@ export class ConsumerQuoteTools {
               `가게에 예약신청을 보냈어요: ${timeText(dto.pickupDate)} 픽업, ${won(agreed_total)}`,
               "- 다음: 가게가 예약을 확인하면 입금할 계좌를 알림으로 알려 드려요.",
               `- 예약 화면: ${userPage(this.config, `/order/${orderId}`)}`,
-              `- 예약 번호(get_my_booking): ${orderId}`,
+              `- 예약 번호(list_my_bookings의 booking_id): ${orderId}`,
             ),
             targetId: orderId,
           };
@@ -222,7 +213,7 @@ export class ConsumerQuoteTools {
         name: "close_my_quote_request",
         title: "견적 요청 닫기",
         description:
-          "Stop a quote request that is still collecting quotes. Cannot be undone; quotes already received can no longer be chosen.",
+          "Stop a Picake(픽케이크) quote request that is still collecting quotes. Cannot be undone; quotes already received can no longer be chosen.",
         input: { request_id: REQUEST_ID },
         effect: AI_EFFECT.CHANGE,
         run: async ({ request_id }, user) => {
@@ -263,7 +254,8 @@ export class ConsumerQuoteTools {
       declined.length > 0 &&
         `- 이번 요청은 어렵다고 답한 가게: ${declined.map((target) => target.storeName).join(", ")}`,
       rechooseUntil && `- ${timeText(rechooseUntil)}까지 다른 견적으로 바꿀 수 있어요.`,
-      reservationOrderId && `- 이 견적으로 예약했어요(get_my_booking): ${reservationOrderId}`,
+      reservationOrderId &&
+        `- 이 견적으로 예약했어요(list_my_bookings의 booking_id): ${reservationOrderId}`,
       chosen &&
         !chosen.isPicakeStore &&
         "- 고른 가게는 픽케이크에 입점하지 않아 예약은 채팅으로 정해요(send_message_to_shop).",

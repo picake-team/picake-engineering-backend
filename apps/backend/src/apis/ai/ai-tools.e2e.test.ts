@@ -262,7 +262,7 @@ describe("AI 도구 (e2e)", () => {
     expect(await owner.do("get_quote_request", { request_id: requestId })).toContain("견적 보냄");
 
     expect(await customer.do("list_my_quote_requests")).toContain("견적 1개(새 견적 1개)");
-    const quotes = await customer.do("get_my_quote_request", { request_id: requestId });
+    const quotes = await customer.do("list_my_quote_requests", { request_id: requestId });
     expect(quotes).toContain("<가게 글>곰돌이는 입체로 올려요</가게 글>");
     expect(quotes).not.toContain("예약 전에 알려 드릴 것");
     const quoteId = /\(quote ([a-z0-9]+)\)/.exec(quotes)![1];
@@ -375,7 +375,7 @@ describe("AI 도구 (e2e)", () => {
     const orderNumber = /ORD-\S+/.exec(sent)![0];
     const detail = await owner.do("get_order", { order_id: orderNumber });
     expect(detail).toContain("지금 할 수 있는 일(update_order_status): accept, cancel");
-    expect(await customer.do("get_my_booking", { booking_id: orderNumber })).toContain(`(${id})`);
+    expect(await customer.do("list_my_bookings", { booking_id: orderNumber })).toContain(`(${id})`);
     expect(
       await owner.fail("update_order_status", { order_id: id, action: "complete_pickup" }),
     ).toContain("할 수 있는 일");
@@ -394,7 +394,7 @@ describe("AI 도구 (e2e)", () => {
     expect(await owner.do("get_order", { order_id: id })).toContain(
       "합계에 든 추가 금액: 8,000원 (꽃 추가)",
     );
-    const waiting = await customer.do("get_my_booking", { booking_id: id });
+    const waiting = await customer.do("list_my_bookings", { booking_id: id });
     expect(waiting).toContain("까지 예약 화면에 나온 가게 계좌로 입금하고");
     expect(waiting).toContain("합계: 38,000원");
     expect(waiting).toContain("8,000원 <가게 글>꽃 추가</가게 글>");
@@ -427,14 +427,15 @@ describe("AI 도구 (e2e)", () => {
       reason: "가게 사정으로 쉬어요",
     });
     expect(canceled).toContain("취소환불대기");
-    expect(await customer.do("get_my_booking", { booking_id: next })).toContain(
+    expect(await customer.do("list_my_bookings", { booking_id: next })).toContain(
       "예약 화면에서 환불받을 계좌를 적어 주세요",
     );
   });
 
   it("직접 적은 주문·매출·소식", async () => {
     const { prisma, owner } = await setup();
-    const today = getSeoulTodayYmd();
+    // 오늘 직접 적은 주문은 픽업 시각이 지나야 매출에 들어가서(I-119), 어느 시각에 돌려도 같게 어제 것으로
+    const today = getSeoulTodayYmd(new Date(Date.now() - DAY_MS));
     const added = await owner.do("add_calendar_order", {
       pickup_date: today,
       cake: "2호 초코 리스",
@@ -499,8 +500,8 @@ describe("AI 도구 (e2e)", () => {
     await other.fail("get_order", { order_id: order.id });
     await other.fail("get_order", { order_id: order.orderNumber });
     await other.fail("update_order_status", { order_id: order.id, action: "accept" });
-    await stranger.fail("get_my_booking", { booking_id: order.id });
-    await stranger.fail("get_my_booking", { booking_id: order.orderNumber });
+    await stranger.fail("list_my_bookings", { booking_id: order.id });
+    await stranger.fail("list_my_bookings", { booking_id: order.orderNumber });
     await stranger.fail("cancel_my_booking", {
       booking_id: order.id,
       reason: "x",

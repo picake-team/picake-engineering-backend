@@ -1,7 +1,11 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.service";
-import { AI_CONNECT_MESSAGES } from "@apps/backend/modules/ai-connect/constants/ai-connect.constants";
+import {
+  AI_CONNECT_MESSAGES,
+  AI_REGISTERED_CLIENTS,
+} from "@apps/backend/modules/ai-connect/constants/ai-connect.constants";
 import {
   aiAppOf,
   hasRedirect,
@@ -32,6 +36,13 @@ export class AiClientService {
 
   /** 아는 AI면 그 이름(`AI_APPS`의 key). 아니면 OAuthFailure */
   async identify(clientId: string, redirectUri: string): Promise<string> {
+    const preset = this.preset(clientId);
+    if (preset) {
+      if (aiAppOf(redirectUri) !== preset.app || !this.config.get<string>(preset.secretEnv)) {
+        throw new OAuthFailure("invalid_redirect_uri", AI_CONNECT_MESSAGES.BAD_REQUEST);
+      }
+      return preset.app;
+    }
     const app = aiAppOf(redirectUri);
     if (!app) {
       this.alertRefused(redirectUri);
@@ -68,6 +79,23 @@ export class AiClientService {
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     };
+  }
+
+  /** 번호·비밀값을 미리 정해 둔 AI인지(AI_REGISTERED_CLIENTS) */
+  isPreset(clientId: string | null | undefined): boolean {
+    return !!this.preset(clientId);
+  }
+
+  /** 미리 정해 둔 AI가 보낸 비밀값이 맞는지 */
+  checkSecret(clientId: string, secret: string | null): boolean {
+    const expected = this.config.get<string>(this.preset(clientId)?.secretEnv ?? "");
+    if (!expected || !secret) return false;
+    const digest = (value: string) => createHash("sha256").update(value).digest();
+    return timingSafeEqual(digest(secret), digest(expected));
+  }
+
+  private preset(clientId: string | null | undefined) {
+    return AI_REGISTERED_CLIENTS.find((client) => client.clientId === clientId);
   }
 
   private get secret(): string {

@@ -24,14 +24,18 @@ export class AiConnectRequestDto {
   @MaxLength(20)
   responseType: string;
 
-  @ApiProperty({ description: "PKCE(code_challenge)" })
+  @ApiPropertyOptional({
+    description: "PKCE(code_challenge). 비밀값을 미리 정해 둔 AI(PlayMCP)만 빼도 된다",
+  })
+  @IsOptional()
   @Matches(/^[\w-]{43,128}$/)
-  codeChallenge: string;
+  codeChallenge?: string;
 
-  @ApiProperty({ description: "S256만 받는다(code_challenge_method)", example: "S256" })
+  @ApiPropertyOptional({ description: "S256만 받는다(code_challenge_method)", example: "S256" })
+  @IsOptional()
   @IsString()
   @MaxLength(10)
-  codeChallengeMethod: string;
+  codeChallengeMethod?: string;
 
   @ApiPropertyOptional({ description: "AI 앱이 돌려받을 값(state)" })
   @IsOptional()
@@ -57,6 +61,13 @@ export class AiConnectPreviewDto {
     type: String,
   })
   company: string | null;
+
+  @ApiPropertyOptional({
+    description: "허락 화면의 목적(따로 정한 AI만, 없으면 화면이 정한 글)",
+    example:
+      "카카오 PlayMCP 연동과 관리, 내가 부탁한 일의 호출과 응답 처리, 서비스 품질 개선, 고객 문의 대응",
+  })
+  purpose?: string;
 
   @ApiProperty({ description: "허락하면 돌아갈 곳", example: "claude.ai" })
   host: string;

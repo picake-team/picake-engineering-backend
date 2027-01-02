@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Res } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Res } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import type { Response } from "express";
 import { AiAudiencePipe } from "@apps/backend/apis/ai/pipes/ai-audience.pipe";
@@ -42,9 +42,10 @@ export class AiOauthController {
   async token(
     @Param("audience", AiAudiencePipe) audience: AiAudience,
     @Body() form: Record<string, unknown>,
+    @Headers("authorization") authorization: string | undefined,
     @Res() res: Response,
   ) {
-    await answer(res, 200, () => this.oauth.exchange(audience, form ?? {}));
+    await answer(res, 200, () => this.oauth.exchange(audience, form ?? {}, authorization));
   }
 
   @Post("revoke")

@@ -67,6 +67,8 @@ export const AI_APPS: readonly {
   name: string;
   /** 만든 회사(나라, 개인정보 연락처). 허락 화면에 "받는 곳"으로 보인다 */
   company: string;
+  /** 허락 화면의 "목적". 없으면 "내가 {name}에 부탁한 일" */
+  purpose?: string;
   redirect: RegExp;
   /** 자기소개 글(Client ID Metadata Document)을 두는 곳. 이 주소만 읽으러 간다 */
   clientIdHosts: readonly string[];
@@ -93,7 +95,29 @@ export const AI_APPS: readonly {
     redirect: /^https:\/\/(www|enterprise)\.perplexity\.ai\/rest\/connections\/oauth_callback$/,
     clientIdHosts: ["www.perplexity.ai"],
   },
+  {
+    // 카카오 PlayMCP: 스스로 등록하지 않고 콘솔에 번호·비밀값을 적는다(AI_REGISTERED_CLIENTS). 국내 회사라 국외 이전이 아니다
+    key: "playmcp",
+    name: "카카오 PlayMCP",
+    company: "(주)카카오(한국)",
+    // 카카오가 권하는 동의 문구(PlayMCP 서버 개발가이드 "OAuth 인증")의 목적
+    purpose:
+      "카카오 PlayMCP 연동과 관리, 내가 부탁한 일의 호출과 응답 처리, 서비스 품질 개선, 고객 문의 대응",
+    redirect:
+      /^https:\/\/playmcp\.kakao\.com\/api\/v1\/applied-mcps\/[\w-]{1,64}\/authorize\/oauth:callback$/,
+    clientIdHosts: [],
+  },
 ];
+
+/**
+ * 번호·비밀값을 우리가 미리 정해 AI 회사 콘솔에 적어 두는 곳(비밀 클라이언트, RFC 6749 2.3.1).
+ * 비밀값은 서버 환경 변수에만 둔다(없으면 이 연결은 막힌다). 비밀값으로 확인하므로 PKCE는 보내면 확인하고 없어도 받는다
+ */
+export const AI_REGISTERED_CLIENTS: readonly {
+  clientId: string;
+  app: string;
+  secretEnv: string;
+}[] = [{ clientId: "picake-playmcp", app: "playmcp", secretEnv: "AI_PLAYMCP_CLIENT_SECRET" }];
 
 export const AI_CONNECT_MESSAGES = {
   UNKNOWN_APP: "픽케이크에 연결할 수 없는 AI예요.",

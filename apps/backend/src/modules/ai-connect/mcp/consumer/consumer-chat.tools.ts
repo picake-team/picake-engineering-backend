@@ -57,7 +57,8 @@ export class ConsumerChatTools {
       defineAiTool({
         name: "read_my_chat",
         title: "채팅 읽기",
-        description: "The latest messages of one chat with a shop. Does not mark it as read.",
+        description:
+          "The latest messages of one Picake(픽케이크) chat with a shop. Does not mark it as read.",
         input: { chat_id: z.string().describe("Chat id from list_my_chats.") },
         effect: AI_EFFECT.READ,
         run: async ({ chat_id }, user) => {
@@ -80,7 +81,7 @@ export class ConsumerChatTools {
         name: "send_message_to_shop",
         title: "가게에 채팅 보내기",
         description:
-          "Send a chat message to a cake shop as the signed-in user. Cannot be undone. Use chat_id for a chat that exists, or shop_id to start one; booking_id or cake_id attaches what the message is about. Show the user the exact text and get a yes before sending.",
+          "Send a Picake(픽케이크) chat message to a cake shop as the signed-in user. Cannot be undone. Use chat_id for a chat that exists, or shop_id to start one; booking_id or cake_id attaches what the message is about. Show the user the exact text and get a yes before sending.",
         input: {
           chat_id: z.string().optional(),
           shop_id: z.string().optional(),

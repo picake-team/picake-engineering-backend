@@ -2,10 +2,14 @@ import { z } from "zod";
 import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import type { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 
-/** AI가 물어보고 하는지를 정하는 표시. 셋 다 늘 적는다(ChatGPT·Claude 등록 조건) */
+/**
+ * AI가 물어보고 하는지를 정하는 표시. 넷 다 늘 적는다(ChatGPT·Claude·카카오 PlayMCP 등록 조건, 제목은 showTool이 더한다).
+ * 같은 것을 또 불러도 결과가 같은(idempotent) 것은 보기만 하는 것뿐으로 둔다
+ */
 const hints = (readOnly: boolean, destructive: boolean, openWorld: boolean) => ({
   readOnlyHint: readOnly,
   destructiveHint: destructive,
+  idempotentHint: readOnly,
   openWorldHint: openWorld,
 });
 export const AI_EFFECT = {
