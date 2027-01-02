@@ -25,10 +25,10 @@ export const USER_ORDER_ALIMTALK_TEMPLATE_IDS = {
   PAYMENT_PENDING: "KA01TP260709143633540gmoQcfz7sLJ",
   /**
    * 템플릿2-1 입금대기: 사장님이 예약을 확인하며 추가 금액을 더한 경우(기획 F-26, M-18). 템플릿2에 추가 금액 줄만 더한 글
-   * (scripts/alimtalk-templates/templates.json의 PAYMENT_PENDING_EXTRA). 등록하면 나오는 ID를 카카오 검수가 끝나기 전에 넣어 둔다 —
-   * 보내기 전에 승인됐는지 물어봐서(SolapiService.isAlimtalkTemplateApproved) 승인 전이나 빈 값이면 템플릿2가 나간다(결제금액은 더한 금액)
+   * (scripts/alimtalk-templates/templates.json의 PAYMENT_PENDING_EXTRA). 2027-01-02 등록하고 카카오 검수를 요청함 —
+   * 보내기 전에 승인됐는지 물어봐서(SolapiService.isAlimtalkTemplateApproved) 승인 전이면 템플릿2가 나간다(결제금액은 더한 금액)
    */
-  PAYMENT_PENDING_EXTRA: "" as string,
+  PAYMENT_PENDING_EXTRA: "KA01TP270102134821471vihHw7OPXID",
   /**
    * 템플릿3 예약확정 — 새 판(픽업 안내는 "전날" 간다는 실제대로, 기획 I-37, 2026-11-12 카카오 승인).
    * 옛 판 KA01TP260709145508054YJnDBsfzV72는 "픽업 당일 안내"라고 잘못 적혀 있어 쓰지 않는다
