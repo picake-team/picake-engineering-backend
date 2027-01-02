@@ -5,9 +5,10 @@ import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { localizeKnownException } from "@apps/backend/common/interceptors/error-response.interceptor";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { AUDIENCE } from "@apps/backend/modules/auth/constants/auth.constants";
+import type { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import {
-  AI_CALL_LIMIT_PER_MINUTE,
   AI_CONNECT_MESSAGES,
+  AI_LIMIT_PER_MINUTE,
   type AiAudience,
 } from "@apps/backend/modules/ai-connect/constants/ai-connect.constants";
 import type { AiTool } from "@apps/backend/modules/ai-connect/mcp/ai-tool";
@@ -24,13 +25,18 @@ const MINUTE_MS = 60_000;
 @Injectable()
 export class AiMcpService {
   private readonly handlers: Record<AiAudience, McpHttpHandler>;
-  /** 연결마다 최근 1분에 부른 때 */
-  private readonly recent = new Map<string, { at: number; isWrite: boolean }[]>();
+  private readonly shown: Record<AiAudience, ReturnType<typeof showTool>[]>;
+  /** 사람마다 최근 1분에 한 때 */
+  private readonly recent = new Map<string, number[]>();
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(AI_TOOLS) private readonly toolbox: AiToolbox,
+    @Inject(AI_TOOLS) toolbox: AiToolbox,
   ) {
+    const showFor = (audience: AiAudience) =>
+      toolbox[audience].map((tool) => showTool(audience, tool));
+    this.shown = { consumer: showFor(AUDIENCE.CONSUMER), seller: showFor(AUDIENCE.SELLER) };
+
     const handlerFor = (audience: AiAudience) =>
       createMcpHandler(
         ({ authInfo }) => this.createServer(audience, authInfo!.extra as unknown as AiCaller),
@@ -43,7 +49,17 @@ export class AiMcpService {
     };
   }
 
-  handle(audience: AiAudience, caller: AiCaller, request: Request, body: unknown) {
+  async handle(
+    audience: AiAudience,
+    caller: AiCaller,
+    request: Request,
+    body: unknown,
+  ): Promise<Response> {
+    // 여러 요청을 묶는 것은 2025-03-26 규격에만 있었다. 묶음 안에서 서로 취소하면 답이 끝나지 않는다
+    if (Array.isArray(body)) return refuse(400, -32600, "Batch requests are not supported");
+    if (this.isOverLimit(caller.user, "REQUEST")) {
+      return refuse(429, -32000, AI_CONNECT_MESSAGES.TOO_MANY_CALLS);
+    }
     return this.handlers[audience].fetch(request, {
       parsedBody: body,
       authInfo: {
@@ -57,16 +73,9 @@ export class AiMcpService {
 
   /** 로그인 전에 보이는 목록. 손님 쪽은 로그인 없는 도구와 한 주소에 같이 있어 웹이 이것을 받아 더한다 */
   listTools(audience: AiAudience) {
-    return this.toolbox[audience]
-      .filter((tool) => !tool.isShownByWeb)
-      .map((tool) => ({
-        name: tool.name,
-        title: tool.title,
-        description: tool.description,
-        inputSchema: z.toJSONSchema(tool.input, { io: "input" }),
-        annotations: tool.effect,
-        _meta: loginMeta(audience),
-      }));
+    return this.shown[audience]
+      .filter(({ tool }) => !tool.isShownByWeb)
+      .map(({ tool, config, schema }) => ({ name: tool.name, ...config, inputSchema: schema }));
   }
 
   private createServer(audience: AiAudience, caller: AiCaller): McpServer {
@@ -75,24 +84,15 @@ export class AiMcpService {
       { name, title, version: "1.0.0" },
       { instructions, capabilities: { tools: { listChanged: false } } },
     );
-    for (const tool of this.toolbox[audience]) {
-      server.registerTool(
-        tool.name,
-        {
-          title: tool.title,
-          description: tool.description,
-          inputSchema: tool.input,
-          annotations: tool.effect,
-          _meta: loginMeta(audience),
-        },
-        (input: unknown) => this.run(tool, input, caller),
-      );
+    for (const { tool, config } of this.shown[audience]) {
+      server.registerTool(tool.name, config, (input: unknown) => this.run(tool, input, caller));
     }
     return server;
   }
 
   private async run(tool: AiTool, input: unknown, { connectionId, user }: AiCaller) {
-    if (this.isOverLimit(connectionId, !tool.effect.readOnlyHint)) {
+    const isWrite = !tool.effect.readOnlyHint;
+    if (this.isOverLimit(user, "TOOL") || (isWrite && this.isOverLimit(user, "WRITE"))) {
       return { content: [text(AI_CONNECT_MESSAGES.TOO_MANY_CALLS)], isError: true };
     }
     try {
@@ -105,21 +105,17 @@ export class AiMcpService {
     }
   }
 
-  private isOverLimit(connectionId: string, isWrite: boolean): boolean {
-    const now = Date.now();
-    const calls = (this.recent.get(connectionId) ?? []).filter((c) => now - c.at < MINUTE_MS);
-    const writes = calls.filter((c) => c.isWrite).length;
-    if (
-      calls.length >= AI_CALL_LIMIT_PER_MINUTE.ALL ||
-      (isWrite && writes >= AI_CALL_LIMIT_PER_MINUTE.WRITE)
-    ) {
-      return true;
-    }
-    // 쉬고 있는 연결의 기록은 지운다
+  /** 최근 1분에 한도만큼 했는지. 아직이면 이번 것을 더해 센다 */
+  private isOverLimit({ aud, sub }: JwtVerifiedPayload, kind: keyof typeof AI_LIMIT_PER_MINUTE) {
+    const key = `${aud}:${sub}:${kind}`;
+    const since = Date.now() - MINUTE_MS;
+    const times = (this.recent.get(key) ?? []).filter((at) => at > since);
+    if (times.length >= AI_LIMIT_PER_MINUTE[kind]) return true;
+    // 쉬고 있는 사람의 기록은 지운다
     for (const [id, list] of this.recent) {
-      if (now - list[list.length - 1].at >= MINUTE_MS) this.recent.delete(id);
+      if (list[list.length - 1] <= since) this.recent.delete(id);
     }
-    this.recent.set(connectionId, [...calls, { at: now, isWrite }]);
+    this.recent.set(key, [...times, Date.now()]);
     return false;
   }
 
@@ -133,10 +129,32 @@ export class AiMcpService {
   }
 }
 
-/** 로그인이 필요한 도구라는 표시. ChatGPT가 이것을 보고 연결 창을 띄운다 */
-const loginMeta = (audience: AiAudience) => ({
-  securitySchemes: [{ type: "oauth2", scopes: [audience] }],
-});
+/**
+ * AI에 보이는 도구 설명. 입력 칸을 JSON 스키마로 바꾸는 일이 무거워 물을 때마다 하지 않고 서버를 켤 때 한 번만 한다.
+ * 입력 확인은 zod가 그대로 한다
+ */
+function showTool(audience: AiAudience, tool: AiTool) {
+  const schema = z.toJSONSchema(tool.input, { io: "input" });
+  const jsonSchema = { input: () => schema, output: () => schema };
+  return {
+    tool,
+    schema,
+    config: {
+      title: tool.title,
+      description: tool.description,
+      inputSchema: { "~standard": { ...tool.input["~standard"], jsonSchema } },
+      annotations: tool.effect,
+      // 로그인이 필요한 도구라는 표시. ChatGPT가 이것을 보고 연결 창을 띄운다
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: [audience] }] },
+    },
+  };
+}
+
+const refuse = (status: number, code: number, message: string) =>
+  Response.json(
+    { jsonrpc: "2.0", id: null, error: { code, message } },
+    { status, headers: status === 429 ? { "Retry-After": "60" } : {} },
+  );
 
 const text = (value: string) => ({ type: "text" as const, text: value });
 

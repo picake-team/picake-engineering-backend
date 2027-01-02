@@ -21,7 +21,8 @@ export function messageLine(message: ChatMessageDto): string {
     ? "(운영자가 가린 글)"
     : [
         text && write(text),
-        card && `[${[card.title, card.subtitle].filter(Boolean).join(" · ").replace(/[<>]/g, "")}]`,
+        // 주문·상품 카드의 이름에도 사람이 적은 글이 들어 있다
+        card && `[${write([card.title, card.subtitle].filter(Boolean).join(" · "))}]`,
         imageUrls.length > 0 && `사진 ${imageUrls.length}장`,
       ]
         .filter(Boolean)

@@ -5,19 +5,22 @@ import {
   won,
 } from "@apps/backend/modules/ai-connect/mcp/ai-text.util";
 import type { ManualOrderDto } from "@apps/backend/modules/manual-order/dto/manual-order.dto";
-import { maskContactNumbers } from "@apps/backend/modules/manual-order/utils/manual-order-read.util";
 import type {
   OrderItemResponseDto,
   OrderResponseDto,
 } from "@apps/backend/modules/order/dto/order-detail.dto";
 import { ORDER_STATUS_LABELS_KO } from "@apps/backend/modules/store/utils/store-business-calendar-order-conflict.util";
 
+/** 케이크 이름. 견적으로 만든 예약의 이름에는 손님이 적은 맛도 들어 있다("견적 1호 케이크 · 초코 시트") */
+export const cakeName = ({ quote, productName }: OrderResponseDto): string =>
+  quote ? customerText(productName) : productName;
+
 /** 예약 목록 한 줄 */
 export const orderLine = (order: OrderResponseDto): string =>
   [
     `- ${timeText(order.pickupDate)} 픽업`,
     ORDER_STATUS_LABELS_KO[order.orderStatus],
-    `${order.productName}${order.orderItems.map((item) => ` ${item.sizeDisplayName ?? ""} ${item.quantity}개`).join(",")}`,
+    `${cakeName(order)}${order.orderItems.map((item) => ` ${item.sizeDisplayName ?? ""} ${item.quantity}개`).join(",")}`,
     won(order.totalPrice),
     `${order.orderNumber} (${order.id})`,
   ].join(" · ");
@@ -41,15 +44,15 @@ export function orderItemLines(item: OrderItemResponseDto): string[] {
   ];
 }
 
-/** 직접 적은 주문 한 줄. 손님 이름과 메모 속 번호는 보내지 않는다(찾기는 이름으로도 된다) */
+/** 직접 적은 주문 한 줄(대화에서 옮긴 글이라 손님 글로 본다). 손님 이름은 보내지 않는다(찾기는 이름으로도 된다) */
 export const manualOrderLine = (entry: ManualOrderDto): string =>
   [
     `- ${dayText(entry.pickupDate)} ${entry.pickupTime ?? "시간 안 정함"} 픽업`,
-    entry.cakeName,
+    customerText(entry.cakeName),
     entry.lettering && `레터링 ${customerText(entry.lettering)}`,
     entry.price !== null && won(entry.price),
     entry.paid !== null && (entry.paid ? "입금 받음" : "입금 아직"),
-    entry.memo && `메모 "${maskContactNumbers(entry.memo)}"`,
+    entry.memo && `메모 ${customerText(entry.memo)}`,
     `(${entry.id})`,
   ]
     .filter(Boolean)

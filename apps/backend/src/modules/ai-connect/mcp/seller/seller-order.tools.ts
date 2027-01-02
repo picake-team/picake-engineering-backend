@@ -13,6 +13,7 @@ import {
   YMD,
 } from "@apps/backend/modules/ai-connect/mcp/ai-text.util";
 import {
+  cakeName,
   manualOrderLine,
   orderItemLines,
   orderLine,
@@ -275,7 +276,7 @@ export class SellerOrderTools {
       `## 예약 ${order.orderNumber} (${order.id})`,
       `- 상태: ${ORDER_STATUS_LABELS_KO[order.orderStatus]}`,
       `- 픽업: ${timeText(order.pickupDate)}`,
-      `- 상품: ${order.productName}`,
+      `- 상품: ${cakeName(order)}`,
       ...order.orderItems.flatMap(orderItemLines),
       `- 합계: ${won(order.totalPrice)}`,
       order.paymentPendingDeadlineAt && `- 입금 마감: ${timeText(order.paymentPendingDeadlineAt)}`,

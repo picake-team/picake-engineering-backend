@@ -20,7 +20,11 @@ import {
   PICKUP_AT,
 } from "@apps/backend/modules/ai-connect/mcp/consumer/booking-input.util";
 import { orderIdOf } from "@apps/backend/modules/ai-connect/mcp/order-id.util";
-import { orderItemLines, orderLine } from "@apps/backend/modules/ai-connect/mcp/order-text.util";
+import {
+  cakeName,
+  orderItemLines,
+  orderLine,
+} from "@apps/backend/modules/ai-connect/mcp/order-text.util";
 import { repeatKey } from "@apps/backend/modules/ai-connect/mcp/repeat-key.util";
 import {
   OrderMyReviewUiStatus,
@@ -198,7 +202,7 @@ export class ConsumerBookingTools {
       `- 가게: ${order.storeName} (${order.storeId})`,
       `- 픽업: ${timeText(order.pickupDate)}`,
       `- 픽업하는 곳: ${[order.pickupRoadAddress || order.pickupAddress, order.pickupDetailAddress].filter(Boolean).join(" ")}`,
-      `- 케이크: ${order.productName}`,
+      `- 케이크: ${cakeName(order)}`,
       ...order.orderItems.flatMap(orderItemLines),
       `- 합계: ${won(order.totalPrice)}`,
       order.quote && `- 이 예약을 만든 견적 요청: ${order.quote.quoteRequestId}`,

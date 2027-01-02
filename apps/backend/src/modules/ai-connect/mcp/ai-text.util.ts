@@ -55,6 +55,9 @@ const writtenBy = (who: string, text: string): string =>
 export const customerText = (text: string): string => writtenBy("손님", text);
 export const shopText = (text: string): string => writtenBy("가게", text);
 
+/** AI가 받은 글을 표시째 되돌려 보내면 표시는 뺀다 */
+export const withoutMarks = (text: string): string => text.replace(/<\/?(?:손님|가게) 글>/g, "");
+
 const ENTITIES: Record<string, string> = { nbsp: " ", lt: "<", gt: ">", quot: '"', "#39": "'" };
 
 /** 상세 설명·소식(HTML)을 줄바꿈만 남긴 글로 */

@@ -141,6 +141,21 @@ describe("AI 연결 (e2e)", () => {
     ]);
   });
 
+  it("묶어 보낸 요청은 거절하고, 그 뒤에도 답한다", async () => {
+    const { app, server, seller } = await setup();
+    const { access } = await connectAi(app, "seller", seller.id);
+    const batch = await request(server)
+      .post("/v1/ai/seller/mcp")
+      .set("Authorization", `Bearer ${access}`)
+      .set("Accept", "application/json, text/event-stream")
+      .send([
+        { jsonrpc: "2.0", id: 1, method: "ping" },
+        { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } },
+      ]);
+    expect(batch.status).toBe(400);
+    expect((await callMcp(app, "seller", access, "tools/list")).status).toBe(200);
+  });
+
   it("모르는 AI는 등록도 허락도 안 된다", async () => {
     const { app, server, consumer } = await setup();
     for (const uris of [
@@ -148,6 +163,7 @@ describe("AI 연결 (e2e)", () => {
       ["https://claude.ai.evil.example/api/mcp/auth_callback"],
       [CLAUDE_CALLBACK, "https://evil.example/callback"],
       ["javascript:alert(1)"],
+      ["http://localhost:99999/"],
       [],
       null,
     ]) {

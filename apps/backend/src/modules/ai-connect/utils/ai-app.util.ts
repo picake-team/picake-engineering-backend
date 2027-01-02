@@ -12,6 +12,7 @@ const withoutLocalPort = (uri: string) => uri.replace(LOOPBACK, "http://$1");
 
 /** 코드를 돌려보낼 주소로 알아낸 AI. 받지 않는 곳이면 null */
 export function aiAppOf(redirectUri: string): string | null {
+  if (!URL.canParse(redirectUri)) return null;
   const known = AI_APPS.find((app) => app.redirect.test(redirectUri));
   if (known) return known.key;
   return LOOPBACK.test(redirectUri) && !redirectUri.includes("#") ? LOCAL_AI_APP : null;

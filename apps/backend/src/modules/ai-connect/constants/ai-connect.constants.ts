@@ -27,8 +27,8 @@ export const AI_REFRESH_RETRY_MS = MINUTE_MS;
 /** "마지막 사용" 시각은 이 간격으로만 고친다 */
 export const AI_LAST_USED_STEP_MS = 5 * MINUTE_MS;
 
-/** 연결 하나가 1분에 할 수 있는 일. 쓰기는 따로 더 적게 */
-export const AI_CALL_LIMIT_PER_MINUTE = { ALL: 60, WRITE: 20 } as const;
+/** 한 사람이 1분에 할 수 있는 만큼(AI를 여러 개 이어도 함께 센다): 모든 요청, 그 가운데 도구, 그 가운데 쓰기 */
+export const AI_LIMIT_PER_MINUTE = { REQUEST: 120, TOOL: 60, WRITE: 20 } as const;
 
 /** 바깥에서 보이는 주소들. AI에 붙여 넣는 주소는 화면과 같은 도메인의 /mcp다(웹이 서버로 넘긴다) */
 export function aiAddresses(config: ConfigService, audience: AiAudience) {

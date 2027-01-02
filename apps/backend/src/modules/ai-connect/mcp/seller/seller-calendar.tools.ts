@@ -7,6 +7,7 @@ import {
   dayText,
   lines,
   toDto,
+  withoutMarks,
   YMD,
 } from "@apps/backend/modules/ai-connect/mcp/ai-text.util";
 import { manualOrderLine, orderLine } from "@apps/backend/modules/ai-connect/mcp/order-text.util";
@@ -41,6 +42,7 @@ const SOURCE_LABELS: Record<ManualOrderSource, string> = {
 };
 
 const ENTRY_ID = z.string().describe("Entry id from get_calendar.");
+const written = (max: number) => z.string().max(max).transform(withoutMarks);
 const PICKUP_TIME = z.string().regex(HH_MM, "시간은 14:00처럼 적어 주세요.");
 
 @Injectable()
@@ -99,16 +101,15 @@ export class SellerCalendarTools {
           ...STORE_ID,
           pickup_date: YMD,
           pickup_time: PICKUP_TIME.optional().describe("HH:mm. Leave out if not decided."),
-          cake: z
-            .string()
-            .max(MANUAL_ORDER_LIMITS.CAKE_NAME_MAX)
-            .describe('Size, flavor and design in one line, e.g. "2호 초코 리스".'),
-          lettering: z.string().max(MANUAL_ORDER_LIMITS.LETTERING_MAX).optional(),
+          cake: written(MANUAL_ORDER_LIMITS.CAKE_NAME_MAX).describe(
+            'Size, flavor and design in one line, e.g. "2호 초코 리스".',
+          ),
+          lettering: written(MANUAL_ORDER_LIMITS.LETTERING_MAX).optional(),
           price: z.number().int().min(0).max(MANUAL_ORDER_LIMITS.PRICE_MAX).optional(),
           paid: z.boolean().optional().describe("Whether the shop got the money."),
           customer_name: z.string().max(MANUAL_ORDER_LIMITS.CUSTOMER_NAME_MAX).optional(),
           source: SOURCE.describe("Where the order came from."),
-          memo: z.string().max(MANUAL_ORDER_LIMITS.MEMO_MAX).optional(),
+          memo: written(MANUAL_ORDER_LIMITS.MEMO_MAX).optional(),
         },
         effect: AI_EFFECT.ADD,
         run: async (input, user) => {
@@ -142,8 +143,8 @@ export class SellerCalendarTools {
           entry_id: ENTRY_ID,
           pickup_date: YMD.optional(),
           pickup_time: PICKUP_TIME.nullable().optional(),
-          cake: z.string().max(MANUAL_ORDER_LIMITS.CAKE_NAME_MAX).optional(),
-          lettering: z.string().max(MANUAL_ORDER_LIMITS.LETTERING_MAX).nullable().optional(),
+          cake: written(MANUAL_ORDER_LIMITS.CAKE_NAME_MAX).optional(),
+          lettering: written(MANUAL_ORDER_LIMITS.LETTERING_MAX).nullable().optional(),
           price: z.number().int().min(0).max(MANUAL_ORDER_LIMITS.PRICE_MAX).nullable().optional(),
           paid: z.boolean().nullable().optional(),
           customer_name: z
@@ -152,15 +153,15 @@ export class SellerCalendarTools {
             .nullable()
             .optional(),
           source: SOURCE.optional(),
-          memo: z.string().max(MANUAL_ORDER_LIMITS.MEMO_MAX).nullable().optional(),
+          memo: written(MANUAL_ORDER_LIMITS.MEMO_MAX).nullable().optional(),
         },
         effect: AI_EFFECT.CHANGE,
         run: async (input, user) => {
           const store = await this.shop.pick(user, input.store_id);
           const saved = await this.manualOrders.get(user.sub, store.id, input.entry_id);
-          if (input.memo?.includes("[번호]")) {
+          if ([input.cake, input.lettering, input.memo].some((text) => text?.includes("[번호]"))) {
             throw new BadRequestException(
-              `메모에 가려진 번호([번호])가 있어 그대로 저장하면 번호가 지워져요. 메모는 화면에서 고쳐 주세요: ${this.pageOf(saved)}`,
+              `가려진 번호([번호])가 있어 그대로 저장하면 번호가 지워져요. 그 글은 화면에서 고쳐 주세요: ${this.pageOf(saved)}`,
             );
           }
           const pick = <T>(sent: T | undefined, kept: T) => (sent === undefined ? kept : sent);

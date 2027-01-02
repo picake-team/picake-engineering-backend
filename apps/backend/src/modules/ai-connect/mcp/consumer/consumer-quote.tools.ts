@@ -138,14 +138,9 @@ export class ConsumerQuoteTools {
         effect: AI_EFFECT.SEND,
         isShownByWeb: true,
         run: async ({ body, photos }, user) => {
-          const clientRequestId = repeatKey("quote", JSON.stringify([body, photos]));
-          const photoUrls: string[] = [];
-          for (const photo of photos) {
-            photoUrls.push("url" in photo ? photo.url : await this.designPhotos.copy(photo.file));
-          }
           const dto = await toDto(CreateQuoteRequestDto, {
             ...(body as unknown as CreateQuoteRequestDto),
-            photoUrls,
+            photoUrls: photos.map((photo) => ("url" in photo ? photo.url : photo.file)),
             photoDetails: photos.map(
               (photo): QuotePhotoDetailDto => ({
                 designId: "design_id" in photo ? photo.design_id : null,
@@ -153,8 +148,12 @@ export class ConsumerQuoteTools {
               }),
             ),
             entry: QuoteRequestEntry.AI,
-            clientRequestId,
+            clientRequestId: repeatKey("quote", JSON.stringify([body, photos])),
           });
+          // 디자인 사진은 요청서에 틀린 것이 없을 때만 옮긴다
+          for (const [i, photo] of photos.entries()) {
+            if ("file" in photo) dto.photoUrls![i] = await this.designPhotos.copy(photo.file);
+          }
           const { id, deadlineAt } = await this.writer.createForConsumer(user.sub, dto);
           return {
             text: lines(
