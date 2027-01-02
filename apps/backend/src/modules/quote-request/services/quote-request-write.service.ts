@@ -59,6 +59,19 @@ type RequestProduct = Prisma.ProductGetPayload<{ select: typeof REQUEST_PRODUCT_
 const toIntPrice = (won: number) => Math.min(Math.round(won), DB_INT_MAX);
 
 /**
+ * 저장할 들어온 곳. 상품이 있으면 상품 상세, 상품 없이 상품 상세로만 오면 비운다(숫자가 섞이지 않게).
+ * AI가 채워 준 주소(기획 I-110)는 상품이 있어도 AI로 남긴다
+ */
+function resolveEntry(
+  entry: QuoteRequestEntry | undefined,
+  hasProduct: boolean,
+): QuoteRequestEntry | null {
+  if (entry === QuoteRequestEntry.AI) return entry;
+  if (hasProduct) return QuoteRequestEntry.PRODUCT;
+  return entry === QuoteRequestEntry.PRODUCT ? null : (entry ?? null);
+}
+
+/**
  * 견적 요청 쓰기(손님): 요청서 보내기, 요청 닫기
  */
 @Injectable()
@@ -153,11 +166,7 @@ export class QuoteRequestWriteService {
       budgetMax,
       requestNote: dto.requestNote?.trim() || null,
       shareContact: dto.shareContact === true,
-      entry: product
-        ? QuoteRequestEntry.PRODUCT
-        : dto.entry === QuoteRequestEntry.PRODUCT
-          ? null
-          : (dto.entry ?? null),
+      entry: resolveEntry(dto.entry, product !== null),
       productId: product?.id ?? null,
       productName: product?.name ?? null,
       productPrice: product ? toIntPrice(product.salePrice) : null,

@@ -66,6 +66,7 @@ export const QUOTE_REQUEST_ENTRY_LABELS: Record<QuoteRequestEntry, string> = {
   MYPAGE: "MY",
   DESIGN: "디자인 모음",
   PRODUCT: "상품 상세",
+  AI: "AI(챗GPT 등)",
 };
 
 /**

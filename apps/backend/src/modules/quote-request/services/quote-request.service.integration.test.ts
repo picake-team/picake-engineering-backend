@@ -183,6 +183,22 @@ describe("견적 요청 (integration)", () => {
       onlyDesignatedStores: true,
     });
 
+    // AI가 채워 준 주소(I-110)로 왔으면 상품이 있어도 들어온 곳은 AI
+    const fromAi = await write.createForConsumer(
+      consumer.id,
+      baseDto({
+        entry: "AI" as never,
+        onlyDesignatedStores: true,
+        stores: [{ storeId: store.id }],
+        productId: product.id,
+        photoUrls: [productImage],
+      }),
+      NOW,
+    );
+    expect(await prisma.quoteRequest.findUniqueOrThrow({ where: { id: fromAi.id } })).toMatchObject(
+      { productId: product.id, entry: "AI" },
+    );
+
     // 다른 가게에 보내거나 "이 가게에만"이 아니면 상품을 받지 않는다
     await expect(
       write.createForConsumer(
