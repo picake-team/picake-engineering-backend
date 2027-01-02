@@ -805,6 +805,7 @@ model Store {
   notificationPreferences UserNotificationPreference[]
   quoteRequestStores      QuoteRequestStore[]
   linkVisits              StoreLinkVisit[]
+  visits                  StoreVisit[]
 
   @@unique([sellerId, businessNo, permissionManagementNumber])
   @@index([sellerId])
@@ -828,6 +829,27 @@ model StoreLinkVisit {
   @@unique([storeId, visitorKey])
   @@index([storeId, lastVisitedAt]) // 최근 30일 방문 기기 수
   @@map("store_link_visits")
+}
+
+/// 손님이 스토어·상품 화면에서 한 일(기획 I-119 사장님 통계). 한 줄 = 한 기기가 30분 안에 한 한 가지 일이라
+/// 새로고침·뒤로 가기로 다시 열어도 한 번이다. 기기 임의 값은 스토어마다 다르게 바꿔(sha256) 저장해
+/// 기기 하나가 여러 스토어를 오간 길을 이을 수 없고, 계정·이름·IP는 저장하지 않는다. 190일 지나면 지운다.
+model StoreVisit {
+  id         String            @id @default(cuid())
+  storeId    String            @map("store_id")
+  visitorKey String            @map("visitor_key") @db.VarChar(32)
+  kind       StoreVisitKind
+  productId  String            @default("") @map("product_id") // 상품과 상관없는 일은 빈 글자(겹침 막기 묶음에 들어가 null을 쓰지 않는다)
+  source     StoreVisitSource? // 어디서 왔는지. 스토어와 상품 사이를 오간 것은 null
+  slot       Int // 30분 칸 번호(1970년부터)
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, visitorKey, kind, productId, slot])
+  @@index([storeId, createdAt]) // 기간 통계
+  @@index([createdAt]) // 세기 시작한 날, 오래된 기록 지우기
+  @@map("store_visits")
 }
 
 // Product recent view model
@@ -1502,6 +1524,10 @@ model UserNotificationPreference {
   chatNotificationsEnabled      Boolean                @default(true) @map("chat_notifications_enabled")
   /// 밤 9시~아침 8시(서울)에는 채팅 휴대폰 알림을 보내지 않음
   chatQuietNight                Boolean                @default(false) @map("chat_quiet_night")
+  /// 주간 통계 알림(월요일 10시, 지난주에 온 손님이 있을 때만, 기획 I-119). 스토어마다 켜고 끔
+  weeklySummaryEnabled          Boolean                @default(true) @map("weekly_summary_enabled")
+  /// 주간 통계를 마지막으로 보낸 월요일(Asia/Seoul YYYY-MM-DD). 한 주에 한 번만 보내려고 둠
+  weeklySummarySentOn           String?                @map("weekly_summary_sent_on")
   updatedAt                     DateTime               @updatedAt @map("updated_at")
 
   seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
@@ -1766,6 +1792,7 @@ enum NotificationCategory {
   ORDER
   QUOTE
   STORE // 판매자 스토어 안내(정산 계좌가 바뀜 등, 2026-11-18). orderId 없음
+  STATISTICS // 판매자 주간 통계(월요일 10시, 기획 I-119). orderId 없음
 }
 
 enum OrderStatus {
@@ -1785,6 +1812,29 @@ enum OrderStatus {
 enum OrderEntrySource {
   STORE_LINK // 사장님이 보낸 가게·상품 링크
   AI // 챗GPT·클로드 같은 AI가 채워 준 상품 주소(기획 I-110)
+}
+
+/// 손님이 한 일(StoreVisit)
+enum StoreVisitKind {
+  STORE_VIEW // 스토어 화면을 봄
+  PRODUCT_VIEW // 상품 화면을 봄
+  REQUEST_START // 예약·견적을 시작
+  REQUEST_SENT // 예약 신청·견적 요청을 보냄
+  INQUIRY_KAKAO // 카카오톡 채널 열기
+  INQUIRY_PHONE // 전화 걸기
+  INQUIRY_INSTAGRAM // 인스타그램 열기
+  OWN_DEVICE // 사장님(또는 Picake 운영자) 기기 표시. 이 기기가 한 일은 세지 않는다
+}
+
+/// 어디서 왔는지(StoreVisit)
+enum StoreVisitSource {
+  LINK // 사장님이 보낸 링크(?from=link)
+  HOME // Picake 홈
+  SEARCH // Picake 검색·카테고리
+  MAP // Picake 지도
+  OUTSIDE_SEARCH // 네이버·구글 같은 검색 사이트
+  SAVED // 찜·최근 본 케이크
+  OTHER // 그 밖(주소를 바로 엶, 모르는 곳)
 }
 
 /// 직접 적은 주문을 받은 곳(기획 I-42)

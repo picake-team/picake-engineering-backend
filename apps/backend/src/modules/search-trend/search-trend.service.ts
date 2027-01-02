@@ -1,29 +1,24 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
-import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { kstClock } from "@apps/backend/common/utils/kst-clock.util";
 import {
   SEARCH_TREND_ENV,
   SEARCH_TREND_TUNING,
 } from "@apps/backend/modules/search-trend/constants/search-trend.constants";
 import { SEARCH_TREND_KEYWORD_GROUPS } from "@apps/backend/modules/search-trend/constants/search-trend-keywords.constants";
+import type { NaverApiHubCredentials } from "@apps/backend/modules/search-trend/utils/naver-search-trend.util";
 import {
-  fetchNaverSearchTrend,
-  NaverSearchTrendError,
-  type NaverApiHubCredentials,
-  type NaverSearchTrendRequestBody,
-  type NaverSearchTrendResponse,
-} from "@apps/backend/modules/search-trend/utils/naver-search-trend.util";
+  fetchSearchTrendBatches,
+  readNaverApiHubCredentials,
+  reportSearchTrendFailure,
+} from "@apps/backend/modules/search-trend/utils/naver-search-trend-batch.util";
 import {
-  buildSearchTrendRequestBody,
   buildSearchTrendResult,
-  chunkSearchTrendGroups,
   emptySearchTrendResult,
   mergeNormalizedTrends,
   normalizeByAnchor,
   searchTrendDateRange,
-  type NormalizedTrend,
   type SearchTrendResult,
 } from "@apps/backend/modules/search-trend/utils/search-trend-rank.util";
 
@@ -53,9 +48,7 @@ export class SearchTrendService implements OnModuleInit {
   private lastFailureAt: number | null = null;
 
   constructor(configService: ConfigService) {
-    const keyId = configService.get<string>(SEARCH_TREND_ENV.KEY_ID)?.trim();
-    const key = configService.get<string>(SEARCH_TREND_ENV.KEY)?.trim();
-    this.credentials = keyId && key ? { keyId, key } : null;
+    this.credentials = readNaverApiHubCredentials(configService);
   }
 
   get isConfigured(): boolean {
@@ -108,25 +101,17 @@ export class SearchTrendService implements OnModuleInit {
 
   private async load(credentials: NaverApiHubCredentials, now: Date): Promise<void> {
     const todayKst = kstClock(now).dateKey;
-    const { startDate, endDate } = searchTrendDateRange(todayKst);
-    const batches = chunkSearchTrendGroups(
-      SEARCH_TREND_KEYWORD_GROUPS,
-      SEARCH_TREND_TUNING.GROUPS_PER_REQUEST,
-    );
+    const range = searchTrendDateRange(todayKst);
     try {
-      const parts: NormalizedTrend[] = [];
-      for (const [index, batch] of batches.entries()) {
-        if (index > 0) await wait(SEARCH_TREND_TUNING.REQUEST_GAP_MS);
-        const response = await fetchWithRetry(
-          buildSearchTrendRequestBody(batch, startDate, endDate),
-          credentials,
-        );
-        parts.push(normalizeByAnchor(response));
-      }
+      const responses = await fetchSearchTrendBatches(
+        SEARCH_TREND_KEYWORD_GROUPS,
+        range,
+        credentials,
+      );
       const result = buildSearchTrendResult(
         SEARCH_TREND_KEYWORD_GROUPS,
-        mergeNormalizedTrends(parts),
-        endDate,
+        mergeNormalizedTrends(responses.map((response) => normalizeByAnchor(response))),
+        range.endDate,
       );
       if (result.items.length === 0 && this.cache && this.cache.result.items.length > 0) {
         // 답은 왔는데 순위가 비면(데이터랩 값이 늦거나 빔) 있던 순위를 지우지 않고 실패처럼 30분 뒤 다시(12-23)
@@ -138,60 +123,18 @@ export class SearchTrendService implements OnModuleInit {
         result,
         fetchedAt: now.getTime(),
         kstDate: todayKst,
-        lagging: result.basedOn !== endDate,
+        lagging: result.basedOn !== range.endDate,
       };
       this.lastFailureAt = null;
       LoggerUtil.log(
-        `요즘 뜨는 검색어: ${result.basedOn ?? "-"} 기준 ${result.items.length}개 (${batches.length}번 부름)`,
+        `요즘 뜨는 검색어: ${result.basedOn ?? "-"} 기준 ${result.items.length}개 (${responses.length}번 부름)`,
       );
     } catch (error) {
       this.lastFailureAt = now.getTime();
-      const httpStatus = error instanceof NaverSearchTrendError ? error.httpStatus : undefined;
-      const providerError =
-        error instanceof NaverSearchTrendError ? error.providerError : undefined;
-      LoggerUtil.log(
-        `요즘 뜨는 검색어 받기 실패(지난 목록 유지): ${error instanceof Error ? error.message : String(error)}`,
-      );
-      const tags: Record<string, string> = {
-        module: "search-trend",
-        operation: "refresh",
-        provider: "naver-datalab",
-      };
-      if (httpStatus != null) tags.provider_http_status = String(httpStatus);
-      if (providerError) tags.provider_error = providerError;
-      SentryUtil.captureExceptionThrottled(
-        "search-trend:refresh",
-        SEARCH_TREND_TUNING.FAILURE_NOTICE_INTERVAL_MS,
-        error,
-        httpStatus != null && httpStatus < 500 ? "warning" : "error",
-        tags,
-        { startDate, endDate, hasCachedResult: this.cache !== null },
-      );
+      reportSearchTrendFailure({ title: "요즘 뜨는 검색어", operation: "refresh" }, error, {
+        ...range,
+        hasCachedResult: this.cache !== null,
+      });
     }
   }
-}
-
-/** 네이버가 잠깐 실패한 것만 다시 해 본다. 키·한도(401·403·429)나 모르는 답은 바로 실패로 둔다 */
-async function fetchWithRetry(
-  body: NaverSearchTrendRequestBody,
-  credentials: NaverApiHubCredentials,
-): Promise<NaverSearchTrendResponse> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fetchNaverSearchTrend(body, credentials, SEARCH_TREND_TUNING.REQUEST_TIMEOUT_MS);
-    } catch (error) {
-      if (attempt >= SEARCH_TREND_TUNING.REQUEST_TRIES || !isTemporaryFailure(error)) throw error;
-      await wait(SEARCH_TREND_TUNING.RETRY_GAP_MS);
-    }
-  }
-}
-
-/** 연결 실패·시간 초과, HTTP 5xx, 데이터랩이 HTTP 400에 담아 주는 errId "500" */
-function isTemporaryFailure(error: unknown): boolean {
-  if (!(error instanceof NaverSearchTrendError)) return true;
-  return (error.httpStatus ?? 0) >= 500 || error.providerError === "500";
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

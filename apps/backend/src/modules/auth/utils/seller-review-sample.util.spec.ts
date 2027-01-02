@@ -6,6 +6,7 @@ import {
   buildReviewProductCreateData,
   buildReviewSampleOrders,
   buildReviewStoreCreateData,
+  buildSampleVisits,
   kstAt,
 } from "@apps/backend/modules/auth/utils/seller-review-sample.util";
 import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
@@ -172,5 +173,37 @@ describe("buildReviewSampleOrders", () => {
     const orders = build(now, PRODUCTS.slice(0, 1));
     expect(orders.length).toBeGreaterThan(0);
     expect(orders.every((order) => order.productId === "product-1")).toBe(true);
+  });
+});
+
+describe("buildSampleVisits", () => {
+  const visitsAt = (now: Date) =>
+    buildSampleVisits({ now, storeId: "store-1", products: PRODUCTS });
+
+  it.each(["00:10", "11:00", "23:50"])(
+    "몇 시에 열어도(%s) 예약을 보낸 손님은 예시 주문마다 한 명이고, 아직 오지 않은 시각은 없다",
+    (time) => {
+      const now = new Date(`2027-01-05T${time}:00+09:00`);
+      const visits = visitsAt(now);
+      const sentAt = visits
+        .filter((visit) => visit.kind === "REQUEST_SENT")
+        .map((visit) => (visit.createdAt as Date).getTime());
+      expect(sentAt).toEqual(build(now).map((order) => (order.createdAt as Date).getTime()));
+      for (const visit of visits) {
+        expect((visit.createdAt as Date).getTime()).toBeLessThanOrEqual(now.getTime());
+      }
+    },
+  );
+
+  it("겹침 막기 묶음에 걸리는 줄이 없고, 예약을 보낸 손님은 모두 상품을 봤다", () => {
+    const visits = visitsAt(new Date("2027-01-05T14:00:00Z"));
+    const keys = visits.map((v) => [v.visitorKey, v.kind, v.productId ?? "", v.slot].join());
+    expect(new Set(keys).size).toBe(visits.length);
+    const viewers = new Set(
+      visits.filter((v) => v.kind === "PRODUCT_VIEW").map((v) => v.visitorKey),
+    );
+    for (const visit of visits) {
+      if (visit.kind === "REQUEST_SENT") expect(viewers.has(visit.visitorKey)).toBe(true);
+    }
   });
 });

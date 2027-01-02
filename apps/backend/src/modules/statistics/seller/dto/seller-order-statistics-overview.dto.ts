@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsNotEmpty, IsString } from "class-validator";
+import { IsNotEmpty, IsString, MaxLength } from "class-validator";
 import { IsYmdDateString } from "@apps/backend/common/decorators/date-query.decorator";
 import { SWAGGER_EXAMPLES as STORE_SWAGGER_EXAMPLES } from "@apps/backend/modules/store/constants/store.constants";
 import { ManualOrderSource } from "@apps/backend/infra/database/prisma/generated/client";
@@ -14,6 +14,7 @@ export class SellerOrderStatisticsOverviewRequestDto {
   })
   @IsNotEmpty()
   @IsString()
+  @MaxLength(50)
   storeId: string;
 
   @ApiProperty({

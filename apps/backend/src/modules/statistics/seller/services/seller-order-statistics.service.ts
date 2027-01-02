@@ -96,7 +96,7 @@ export class SellerOrderStatisticsService {
     const totalOrders = aggregate._count._all;
 
     // 견적으로 만든 예약(상품 없음)은 합계에는 들어가고 상품별 순위에서는 뺀다
-    const productsMapped: SellerOrderStatisticsProductStatDto[] = productGroups
+    const soldProducts: SellerOrderStatisticsProductStatDto[] = productGroups
       .filter((g): g is typeof g & { productId: string } => g.productId !== null)
       .map((g) => ({
         productId: g.productId,
@@ -104,6 +104,9 @@ export class SellerOrderStatisticsService {
         revenue: g._sum.totalPrice ?? 0,
         orderCount: g._count._all,
       }));
+    // 팔린 상품이 없으면 내 상품을 0으로 보인다(기획 I-119: 아직 숫자가 없어도 무엇을 보게 될지 알게)
+    const productsMapped =
+      soldProducts.length > 0 ? soldProducts : await this.listUnsoldProducts(storeId);
 
     const topProductsByRevenue = [...productsMapped]
       .sort((a, b) => b.revenue - a.revenue)
@@ -140,5 +143,22 @@ export class SellerOrderStatisticsService {
         ),
       ),
     };
+  }
+
+  private async listUnsoldProducts(
+    storeId: string,
+  ): Promise<SellerOrderStatisticsProductStatDto[]> {
+    const products = await this.prisma.product.findMany({
+      where: { storeId },
+      select: { id: true, name: true },
+      orderBy: { createdAt: "desc" },
+      take: SELLER_ORDER_STATISTICS_TOP_PRODUCTS_LIMIT,
+    });
+    return products.map((product) => ({
+      productId: product.id,
+      productName: product.name,
+      revenue: 0,
+      orderCount: 0,
+    }));
   }
 }

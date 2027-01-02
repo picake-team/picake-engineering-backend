@@ -279,6 +279,12 @@ export class ProductResponseDto extends PickupAddressDto {
   likeCount: number;
 
   @ApiPropertyOptional({
+    description: "최근 30일(오늘 포함, 한국 날짜) 조회 수. 판매자 상품 목록에만 있다(기획 I-119)",
+    example: 98,
+  })
+  recentViewCount?: number;
+
+  @ApiPropertyOptional({
     description: "좋아요 여부 (로그인한 사용자의 경우에만 제공)",
     example: true,
   })
