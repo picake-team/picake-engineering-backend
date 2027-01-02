@@ -344,6 +344,25 @@ describe("견적 요청 (integration)", () => {
       expect(await t.prisma.quoteRequest.count()).toBe(0);
     });
 
+    it("쓰는 사이 사장님이 같은 크기 칸의 이름·값을 바꾸면 그대로 저장하지 않고 다시 확인하게 한다", async () => {
+      const t = await setup();
+      const { optionsVersion } = await t.prisma.product.update({
+        where: { id: t.product.id },
+        data: {
+          cakeSizeOptions: [{ ...SIZES[1], displayName: "2호", price: 30000 }],
+          optionsVersion: { increment: 1 },
+        },
+      });
+      await expect(
+        t.send({ productSizeId: "s_no1", productOptionsVersion: optionsVersion - 1 }),
+      ).rejects.toThrow("사장님이 상품 내용을 바꿨어요.");
+      expect(await t.prisma.quoteRequest.count()).toBe(0);
+
+      await t.send({ productSizeId: "s_no1", productOptionsVersion: optionsVersion });
+      await t.send({ productSizeId: "s_no1" });
+      expect(await t.prisma.quoteRequest.count()).toBe(2);
+    });
+
     it("아주 비싼 상품도 저장된다(값 칸의 한도를 넘기지 않음)", async () => {
       const t = await setup();
       await t.prisma.product.update({

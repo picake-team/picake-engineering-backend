@@ -289,6 +289,16 @@ export class CreateQuoteRequestDto {
   productSizeId?: string;
 
   @ApiPropertyOptional({
+    description:
+      "상품 화면에서 연 요청(productId)이면 크기·값을 볼 때의 상품 optionsVersion. 지금과 다르면 400으로 다시 확인하게 한다(생략하면 확인하지 않음)",
+    example: 3,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  productOptionsVersion?: number;
+
+  @ApiPropertyOptional({
     description: `"다른 크기"를 골라 손님이 직접 적은 크기(${QUOTE_REQUEST_LIMITS.SIZE_TEXT_MAX_LENGTH}자까지)`,
     example: "3호, 15명쯤 먹어요",
   })

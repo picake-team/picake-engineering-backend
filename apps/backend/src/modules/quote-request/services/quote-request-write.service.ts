@@ -51,6 +51,7 @@ const REQUEST_PRODUCT_SELECT = {
   salePrice: true,
   images: true,
   cakeSizeOptions: true,
+  optionsVersion: true,
 } satisfies Prisma.ProductSelect;
 type RequestProduct = Prisma.ProductGetPayload<{ select: typeof REQUEST_PRODUCT_SELECT }>;
 
@@ -270,6 +271,10 @@ export class QuoteRequestWriteService {
     });
     if (!product) {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.PRODUCT_MISMATCH);
+    }
+    // 사장님이 크기 ID는 그대로 두고 이름·값만 바꿀 수 있어 상품 예약처럼 버전을 견준다
+    if ((dto.productOptionsVersion ?? product.optionsVersion) !== product.optionsVersion) {
+      throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.PRODUCT_CHANGED);
     }
     return product;
   }
