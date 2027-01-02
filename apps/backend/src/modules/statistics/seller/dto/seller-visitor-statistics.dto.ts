@@ -161,7 +161,10 @@ export class SellerVisitorOverviewResponseDto {
   @ApiProperty({ type: [SellerVisitorProductDto], description: "새 좋아요가 많은 순 10개" })
   topProductsByLikes: SellerVisitorProductDto[];
 
-  @ApiProperty({ type: [SellerVisitorSourceDto], description: "손님이 많은 순, 모든 곳(0 포함)" })
+  @ApiProperty({
+    type: [SellerVisitorSourceDto],
+    description: "손님이 많은 순(그 밖은 맨 끝), 모든 곳(0 포함)",
+  })
   sources: SellerVisitorSourceDto[];
 
   @ApiProperty({ type: SellerVisitorInquiriesDto })

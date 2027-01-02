@@ -158,10 +158,14 @@ export class SellerVisitorStatisticsService {
       },
       topProductsByViews: topBy(productStats, "views"),
       topProductsByLikes: topBy(productStats, "newLikes"),
+      // 그 밖은 알아볼 수 있는 곳이 아니라 늘 맨 끝에 둔다
       sources: SELLER_VISITOR_STATISTICS_SOURCES.map((source) => ({
         source,
         visitors: bySource.get(source) ?? 0,
-      })).sort((a, b) => b.visitors - a.visitors),
+      })).sort(
+        (a, b) =>
+          Number(a.source === "OTHER") - Number(b.source === "OTHER") || b.visitors - a.visitors,
+      ),
       inquiries: {
         ...chat,
         kakao: visits.kakao,

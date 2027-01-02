@@ -173,11 +173,12 @@ describe("SellerVisitorStatisticsService (integration)", () => {
     await seedWeek(t);
     const { sources, totals } = await t.overview();
 
-    expect(sources.slice(0, 3)).toEqual([
+    expect(sources.slice(0, 2)).toEqual([
       { source: "LINK", visitors: 1 }, // a: 홈으로 먼저 왔어도 보낸 링크로 온 적이 있다
       { source: "SEARCH", visitors: 1 }, // b
-      { source: "OTHER", visitors: 1 }, // c
     ]);
+    // 그 밖은 0명인 곳보다도 뒤, 늘 맨 끝
+    expect(sources.at(-1)).toEqual({ source: "OTHER", visitors: 1 }); // c
     expect(sources).toHaveLength(7);
     expect(sources.reduce((sum, row) => sum + row.visitors, 0)).toBe(totals.visitors);
   });
