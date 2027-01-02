@@ -41,6 +41,8 @@ import { ConsumerQuoteRequestController } from "@apps/backend/apis/consumer/cont
 import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-retention.module";
 import { ConsumerLocationUsageController } from "@apps/backend/apis/consumer/controllers/location-usage.controller";
 import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/controllers/quote-link.controller";
+import { AiConnectModule } from "@apps/backend/modules/ai-connect/ai-connect.module";
+import { ConsumerAiConnectionController } from "@apps/backend/apis/consumer/controllers/ai-connection.controller";
 
 /**
  * Consumer(구매자) API 모듈 — 경로 prefix `consumer`, JWT aud `consumer`
@@ -69,6 +71,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     QuoteRequestModule,
     ChatModule,
     DataRetentionModule,
+    AiConnectModule,
   ],
   controllers: [
     ConsumerQuoteLinkController,
@@ -92,6 +95,7 @@ import { ConsumerQuoteLinkController } from "@apps/backend/apis/consumer/control
     ConsumerQuoteRequestController,
     ConsumerChatController,
     ConsumerLocationUsageController,
+    ConsumerAiConnectionController,
   ],
 })
 export class ConsumerApiModule {}

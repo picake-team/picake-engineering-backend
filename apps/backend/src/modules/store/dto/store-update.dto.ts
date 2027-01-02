@@ -1,6 +1,13 @@
-import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsBoolean, IsEnum, IsOptional, IsString, ValidateNested } from "class-validator";
+import {
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from "class-validator";
 import {
   IsValidStoreName,
   IsValidStoreDescription,
@@ -138,6 +145,34 @@ export class UpdateStoreRequestDto extends StoreAddressDto {
   refundCancellationPolicy: RefundCancellationPolicyDto;
 
   // 주소/위치는 StoreAddressDto 상속
+}
+
+/** 인스타그램 ID는 30자, 카카오톡 채널 ID는 그보다 짧다 */
+const CONTACT_ID_MAX_LENGTH = 50;
+
+/**
+ * 보낸 칸만 바꾸는 수정(AI로 고치기, 기획 I-110). 정산 계좌는 넣지 않는다 — 손님 입금이 다른 곳으로 가는 가장 큰 위험.
+ * 주소는 지도 좌표와 같이 바꿔야 해 사장님 화면에서만 바꾼다
+ */
+export class UpdateStoreInfoDto extends PartialType(
+  PickType(UpdateStoreRequestDto, [
+    "name",
+    "description",
+    "phoneNumber",
+    "kakaoChannelId",
+    "instagramId",
+    "chatInquiryVisible",
+    "kakaoChannelVisible",
+    "instagramVisible",
+    "phoneVisible",
+    "refundCancellationPolicy",
+  ] as const),
+) {
+  @MaxLength(CONTACT_ID_MAX_LENGTH)
+  kakaoChannelId?: string;
+
+  @MaxLength(CONTACT_ID_MAX_LENGTH)
+  instagramId?: string;
 }
 
 /**

@@ -115,6 +115,8 @@ function clean(value: unknown, max: number): string | null {
 
 const SOURCES = new Set<string>(Object.values(ManualOrderSource));
 
+/** 전각 숫자("０１０"). 보통 숫자로 바꿔 놓고 번호를 찾는다 */
+const FULL_WIDTH_DIGIT = /[０-９]/g;
 /** 휴대폰·일반 전화번호(하이픈·점·띄어쓰기 있어도) */
 const PHONE_NUMBER = /(?<!\d)(?:01[016789]|0[2-6]\d?|070|050\d)[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/g;
 /** 하이픈으로 나뉜 숫자 묶음(계좌번호 등). 숫자가 10개 이상일 때만(날짜 2026-11-28은 남김) */
@@ -133,6 +135,7 @@ const SEPARATED_NUMBER = /(?<![\d,.])\+?\d{1,6}(?:[ .-]{1,3}\d{1,8}){2,5}(?![\d,
  */
 export function maskContactNumbers(text: string, replacement = "[번호]"): string {
   return text
+    .replace(FULL_WIDTH_DIGIT, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0))
     .replace(PHONE_NUMBER, replacement)
     .replace(HYPHENATED_NUMBER, (match) =>
       match.replace(/\D/g, "").length >= 10 ? replacement : match,

@@ -36,6 +36,10 @@ Picake 플랫폼을 위한 NestJS 백엔드 서비스입니다. 3-way 분리된 
 - **계좌번호 저장**: 가게 정산 계좌(`stores.bank_account_number`)와 손님 환불 계좌(`orders.refund_bank_account_number`)는 암호화해 저장한다(2026-12-31, 개인정보의 안전성 확보조치 기준 제7조 제2항). 새 코드에서 이 칸을 쓸 때는 `common/utils/bank-account-encryption.util`의 `encryptBankAccountNumber`(저장 직전)·`decryptBankAccountNumber`(읽은 직후)를 거친다. 같은 번호도 저장할 때마다 글이 달라 DB에서 번호로 찾을 수 없다. 키는 `APPLE_REFRESH_TOKEN_ENCRYPTION_KEY`에서 만들어, 이 비밀값을 바꾸면 저장된 계좌번호(와 애플·네이버 갱신 토큰)를 풀 수 없다
 - **관리자 접속 기록(2027-01-01)**: 관리자 API 요청(관리자 API 키 포함)과 관리자 로그인을 `admin_access_logs`에 한 줄씩 남긴다 — 누가(관리자 아이디·키 이름)·언제·어디서(IP)·누구 것을(보거나 고친 회원·주문·견적·스토어 id)·무엇을(메서드·경로 틀·결과). 검색어·보낸 값·응답 내용은 남기지 않고, 1년 뒤 `modules/data-retention`이 지운다(개인정보의 안전성 확보조치 기준 제8조 — 회원이 5만 명을 넘으면 2년으로). 관리자 권한을 주고 거둔 줄(가입·승인·API 키·탈퇴, `ADMIN_PERMISSION_ROUTES`)은 3년(같은 기준 제5조 ③) — 관리자 계정·키를 다루는 경로를 새로 만들면 그 목록에 더한다. 전역 인터셉터 `AdminAuditInterceptor`가 남기므로 새 관리자 경로에 따로 할 일은 없다. 가게 대신 입력 중 요청은 대신 입력 기록(`admin_act_as_actions`)에만 남는다. 보는 화면은 없고 DB에서 본다
 - **역할 기반 접근 제어**: 통합 `@Auth` 데코레이터로 권한 관리
+- **AI 연결(기획 I-110, 2027-01-02)**: 손님·사장님이 쓰는 AI 앱(Claude·ChatGPT·Perplexity, 이 컴퓨터의 Claude Code 등)이 로그인한 사람의 계정으로 일한다. 코드는 `modules/ai-connect`.
+  - **로그인 연결**: OAuth 2.1(공개 앱 + PKCE, MCP 2026-07-28 Authorization). AI가 웹 `/ai/connect`를 열면 로그인한 사람이 허락하고, 코드(5분) → 출입증(60분)·갱신표(90일, 쓸 때마다 새것)로 바꾼다. DB에는 SHA-256만 남긴다. 받는 앱은 `AI_APPS`(돌려보낼 주소로 알아봄)뿐이고, 모르는 앱이 오면 막고 디스코드 【PICAKE】운영에 알린다. 이 출입증은 `/v1/ai/*`에서만 통하고, 손님 것은 손님 도구만 부른다
+  - **도구(MCP)**: 사장님 28개(`mcp/seller`), 손님 14개(`mcp/consumer` — 둘은 웹 `/mcp`가 대신 보여 준다). 화면과 같은 서비스를 부르므로 규칙도 같다. 예약을 받을 때(`accept`)는 AI가 본 뒤 손님이 바꾼 예약이면 막고(`last_changed_at`), 상담하며 정한 금액을 더할 수 있다. 정산·환불 계좌번호, 예약자 이름·휴대폰 번호, 손님 사진 주소는 내보내지 않고, 상대가 쓴 글은 `<손님 글>`·`<가게 글>`로 싸고 번호를 가린다(`mcp/ai-text.util.ts`). "입금했어요"·돈을 보낸 뒤 취소·가게 만들기·사업자 정보·로그인·탈퇴는 도구 대신 화면 주소를 준다
+  - **한도·기록**: 한 사람이 1분에 도구 60번(쓰기 20번), 도구가 아닌 요청까지 120번 — AI를 여러 개 이어도 함께 센다. 여러 요청을 묶어 보내면 받지 않는다. 누가 어떤 도구를 불렀는지 `ai_tool_calls`에 1년(글 내용은 남기지 않음). 탈퇴·관리자의 로그인 끊기·사람이 누른 "연결 끊기"로 바로 끊긴다. AI로 보낸 예약·견적은 들어온 길이 `AI`로 남는다
 - **데이터베이스**: Prisma ORM + PostgreSQL
 - **API 문서**: Swagger 3-way 분리 문서
 - **보안**: Rate Limiting, CORS, Helmet
@@ -80,6 +84,7 @@ Picake 플랫폼을 위한 NestJS 백엔드 서비스입니다. 3-way 분리된 
 - **FCM 토큰**: `/v1/consumer/fcm-tokens/*` - 푸시 알림 토큰 등록
 - **업로드**: `/v1/consumer/uploads/file` - 파일 업로드 (POST, multipart/form-data)
 - **콘텐츠**: `/v1/consumer/home-banners/*`, `/v1/consumer/notices/*`, `/v1/consumer/qnas/*`, `/v1/consumer/terms/*`
+- **AI 연결(기획 I-110)**: `/v1/consumer/ai-connections` - 연결한 AI 목록과 붙여 넣을 주소(GET), `preview`·`approve` - 허락 화면이 부름(POST), `:app` - 끊기(DELETE). 사장님은 `/v1/seller/ai-connections` 같은 모양
 - **요즘 뜨는 검색어**: `/v1/consumer/search-trends` (GET, 로그인 없이) - `{ basedOn: "YYYY-MM-DD" | null, items: [{ rank, label, query, change: "up" | "down" | "same" | "new" }] }`, 10개까지. 키가 없거나 아직 받지 못했으면 `{ basedOn: null, items: [] }`
 
 ### Seller API (`/v1/seller`)
@@ -142,6 +147,14 @@ Picake 플랫폼을 위한 NestJS 백엔드 서비스입니다. 3-way 분리된 
 - **판매자 세그먼트 관리**: `/v1/admin/seller-segment-management/*`
 - **콘텐츠 관리**: `/v1/admin/home-banners/*`, `/v1/admin/notices/*`, `/v1/admin/qnas/*`, `/v1/admin/terms/*`
 - **관리자 API 키(운영 자동화)로 못 쓰는 경로**: 사람 관리자(아이디·비밀번호·OTP) 로그인만 받는다(`HumanAdminGuard`, 403 "운영자 계정으로 로그인해서만 할 수 있어요…", 2026-12-23) — 회원 관리 전부(개인정보 목록·정지), 환불 되돌리기, 견적 요청 쓰기(가게 더하기·링크·대신 적기·어려워요·알렸어요·마감)와 견적 상세·가게별 견적(견적 링크 열쇠가 나옴), 주문 상세(환불 계좌), 입점 요청 상세, 신고 목록, 대신 입력 기록, 관리자 계정 목록, 판매자 세그먼트, 공지 지우기·Q&A 쓰기·약관 되살리기. 새 관리자 경로를 만들면 `human-admin.guard.spec.ts`의 목록 가운데 하나에 넣어야 시험이 통과한다. 그 밖에 이미 사람만: 가게 대신 입력, 채팅 신고 원문·처리, 관리자 계정·API 키 관리. 자동화(hq 매일 브리핑·주간 수집·배너·약관 올리기)가 쓰는 통계·목록 읽기·콘텐츠 쓰기는 그대로(어느 경로인지는 `human-admin.guard.spec.ts`)
+
+### AI API (`/v1/ai/:audience`, audience는 `consumer`·`seller`)
+
+사람이 아니라 AI 앱이 부른다. 바깥에는 웹 주소로 보인다 — 사장님 `https://seller.picakes.com/mcp`는 web-seller `vercel.json`이, 손님 `https://picakes.com/mcp`는 web-user가 로그인 없는 도구와 합쳐 이리로 넘긴다.
+
+- `oauth/server-metadata`·`oauth/resource-metadata`(GET) - 로그인 연결 안내(웹의 `/.well-known/oauth-*`), `oauth/register`·`oauth/token`·`oauth/revoke`(POST)
+- `mcp` - 도구 부르기(MCP Streamable HTTP, 상태 없음). 출입증이 없거나 틀리면 401과 `WWW-Authenticate`
+- `tools`(GET) - 도구 목록(로그인 없이, 웹이 5분 캐시해 `/mcp` 목록에 합침)
 
 ### WebSocket
 

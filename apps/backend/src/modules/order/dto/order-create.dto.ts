@@ -279,7 +279,7 @@ export class CreateOrderRequestDto extends PickupAddressDto {
 
   @ApiPropertyOptional({
     description:
-      "손님이 들어온 길(선택). 사장님이 보낸 가게·상품 링크(?from=link)로 들어와 그 가게에 예약하면 STORE_LINK(기획 I-45 링크 효과)",
+      "손님이 들어온 길(선택). 사장님이 보낸 가게·상품 링크(?from=link)로 들어와 그 가게에 예약하면 STORE_LINK(기획 I-45 링크 효과), 챗GPT 같은 AI가 채워 준 상품 주소로 예약하면 AI(기획 I-110)",
     enum: OrderEntrySource,
     example: OrderEntrySource.STORE_LINK,
   })
