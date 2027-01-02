@@ -38,7 +38,7 @@ export const ORDER_QUOTE_SELECT = {
   photoUrls: true,
   similarity: true,
   quoteRequest: {
-    select: { id: true, description: true, requestNote: true, photoUrls: true },
+    select: { id: true, sizeText: true, description: true, requestNote: true, photoUrls: true },
   },
 } as const satisfies Prisma.QuoteSelect;
 
@@ -155,6 +155,7 @@ export class OrderMapperUtil {
       similarityLabel: QUOTE_SIMILARITY_LABELS[q.similarity].label,
       memo: q.memo,
       quotePhotoUrls: q.photoUrls,
+      sizeText: hidden ? null : q.quoteRequest.sizeText,
       description: hidden ? null : q.quoteRequest.description,
       requestNote: hidden ? null : q.quoteRequest.requestNote,
       requestPhotoUrls: hidden ? [] : q.quoteRequest.photoUrls,

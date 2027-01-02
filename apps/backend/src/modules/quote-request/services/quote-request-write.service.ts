@@ -11,7 +11,12 @@ import {
   QuoteRequestStatus,
   QuoteRequestStoreAddedBy,
 } from "@apps/backend/infra/database/prisma/generated/client";
+import { DB_INT_MAX } from "@apps/backend/common/constants/db-limit.constants";
 import { EnableStatus } from "@apps/backend/modules/product/constants/product.constants";
+import {
+  parseSizeOptions,
+  sizeOptionLabel,
+} from "@apps/backend/modules/product/utils/product-size-option.util";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { isAllowedUploadUrl } from "@apps/backend/modules/upload/utils/upload-url.util";
 import {
@@ -38,6 +43,19 @@ import { CUSTOMER_ORDERABLE_STORE_WHERE } from "@apps/backend/modules/store/cons
 import { isAnyShopBlockedByConsumer } from "@apps/backend/modules/quote-request/utils/blocked-shop.util";
 
 type StoreSnapshot = Omit<Prisma.QuoteRequestStoreCreateManyQuoteRequestInput, "id" | "createdAt">;
+
+/** 상품 화면에서 연 요청의 상품 */
+const REQUEST_PRODUCT_SELECT = {
+  id: true,
+  name: true,
+  salePrice: true,
+  images: true,
+  cakeSizeOptions: true,
+} satisfies Prisma.ProductSelect;
+type RequestProduct = Prisma.ProductGetPayload<{ select: typeof REQUEST_PRODUCT_SELECT }>;
+
+/** 금액을 정수 칸에 넣을 수 있게(사이즈 추가금은 소수·아주 큰 수도 저장될 수 있다) */
+const toIntPrice = (won: number) => Math.min(Math.round(won), DB_INT_MAX);
 
 /**
  * 견적 요청 쓰기(손님): 요청서 보내기, 요청 닫기
@@ -88,6 +106,7 @@ export class QuoteRequestWriteService {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.PHOTO_DETAILS_MISMATCH);
     }
 
+    const size = this.resolveSize(dto, product);
     const { budgetMin, budgetMax } = this.normalizeBudget(dto.budgetMin, dto.budgetMax);
     const area = this.resolveArea(dto);
     const stores = await this.resolveStores(dto.stores ?? []);
@@ -125,7 +144,7 @@ export class QuoteRequestWriteService {
       photoUrls,
       photoDetails: photo.photoDetails as unknown as Prisma.InputJsonValue,
       designIds: photo.designIds,
-      size: dto.size,
+      ...size,
       quantity: dto.quantity,
       creams: [...new Set(dto.creams ?? [])],
       flavorNote: dto.flavorNote?.trim() || null,
@@ -139,6 +158,8 @@ export class QuoteRequestWriteService {
           ? null
           : (dto.entry ?? null),
       productId: product?.id ?? null,
+      productName: product?.name ?? null,
+      productPrice: product ? toIntPrice(product.salePrice) : null,
       stores: { createMany: { data: stores } },
     };
     let created: QuoteRequestRow;
@@ -209,10 +230,6 @@ export class QuoteRequestWriteService {
   }
 
   /**
-   * 상품 화면에서 연 요청의 상품: 손님에게 보이는 상품이고, "이 가게에만"으로 넣은 가게 하나의 상품이어야 한다.
-   * 주문 받는 방법(예약/견적)은 보지 않는다 — 화면을 연 사이 사장님이 바꿔도 요청은 보낼 수 있게
-   */
-  /**
    * 업로드 주소가 아닌 사진이 모두 이 요청을 받는 가게의 노출 중인 상품 사진인지.
    * 상품 화면에서 쓰던 요청서를 다른 가게 화면에서 이어 쓰면 가게가 늘어 productId는 보내지 않지만
    * 그 상품 사진은 남는다(기획 I-01) — 그때도 보낼 수 있게 한다
@@ -237,7 +254,11 @@ export class QuoteRequestWriteService {
     return urls.every((url) => known.has(url));
   }
 
-  private async resolveProduct(dto: CreateQuoteRequestDto) {
+  /**
+   * 상품 화면에서 연 요청의 상품: 손님에게 보이는 상품이고, "이 가게에만"으로 넣은 가게 하나의 상품이어야 한다.
+   * 주문 받는 방법(예약/견적)은 보지 않는다 — 화면을 연 사이 사장님이 바꿔도 요청은 보낼 수 있게
+   */
+  private async resolveProduct(dto: CreateQuoteRequestDto): Promise<RequestProduct> {
     const stores = dto.stores ?? [];
     const storeId = stores.length === 1 ? stores[0].storeId : undefined;
     if (!dto.onlyDesignatedStores || !storeId) {
@@ -245,7 +266,7 @@ export class QuoteRequestWriteService {
     }
     const product = await this.prisma.product.findFirst({
       where: { id: dto.productId, storeId, visibilityStatus: EnableStatus.ENABLE },
-      select: { id: true, images: true },
+      select: REQUEST_PRODUCT_SELECT,
     });
     if (!product) {
       throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.PRODUCT_MISMATCH);
@@ -253,18 +274,45 @@ export class QuoteRequestWriteService {
     return product;
   }
 
-  /** 예산: 1만원~10만원, 1만원 단위. 최대가 없거나 10만원이면 "10만원 이상" */
-  private normalizeBudget(min: number, max?: number | null) {
+  /**
+   * 크기는 셋 중 꼭 하나: 정해 둔 여섯 칸(size) · 그 상품에 사장님이 적은 크기(productSizeId) · 직접 적은 크기(sizeText).
+   * 사장님이 적은 크기는 지금 손님에게 보이는 것만 받고, 이름과 값을 보낼 때 그대로 남긴다(뒤에 상품을 고쳐도 요청서는 그대로)
+   */
+  private resolveSize(
+    dto: CreateQuoteRequestDto,
+    product: RequestProduct | null,
+  ): Pick<
+    Prisma.QuoteRequestUncheckedCreateInput,
+    "size" | "productSizeId" | "productSizeLabel" | "productSizePrice" | "sizeText"
+  > {
+    // 한 줄로 보이는 글이라 줄바꿈·이어진 빈칸은 빈칸 하나로
+    const sizeText = dto.sizeText?.replace(/\s+/g, " ").trim() || null;
+    if ([dto.size, dto.productSizeId, sizeText].filter(Boolean).length !== 1) {
+      throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.SIZE_REQUIRED);
+    }
+    if (!dto.productSizeId) return { size: dto.size ?? null, sizeText };
+    if (!product) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.PRODUCT_MISMATCH);
+
+    const option = parseSizeOptions(product.cakeSizeOptions).find(
+      (o) => o.id === dto.productSizeId && o.visible === EnableStatus.ENABLE,
+    );
+    if (!option) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.SIZE_CHANGED);
+    return {
+      productSizeId: option.id,
+      productSizeLabel: sizeOptionLabel(option),
+      productSizePrice: toIntPrice(product.salePrice + option.price),
+    };
+  }
+
+  /** 예산: 1만원 단위. 둘 다 없으면 안 정함, 최소만 있으면 "N만원 이상", 최대만 있으면 "N만원까지" */
+  private normalizeBudget(min?: number | null, max?: number | null) {
     const { BUDGET_MIN, BUDGET_MAX, BUDGET_STEP } = QUOTE_REQUEST_LIMITS;
-    const onStep = (v: number) => v % BUDGET_STEP === 0 && v >= BUDGET_MIN && v <= BUDGET_MAX;
-    if (!onStep(min)) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.BUDGET_INVALID);
-    if (max === undefined || max === null || max === BUDGET_MAX) {
-      return { budgetMin: min, budgetMax: null };
-    }
-    if (!onStep(max) || max < min) {
-      throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.BUDGET_INVALID);
-    }
-    return { budgetMin: min, budgetMax: max };
+    const ends = [min, max].filter((v): v is number => v !== undefined && v !== null);
+    const valid =
+      ends.every((v) => v % BUDGET_STEP === 0 && v >= BUDGET_MIN && v <= BUDGET_MAX) &&
+      (ends.length < 2 || ends[0] <= ends[1]);
+    if (!valid) throw new BadRequestException(QUOTE_REQUEST_ERROR_MESSAGES.BUDGET_INVALID);
+    return { budgetMin: min ?? null, budgetMax: max ?? null };
   }
 
   /** 받을 동네와 거리. "이 가게에만"이면 저장하지 않는다 */

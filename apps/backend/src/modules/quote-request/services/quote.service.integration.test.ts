@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException } from "@nes
 import type { ConfigService } from "@nestjs/config";
 
 import {
+  Prisma,
   QuoteCakeSize,
   QuoteRequestStatus,
 } from "@apps/backend/infra/database/prisma/generated/client";
@@ -22,6 +23,7 @@ import { getTestPrisma } from "@apps/backend/test/integration/db";
 import { testUploadUrl } from "@apps/backend/test/integration/upload-url";
 import {
   createTestConsumer,
+  createTestProduct,
   createTestSeller,
   createTestStore,
 } from "@apps/backend/test/integration/factories";
@@ -64,7 +66,12 @@ describe("견적 ② (integration)", () => {
     await chat.agreeRules("CONSUMER", consumer.id, CHAT_RULES_VERSION);
     await chat.agreeRules("SELLER", seller.id, CHAT_RULES_VERSION);
 
-    async function createRequest(opts: { deadlineInHours?: number } = {}) {
+    async function createRequest(
+      opts: {
+        deadlineInHours?: number;
+        data?: Partial<Prisma.QuoteRequestUncheckedCreateInput>;
+      } = {},
+    ) {
       const deadlineAt = new Date(Date.now() + (opts.deadlineInHours ?? 48) * H);
       const req = await prisma.quoteRequest.create({
         data: {
@@ -81,6 +88,7 @@ describe("견적 ② (integration)", () => {
           quantity: 1,
           budgetMin: 30_000,
           budgetMax: 50_000,
+          ...opts.data,
           stores: { create: [{ storeId: store.id, name: store.name, sortOrder: 0 }] },
         },
         select: { id: true },
@@ -197,6 +205,143 @@ describe("견적 ② (integration)", () => {
       similarity: "EXACT",
     });
     expect(kept.contacts.map((c) => c.value)).toEqual(["gureum_bakery"]);
+  });
+
+  describe("상품 화면에서 연 요청(2027-01-02)", () => {
+    async function withProduct() {
+      const t = await build();
+      const product = await createTestProduct(t.prisma, t.store.id, {
+        name: "달력 레터링 케이크",
+        salePrice: 25_000,
+        images: ["https://cdn.test/a.jpg", "https://cdn.test/b.jpg"],
+      });
+      const request = (data: Partial<Prisma.QuoteRequestUncheckedCreateInput>) =>
+        t.createRequest({
+          data: {
+            productId: product.id,
+            productName: product.name,
+            productPrice: product.salePrice,
+            size: null,
+            budgetMin: null,
+            budgetMax: null,
+            entry: "PRODUCT",
+            ...data,
+          },
+        });
+      const view = (id: string) => t.quotes.sellerView(t.seller.id, t.store.id, id);
+      return { ...t, product, request, view };
+    }
+
+    it("요청서 맨 위에 상품, 크기는 시작 값과 다를 때만 값을 붙이고, 채팅 카드에는 안 정한 예산을 쓰지 않는다", async () => {
+      const t = await withProduct();
+      const sized = await t.request({
+        productSizeId: "s_no1",
+        productSizeLabel: "1호",
+        productSizePrice: 40_000,
+        budgetMax: 50_000,
+      });
+      expect(await t.view(sized)).toMatchObject({
+        cake: "달력 레터링 케이크 · 1호",
+        product: {
+          id: t.product.id,
+          name: "달력 레터링 케이크",
+          price: 25_000,
+          imageUrl: "https://cdn.test/a.jpg",
+        },
+        size: { label: "1호", price: 40_000, text: null },
+        budget: "5만원까지",
+      });
+      const cheapest = await t.request({
+        productSizeId: "s_lunch",
+        productSizeLabel: "도시락",
+        productSizePrice: 25_000,
+      });
+      expect(await t.view(cheapest)).toMatchObject({
+        size: { label: "도시락", price: null, text: null },
+        budget: "안 정했어요",
+      });
+
+      await t.quotes.sendNewRequestToApps(sized);
+      await t.quotes.sendNewRequestToApps(cheapest);
+      const room = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads[0].id;
+      const cards = (await t.chat.messagesForStore(t.seller.id, t.store.id, room, {})).messages.map(
+        (m) => m.card?.subtitle,
+      );
+      expect(cards).toEqual([
+        expect.stringMatching(/ · 1호 · 예산 5만원까지$/),
+        expect.stringMatching(/ · 도시락$/),
+      ]);
+    });
+
+    it("직접 적은 크기는 설명·요청 사항처럼 끝난 요청에서 가리고, 채팅 카드에는 넣지 않는다", async () => {
+      const t = await withProduct();
+      const id = await t.request({ sizeText: "3호, 15명쯤 먹어요" });
+      expect((await t.view(id)).size).toEqual({
+        label: "다른 크기",
+        price: null,
+        text: "3호, 15명쯤 먹어요",
+      });
+      await t.quotes.sendNewRequestToApps(id);
+      const room = (await t.chat.listForStore(t.seller.id, t.store.id, {})).threads[0].id;
+      const card = (await t.chat.messagesForStore(t.seller.id, t.store.id, room, {})).messages[0]
+        .card;
+      expect(card?.subtitle).toMatch(/ · 다른 크기$/);
+
+      await t.prisma.quoteRequest.update({
+        where: { id },
+        data: { status: QuoteRequestStatus.CLOSED, closeReason: "CONSUMER", closedAt: new Date() },
+      });
+      const ended = await t.view(id);
+      expect(ended).toMatchObject({
+        contentHidden: true,
+        description: null,
+        size: { label: "다른 크기", price: null, text: null },
+      });
+      // 상품은 사장님 것이라 끝난 뒤에도 그대로 보인다
+      expect(ended.product?.name).toBe("달력 레터링 케이크");
+    });
+
+    it("사장님이 상품을 고치면 이름·값은 보낼 때 그대로·사진은 지금 것, 지우면 이름·값만 남는다", async () => {
+      const t = await withProduct();
+      const id = await t.request({ size: QuoteCakeSize.NO2 });
+      await t.prisma.product.update({
+        where: { id: t.product.id },
+        data: { name: "새 이름", salePrice: 20_000, images: ["https://cdn.test/new.jpg"] },
+      });
+      expect((await t.view(id)).product).toEqual({
+        id: t.product.id,
+        name: "달력 레터링 케이크",
+        price: 25_000,
+        imageUrl: "https://cdn.test/new.jpg",
+      });
+      await t.prisma.product.delete({ where: { id: t.product.id } });
+      expect(await t.view(id)).toMatchObject({
+        cake: "달력 레터링 케이크 · 2호",
+        product: { id: null, name: "달력 레터링 케이크", price: 25_000, imageUrl: null },
+        size: { label: "2호", price: null, text: null },
+      });
+    });
+
+    it("이름을 남기기 전 요청은 지금 상품에서 읽고, 상품 없이 연 요청에는 상품 줄이 없다", async () => {
+      const t = await withProduct();
+      const old = await t.request({
+        productName: null,
+        productPrice: null,
+        size: QuoteCakeSize.NO1,
+      });
+      expect(await t.view(old)).toMatchObject({
+        cake: "1호 케이크",
+        product: { id: t.product.id, name: "달력 레터링 케이크", price: 25_000 },
+        size: { label: "1호", price: null, text: null },
+      });
+      const plain = await t.createRequest();
+      expect(await t.view(plain)).toMatchObject({
+        cake: "1호 케이크",
+        product: null,
+        size: { label: "1호", price: null, text: null },
+        budget: "3만~5만원",
+      });
+    });
   });
 
   it("정지된 사장님 가게의 견적은 고를 수 없고, 고른 가게가 정지되면 예약하기가 꺼진다(P-91 — 전에는 예약 창을 다 채운 뒤에야 막힘, 12-23)", async () => {

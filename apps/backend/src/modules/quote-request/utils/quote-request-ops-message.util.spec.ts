@@ -26,7 +26,10 @@ const row: QuoteRequestRow = {
   // 이 칸이 생기기 전 요청처럼 비어 있다(손님 사진으로 본다)
   photoDetails: [],
   designIds: [],
+  productName: null,
   size: "NO1",
+  productSizeLabel: null,
+  sizeText: null,
   quantity: 1,
   creams: ["FRESH_CREAM"],
   flavorNote: null,
@@ -87,6 +90,38 @@ describe("새 견적 요청 디스코드 알림", () => {
     const fields = Object.fromEntries(msg.embeds[0].fields.map((f) => [f.name, f.value]));
     expect(fields["케이크"]).toBe("1호 케이크 · 생크림");
     expect(JSON.stringify(msg)).not.toContain("김영희");
+  });
+
+  it("상품에서 온 요청은 상품 이름·크기를 보이고, 손님이 직접 적은 크기 글은 보내지 않는다(2027-01-02)", () => {
+    const fieldsOf = (over: Partial<QuoteRequestRow>) => {
+      const msg = buildNewQuoteRequestDiscordMessage(
+        { ...row, entry: "PRODUCT", creams: [], size: null, ...over },
+        { adminDomain: null },
+      );
+      return {
+        text: JSON.stringify(msg),
+        ...Object.fromEntries(msg.embeds[0].fields.map((f) => [f.name, f.value])),
+      } as Record<string, string>;
+    };
+    const sized = fieldsOf({
+      productName: "[특가] 달력 레터링 케이크",
+      productSizeLabel: "1호",
+      budgetMin: null,
+      budgetMax: null,
+    });
+    // 상품 이름의 기호가 디스코드 링크가 되지 않게 뺀다
+    expect(sized["케이크"]).toBe("특가 달력 레터링 케이크 · 1호");
+    expect(sized["예산"]).toBe("안 정했어요");
+
+    const other = fieldsOf({
+      productName: "달력 레터링 케이크",
+      sizeText: "3호쯤, 김영희 님 칠순이라 15명",
+      budgetMin: null,
+      budgetMax: 50000,
+    });
+    expect(other["케이크"]).toBe("달력 레터링 케이크 · 다른 크기");
+    expect(other["예산"]).toBe("5만원까지");
+    expect(other.text).not.toContain("김영희");
   });
 
   it("디자인 모음에서 고른 사진은 장수만 덧붙이고, 디자인 ID·사진 주소는 보내지 않는다(I-112)", () => {

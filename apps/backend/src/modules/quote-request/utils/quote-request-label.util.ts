@@ -1,7 +1,9 @@
 import { QuoteCakeSize, QuoteCream } from "@apps/backend/infra/database/prisma/generated/client";
 import {
+  QUOTE_BUDGET_UNSET_LABEL,
   QUOTE_CAKE_SIZE_LABELS,
   QUOTE_CREAM_LABELS,
+  QUOTE_OTHER_SIZE_LABEL,
 } from "@apps/backend/modules/quote-request/constants/quote-request.constants";
 import {
   kstDateHourToDate,
@@ -67,57 +69,88 @@ export function formatPickup(input: {
   return `${date} 아무 때나`;
 }
 
-/**
- * 견적으로 만든 예약의 주문 이름 "견적 1호 케이크 · 생크림"(개수는 주문 개수로 따로 보여서 넣지 않는다).
- * 주문 목록·알림톡의 상품명 자리에 쓴다(기획 I-01)
- */
-export function formatQuoteOrderName(input: {
-  size: QuoteCakeSize;
+/** 요청서의 크기 칸. 셋 중 하나만 있다(QuoteRequest 모델) */
+type QuoteSizeInput = {
+  size: QuoteCakeSize | null;
+  productSizeLabel: string | null;
+};
+
+/** 요청서의 케이크(상품 화면에서 연 요청이면 상품 이름) */
+type QuoteCakeInput = QuoteSizeInput & {
+  productName: string | null;
   creams: QuoteCream[];
   flavorNote: string | null;
-}): string {
-  const flavors = [
-    ...input.creams.map((c) => QUOTE_CREAM_LABELS[c]),
-    input.flavorNote?.trim(),
-  ].filter((v): v is string => Boolean(v));
-  const base = `견적 ${QUOTE_CAKE_SIZE_LABELS[input.size]} 케이크`;
-  return flavors.length > 0 ? `${base} · ${flavors.join("·")}` : base;
+};
+
+/**
+ * 크기 이름: "1호" · "2단 (아래 3호 + 위 1호)"(사장님이 적은 크기) · "더 큰 크기" · "다른 크기"(직접 적은 크기).
+ * 직접 적은 글은 손님 글이라 여기에 넣지 않는다 — 이 이름은 디스코드·알림톡·채팅 카드·주문 이름에도 쓰인다
+ */
+export function formatSize(input: QuoteSizeInput): string {
+  if (input.productSizeLabel) return input.productSizeLabel;
+  if (!input.size) return QUOTE_OTHER_SIZE_LABEL;
+  const label = QUOTE_CAKE_SIZE_LABELS[input.size];
+  // "더 큰"은 꾸미는 말이라 혼자 쓰면 말이 끊긴다(12-23 검토)
+  return label.endsWith("큰") ? `${label} 크기` : label;
+}
+
+/** 상품이면 "달력 레터링 케이크 · 1호", 아니면 "1호 케이크". 개수는 상품 이름이나 "케이크" 뒤에 붙인다 */
+function cakeBase(input: QuoteCakeInput, count: string): string {
+  if (input.productName) return `${input.productName}${count} · ${formatSize(input)}`;
+  const size = input.size ? QUOTE_CAKE_SIZE_LABELS[input.size] : formatSize(input);
+  return `${size} 케이크${count}`;
+}
+
+function flavorPart(input: QuoteCakeInput): string {
+  return [...input.creams.map((c) => QUOTE_CREAM_LABELS[c]), input.flavorNote?.trim()]
+    .filter((v): v is string => Boolean(v))
+    .join("·");
 }
 
 /**
- * "1호 케이크 · 생크림·크림치즈 · 초코 시트", 여러 개면 "도시락 케이크 10개".
+ * 견적으로 만든 예약의 주문 이름 "견적 1호 케이크 · 생크림", 상품에서 온 요청이면 "견적 달력 레터링 케이크 · 1호"
+ * (개수는 주문 개수로 따로 보여서 넣지 않는다). 주문 목록·알림톡의 상품명 자리에 쓴다(기획 I-01)
+ */
+export function formatQuoteOrderName(input: QuoteCakeInput): string {
+  return [`견적 ${cakeBase(input, "")}`, flavorPart(input)].filter(Boolean).join(" · ");
+}
+
+/**
+ * "1호 케이크 · 생크림·크림치즈 · 초코 시트", 여러 개면 "도시락 케이크 10개",
+ * 상품 화면에서 연 요청이면 "달력 레터링 케이크 · 1호"(2027-01-02).
  * 11-14부터 요청서가 개수·맛·크림을 묻지 않아(늘 1개) 1개는 쓰지 않는다. 그 전 요청은 값이 있으면 그대로
  */
-export function formatCake(input: {
-  size: QuoteCakeSize;
-  quantity: number;
-  creams: QuoteCream[];
-  flavorNote: string | null;
-}): string {
+export function formatCake(input: QuoteCakeInput & { quantity: number }): string {
   const count = input.quantity > 1 ? ` ${input.quantity}개` : "";
-  const parts = [`${QUOTE_CAKE_SIZE_LABELS[input.size]} 케이크${count}`];
-  const flavors = [
-    ...input.creams.map((c) => QUOTE_CREAM_LABELS[c]),
-    input.flavorNote?.trim(),
-  ].filter((v): v is string => Boolean(v));
-  if (flavors.length > 0) parts.push(flavors.join("·"));
-  return parts.join(" · ");
+  return [cakeBase(input, count), flavorPart(input)].filter(Boolean).join(" · ");
 }
 
 function toMan(won: number): string {
   const man = won / 10_000;
-  return Number.isInteger(man) ? `${man}만` : `${man.toFixed(1)}만`;
+  return Number.isInteger(man) ? `${man.toLocaleString("ko-KR")}만` : `${man.toFixed(1)}만`;
 }
 
-/** "3만~5만원", "10만원 이상", "3만원"(같을 때). 2개 이상이면 "1개 3만~5만원" */
-export function formatBudget(input: {
-  budgetMin: number;
+type QuoteBudgetInput = {
+  budgetMin: number | null;
   budgetMax: number | null;
   quantity: number;
-}): string {
+};
+
+/** 예산을 고른 요청인지(둘 다 없으면 안 정함) */
+export function hasBudget(input: Pick<QuoteBudgetInput, "budgetMin" | "budgetMax">): boolean {
+  return input.budgetMin !== null || input.budgetMax !== null;
+}
+
+/**
+ * "5만원까지", "3만~5만원", "15만원 이상", "3만원"(같을 때), 안 골랐으면 "안 정했어요".
+ * 2개 이상이면 "1개 3만~5만원"
+ */
+export function formatBudget(input: QuoteBudgetInput): string {
   const { budgetMin, budgetMax, quantity } = input;
   let text: string;
-  if (budgetMax === null) text = `${toMan(budgetMin)}원 이상`;
+  if (budgetMin === null && budgetMax === null) return QUOTE_BUDGET_UNSET_LABEL;
+  if (budgetMin === null) text = `${toMan(budgetMax!)}원까지`;
+  else if (budgetMax === null) text = `${toMan(budgetMin)}원 이상`;
   else if (budgetMax === budgetMin) text = `${toMan(budgetMin)}원`;
   else text = `${toMan(budgetMin)}~${toMan(budgetMax)}원`;
   return quantity > 1 ? `1개 ${text}` : text;

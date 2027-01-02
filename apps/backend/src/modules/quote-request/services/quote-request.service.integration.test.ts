@@ -18,7 +18,7 @@ import {
 
 /**
  * 견적 요청(기획 I-46 1단계 ①)을 실제 Postgres로 확인한다:
- * 요청서 저장(마감 계산·가게 스냅샷·예산 10만원+), 운영자 알림 호출, 막는 경우, 진행 중/지난 요청 탭, 닫기, 관리자 목록.
+ * 요청서 저장(마감 계산·가게 스냅샷·크기·예산), 운영자 알림 호출, 막는 경우, 진행 중/지난 요청 탭, 닫기, 관리자 목록.
  * 기준 시각: 2026-12-20 10:00 KST
  */
 describe("견적 요청 (integration)", () => {
@@ -100,17 +100,25 @@ describe("견적 요청 (integration)", () => {
     expect(detail.stores[0].address).toBe("서울 마포구 연남로 1");
   });
 
-  it("예산 최대가 10만원이면 '10만원 이상'으로 저장한다", async () => {
+  it("예산: 까지·범위·이상·안 정함을 그대로 저장한다(10만원이 끝이던 막대에서 바뀜, 2027-01-02)", async () => {
     const { prisma, write, read } = build();
     const consumer = await createTestConsumer(prisma);
-    const res = await write.createForConsumer(
-      consumer.id,
-      baseDto({ budgetMin: 80000, budgetMax: 100000 }),
-      NOW,
-    );
-    const detail = await read.getForConsumer(consumer.id, res.id, NOW);
-    expect(detail.budgetMax).toBeNull();
-    expect(detail.summary.budget).toBe("8만원 이상");
+    const cases = [
+      // 예전 화면: 막대 오른쪽 끝(10만원+)이면 최대를 보내지 않는다
+      [{ budgetMin: 80000, budgetMax: undefined }, "8만원 이상"],
+      [{ budgetMin: 70000, budgetMax: 100000 }, "7만~10만원"],
+      [{ budgetMin: undefined, budgetMax: 200000 }, "20만원까지"],
+      [{ budgetMin: 500000, budgetMax: undefined }, "50만원 이상"],
+      [{ budgetMin: undefined, budgetMax: undefined }, "안 정했어요"],
+    ] as const;
+    for (const [budget, label] of cases) {
+      const res = await write.createForConsumer(consumer.id, baseDto(budget), NOW);
+      const detail = await read.getForConsumer(consumer.id, res.id, NOW);
+      expect(detail.summary.budget).toBe(label);
+      expect(detail.budgetMin).toBe(budget.budgetMin ?? null);
+      expect(detail.budgetMax).toBe(budget.budgetMax ?? null);
+      await write.closeForConsumer(consumer.id, res.id, NOW);
+    }
   });
 
   it("'이 가게에만'은 동네 없이 가게 하나로 저장한다", async () => {
@@ -222,6 +230,137 @@ describe("견적 요청 (integration)", () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  describe("상품 크기(2027-01-02)", () => {
+    const ENABLE = "ENABLE";
+    const SIZES = [
+      { id: "s_lunch", visible: ENABLE, displayName: "도시락", lengthCm: 10, price: 0 },
+      { id: "s_no1", visible: ENABLE, displayName: "1호", lengthCm: 15, price: 15000 },
+      {
+        id: "s_tier",
+        visible: ENABLE,
+        displayName: "3호",
+        topDisplayName: "1호",
+        lengthCm: 21,
+        price: 60000,
+        description: "디자인 포함",
+      },
+      { id: "s_hidden", visible: "DISABLE", displayName: "2호", lengthCm: 18, price: 30000 },
+    ];
+
+    async function setup() {
+      const t = build();
+      const consumer = await createTestConsumer(t.prisma);
+      const seller = await createTestSeller(t.prisma);
+      const store = await createTestStore(t.prisma, seller.id, { name: "달빛케이크" });
+      const product = await createTestProduct(t.prisma, store.id, {
+        name: "달력 레터링 케이크",
+        productType: "CUSTOM_CAKE",
+        orderMethod: "QUOTE",
+        originalPrice: 25000,
+        salePrice: 25000,
+        cakeSizeOptions: SIZES,
+      });
+      const dto = (over: Partial<CreateQuoteRequestDto>) =>
+        baseDto({
+          onlyDesignatedStores: true,
+          stores: [{ storeId: store.id }],
+          productId: product.id,
+          size: undefined,
+          creams: undefined,
+          budgetMin: undefined,
+          budgetMax: undefined,
+          ...over,
+        });
+      const send = (over: Partial<CreateQuoteRequestDto>) =>
+        t.write.createForConsumer(consumer.id, dto(over), NOW);
+      return { ...t, consumer, store, product, send };
+    }
+
+    it("사장님이 적은 크기: 이름·값(판매가 + 추가금)을 보낼 때 그대로 남기고, 뒤에 상품을 고쳐도 바뀌지 않는다", async () => {
+      const t = await setup();
+      const one = await t.send({ productSizeId: "s_no1" });
+      const tier = await t.send({ productSizeId: "s_tier", budgetMin: 100000, budgetMax: 150000 });
+      const saved = await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: one.id } });
+      expect(saved).toMatchObject({
+        productName: "달력 레터링 케이크",
+        productPrice: 25000,
+        size: null,
+        productSizeId: "s_no1",
+        productSizeLabel: "1호",
+        productSizePrice: 40000,
+        sizeText: null,
+        budgetMin: null,
+        budgetMax: null,
+      });
+
+      await t.prisma.product.update({
+        where: { id: t.product.id },
+        data: { name: "새 이름", salePrice: 24000, cakeSizeOptions: [] },
+      });
+      const a = await t.read.getForConsumer(t.consumer.id, one.id, NOW);
+      expect(a.summary).toMatchObject({
+        cake: "달력 레터링 케이크 · 1호",
+        budget: "안 정했어요",
+        area: "달빛케이크에만",
+      });
+      expect(a.size).toBeNull();
+      const b = await t.read.getForConsumer(t.consumer.id, tier.id, NOW);
+      expect(b.summary).toMatchObject({
+        cake: "달력 레터링 케이크 · 2단 (아래 3호 + 위 1호)",
+        budget: "10만~15만원",
+      });
+    });
+
+    it("다른 크기: 적은 글을 한 줄로 다듬어 저장하고, 이름에는 '다른 크기'로만 보인다", async () => {
+      const t = await setup();
+      const res = await t.send({ sizeText: "  3호,\n 15명쯤   먹어요 " });
+      const detail = await t.read.getForConsumer(t.consumer.id, res.id, NOW);
+      expect(detail.sizeText).toBe("3호, 15명쯤 먹어요");
+      expect(detail.summary.cake).toBe("달력 레터링 케이크 · 다른 크기");
+      expect((await t.read.getForAdmin(res.id, NOW)).sizeText).toBe("3호, 15명쯤 먹어요");
+    });
+
+    it("크기를 안 적은 예전 상품·예전 화면은 정해 둔 여섯 칸으로도 보낼 수 있다", async () => {
+      const t = await setup();
+      const res = await t.send({ size: "NO2", budgetMin: 30000, budgetMax: 50000 });
+      const detail = await t.read.getForConsumer(t.consumer.id, res.id, NOW);
+      expect(detail.summary.cake).toBe("달력 레터링 케이크 · 2호");
+      expect(detail.size).toBe("NO2");
+    });
+
+    it("막는 경우: 크기 없음·두 개, 숨긴 크기·없는 크기, 상품 없이 상품 크기", async () => {
+      const t = await setup();
+      await expect(t.send({})).rejects.toThrow("케이크 크기를 골라 주세요.");
+      await expect(t.send({ sizeText: "   " })).rejects.toThrow("케이크 크기를 골라 주세요.");
+      await expect(t.send({ size: "NO1", productSizeId: "s_no1" })).rejects.toThrow(
+        "케이크 크기를 골라 주세요.",
+      );
+      for (const productSizeId of ["s_hidden", "s_gone"]) {
+        await expect(t.send({ productSizeId })).rejects.toThrow("사장님이 크기를 바꿨어요.");
+      }
+      await expect(t.send({ productId: undefined, productSizeId: "s_no1" })).rejects.toThrow(
+        "상품 정보가 맞지 않아요.",
+      );
+      expect(await t.prisma.quoteRequest.count()).toBe(0);
+    });
+
+    it("아주 비싼 상품도 저장된다(값 칸의 한도를 넘기지 않음)", async () => {
+      const t = await setup();
+      await t.prisma.product.update({
+        where: { id: t.product.id },
+        data: {
+          originalPrice: 2_147_483_647,
+          salePrice: 2_147_483_647,
+          cakeSizeOptions: [{ ...SIZES[1], price: 10_000.5 }],
+        },
+      });
+      const res = await t.send({ productSizeId: "s_no1", budgetMin: 10_000_000 });
+      expect(
+        await t.prisma.quoteRequest.findUniqueOrThrow({ where: { id: res.id } }),
+      ).toMatchObject({ productPrice: 2_147_483_647, productSizePrice: 2_147_483_647 });
+    });
+  });
+
   it("막는 경우: 3시간 안, 사진·설명 없음, 동네 없음, 예산 단위, 같은 가게 두 번, 없는 가게", async () => {
     const { prisma, write } = build();
     const consumer = await createTestConsumer(prisma);
@@ -234,6 +373,9 @@ describe("견적 요청 (integration)", () => {
       { distanceKm: undefined, wholeSido: true, areaSido: undefined },
       { budgetMin: 35000 },
       { budgetMin: 50000, budgetMax: 30000 },
+      { budgetMin: 0 },
+      { budgetMin: undefined, budgetMax: 10_010_000 },
+      { size: undefined },
       {
         stores: [
           { kakaoPlaceId: "1", name: "A" },

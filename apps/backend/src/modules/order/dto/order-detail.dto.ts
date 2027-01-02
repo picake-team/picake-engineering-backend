@@ -467,6 +467,14 @@ export class OrderQuoteInfoDto {
     | string
     | null;
   @ApiProperty({ type: [String], description: "사장님 견적 사진" }) quotePhotoUrls!: string[];
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      "손님이 요청서에 직접 적은 크기(주문 이름에는 '다른 크기'로만 보인다). 없으면 null",
+    example: "3호, 15명쯤 먹어요",
+  })
+  sizeText!: string | null;
   @ApiProperty({ nullable: true, type: String, description: "손님 요청서 설명" }) description!:
     | string
     | null;

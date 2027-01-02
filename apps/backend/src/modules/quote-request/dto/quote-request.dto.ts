@@ -268,9 +268,34 @@ export class CreateQuoteRequestDto {
   @Type(() => QuotePhotoDetailDto)
   photoDetails?: QuotePhotoDetailDto[] | null;
 
-  @ApiProperty({ enum: QuoteCakeSize, example: QuoteCakeSize.NO1 })
+  @ApiPropertyOptional({
+    enum: QuoteCakeSize,
+    description:
+      "정해 둔 여섯 칸의 크기. 크기는 size·productSizeId·sizeText 중 꼭 하나만 보낸다(2027-01-02 전 화면은 늘 이 칸)",
+    example: QuoteCakeSize.NO1,
+  })
+  @IsOptional()
   @IsEnum(QuoteCakeSize)
-  size: QuoteCakeSize;
+  size?: QuoteCakeSize;
+
+  @ApiPropertyOptional({
+    description:
+      "상품 화면에서 연 요청(productId)이면 그 상품에 사장님이 적은 크기의 ID(cakeSizeOptions[].id). 지금 보이는 크기만 받는다",
+    example: "size_abcd1234",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  productSizeId?: string;
+
+  @ApiPropertyOptional({
+    description: `"다른 크기"를 골라 손님이 직접 적은 크기(${QUOTE_REQUEST_LIMITS.SIZE_TEXT_MAX_LENGTH}자까지)`,
+    example: "3호, 15명쯤 먹어요",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(QUOTE_REQUEST_LIMITS.SIZE_TEXT_MAX_LENGTH)
+  sizeText?: string;
 
   @ApiProperty({ description: "개수(1~50)", example: 1 })
   @IsInt()
@@ -291,12 +316,17 @@ export class CreateQuoteRequestDto {
   @MaxLength(QUOTE_REQUEST_LIMITS.FLAVOR_NOTE_MAX_LENGTH)
   flavorNote?: string;
 
-  @ApiProperty({ description: "예산 최소(1개 기준, 원, 1만원 단위)", example: 30000 })
+  @ApiPropertyOptional({
+    description:
+      "예산 최소(1개 기준, 원, 1만원 단위). 최소만 보내면 'N만원 이상', 최대만 보내면 'N만원까지', 둘 다 없으면 안 정함",
+    example: 30000,
+  })
+  @IsOptional()
   @IsInt()
-  budgetMin: number;
+  budgetMin?: number;
 
   @ApiPropertyOptional({
-    description: "예산 최대(1개 기준). 없거나 10만원이면 '10만원 이상'",
+    description: "예산 최대(1개 기준, 원, 1만원 단위)",
     example: 50000,
   })
   @IsOptional()
@@ -345,10 +375,17 @@ export class QuoteRequestSummaryDto {
   @ApiProperty({ example: "연남동 3km 안" })
   area: string;
 
-  @ApiProperty({ example: "1호 케이크 · 생크림" })
+  @ApiProperty({
+    description:
+      "상품 화면에서 연 요청은 '상품 이름 · 크기'. 직접 적은 크기는 손님 글이라 '다른 크기'로만 쓴다(글은 sizeText)",
+    example: "1호 케이크 · 생크림",
+  })
   cake: string;
 
-  @ApiProperty({ example: "3만~5만원" })
+  @ApiProperty({
+    description: "'5만원까지'·'3만~5만원'·'15만원 이상', 안 골랐으면 '안 정했어요'",
+    example: "3만~5만원",
+  })
   budget: string;
 
   @ApiProperty({ example: "12월 23일(수) 밤 11시" })
@@ -401,8 +438,12 @@ export class QuoteRequestListItemDto {
   @ApiProperty()
   deadlineAt: Date;
 
-  @ApiProperty({ enum: QuoteCakeSize })
-  size: QuoteCakeSize;
+  @ApiProperty({
+    enum: QuoteCakeSize,
+    nullable: true,
+    description: "정해 둔 여섯 칸의 크기. 사장님이 적은 크기나 직접 적은 크기로 보낸 요청은 null",
+  })
+  size: QuoteCakeSize | null;
 
   @ApiProperty()
   quantity: number;
@@ -453,10 +494,18 @@ export class QuoteRequestDetailDto extends QuoteRequestListItemDto {
   @ApiProperty({ nullable: true })
   flavorNote: string | null;
 
-  @ApiProperty()
-  budgetMin: number;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "손님이 직접 적은 크기('다른 크기'). 없으면 null",
+    example: "3호, 15명쯤 먹어요",
+  })
+  sizeText: string | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ nullable: true, type: Number })
+  budgetMin: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
   budgetMax: number | null;
 
   @ApiProperty({ nullable: true })
