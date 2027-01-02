@@ -205,6 +205,8 @@ export class ConsumerBookingTools {
       `- 케이크: ${cakeName(order)}`,
       ...order.orderItems.flatMap(orderItemLines),
       `- 합계: ${won(order.totalPrice)}`,
+      order.extraPrice > 0 &&
+        `- 합계에 든 추가 금액(가게가 예약을 확인하며 더함): ${won(order.extraPrice)} ${shopText(order.extraPriceReason ?? "")}`,
       order.quote && `- 이 예약을 만든 견적 요청: ${order.quote.quoteRequestId}`,
       order.userCancelReason && `- 내가 취소한 까닭: ${customerText(order.userCancelReason)}`,
       ...[

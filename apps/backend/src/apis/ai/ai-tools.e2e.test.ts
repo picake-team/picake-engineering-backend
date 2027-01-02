@@ -349,6 +349,17 @@ describe("AI 도구 (e2e)", () => {
       reservationPhone: SECRETS.customerPhone,
     });
 
+    /** 사장님 AI가 예약을 보고 나서 받는 것 */
+    const look = async (order_id: string) =>
+      /last_changed_at\): (\S+)/.exec(await owner.do("get_order", { order_id }))![1];
+    const accept = (order_id: string, last_changed_at?: string, extra = {}) => ({
+      order_id,
+      action: "accept",
+      last_changed_at,
+      ...extra,
+    });
+    const seenBeforeMove = await look(id);
+
     expect(await customer.do("list_my_bookings")).toContain(`(${id})`);
     const moved = await customer.do("change_my_booking_pickup", {
       booking_id: id,
@@ -356,7 +367,9 @@ describe("AI 도구 (e2e)", () => {
     });
     expect(moved).toContain(`${pickupAt(5).slice(0, 10)}`);
 
-    expect(await owner.do("get_today")).toContain("### 새 예약신청(accept나 cancel로 답하기) 1건");
+    expect(await owner.do("get_today")).toContain(
+      "### 새 예약신청(get_order로 본 뒤 accept나 cancel로 답하기) 1건",
+    );
     expect(await owner.do("list_orders", { status: "RESERVATION_REQUESTED" })).toContain(id);
     // 안내 글에는 주문번호만 보여 AI가 그것으로도 찾는다
     const orderNumber = /ORD-\S+/.exec(sent)![0];
@@ -366,11 +379,25 @@ describe("AI 도구 (e2e)", () => {
     expect(
       await owner.fail("update_order_status", { order_id: id, action: "complete_pickup" }),
     ).toContain("할 수 있는 일");
-    expect(await owner.do("update_order_status", { order_id: id, action: "accept" })).toContain(
-      "예약신청 → 입금대기",
+    // 보지 않고 받거나, 본 뒤에 손님이 바꾼 예약은 받지 않는다
+    expect(await owner.fail("update_order_status", accept(id))).toContain("먼저 get_order로");
+    expect(await owner.fail("update_order_status", accept(id, seenBeforeMove))).toContain(
+      "손님이 방금 예약을 바꿨어요",
+    );
+    const flowers = { extra_price: 8_000, extra_price_reason: "꽃 추가" };
+    expect(
+      await owner.fail("update_order_status", accept(id, await look(id), { extra_price: 8_000 })),
+    ).toContain("추가 금액과 추가 내용을 함께");
+    const accepted = await owner.do("update_order_status", accept(id, await look(id), flowers));
+    expect(accepted).toContain("예약신청 → 입금대기");
+    expect(accepted).toContain("38,000원");
+    expect(await owner.do("get_order", { order_id: id })).toContain(
+      "합계에 든 추가 금액: 8,000원 (꽃 추가)",
     );
     const waiting = await customer.do("get_my_booking", { booking_id: id });
     expect(waiting).toContain("까지 예약 화면에 나온 가게 계좌로 입금하고");
+    expect(waiting).toContain("합계: 38,000원");
+    expect(waiting).toContain("8,000원 <가게 글>꽃 추가</가게 글>");
     await customer.fail("change_my_booking_pickup", { booking_id: id, pickup_at: pickupAt(6) });
 
     // 이미 입금했다면 환불 계좌가 필요해 화면으로 보낸다
@@ -386,7 +413,10 @@ describe("AI 도구 (e2e)", () => {
 
     // 입금을 받은 예약을 가게가 취소하면 환불을 기다린다
     const next = idIn(await customer.do("book_cake", order(7)), "예약 \\S+ ");
-    await owner.do("update_order_status", { order_id: next, action: "accept" });
+    await owner.do("update_order_status", accept(next, await look(next)));
+    expect(
+      await owner.fail("update_order_status", { order_id: next, action: "confirm", ...flowers }),
+    ).toContain("예약을 확인할 때만");
     await owner.do("update_order_status", { order_id: next, action: "confirm" });
     expect(
       await owner.fail("update_order_status", { order_id: next, action: "cancel" }),
@@ -414,7 +444,7 @@ describe("AI 도구 (e2e)", () => {
       source: "kakao",
       memo: "연락은 010-1234-5678",
     });
-    expect(added).toContain('메모 "연락은 [번호]"');
+    expect(added).toContain("메모 <손님 글>연락은 [번호]</손님 글>");
     const id = idIn(added);
     const edit = (changes: object) => ({ entry_id: id, ...changes });
     expect(

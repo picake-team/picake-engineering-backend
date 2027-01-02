@@ -24,7 +24,11 @@ import {
 } from "@apps/backend/modules/ai-connect/mcp/seller/seller-shop.service";
 import { ChatService } from "@apps/backend/modules/chat/services/chat.service";
 import { ManualOrderService } from "@apps/backend/modules/manual-order/services/manual-order.service";
-import { OrderSortBy, OrderStatus } from "@apps/backend/modules/order/constants/order.constants";
+import {
+  ORDER_EXTRA_PRICE_LIMITS,
+  OrderSortBy,
+  OrderStatus,
+} from "@apps/backend/modules/order/constants/order.constants";
 import type { OrderResponseDto } from "@apps/backend/modules/order/dto/order-detail.dto";
 import { UpdateOrderStatusRequestDto } from "@apps/backend/modules/order/dto/order-seller-action.dto";
 import { OrderService } from "@apps/backend/modules/order/order.service";
@@ -111,7 +115,10 @@ export class SellerOrderTools {
               ...pickups.filter((order) => !isCanceled(order)).map(orderLine),
               ...written.map(manualOrderLine),
             ]),
-            block("새 예약신청(accept나 cancel로 답하기)", requested.map(orderLine)),
+            block(
+              "새 예약신청(get_order로 본 뒤 accept나 cancel로 답하기)",
+              requested.map(orderLine),
+            ),
             block("손님이 입금했다고 알림(통장 확인 뒤 confirm)", paid.map(orderLine)),
             block("픽업 시간이 지남(complete_pickup이나 no_show로 마치기)", overdue.map(orderLine)),
             block("환불을 보내야 함(보낸 뒤 refund_done)", refunds.map(orderLine)),
@@ -183,7 +190,7 @@ export class SellerOrderTools {
         name: "update_order_status",
         title: "예약 처리하기",
         description:
-          "Move a reservation to the next step. The customer is notified at once and most steps cannot be undone. accept: take a new reservation (the customer is then asked to transfer the money). confirm: only after the owner says the money is in their bank account. complete_pickup, no_show: after the pickup time. cancel: needs a reason the customer will read; if the customer already paid, the owner must send the refund by bank transfer. refund_done: only after the owner says the refund was sent.",
+          "Move a reservation to the next step. The customer is notified at once and most steps cannot be undone. accept: take a new reservation (the customer is then asked to transfer the money); money the owner and the customer agreed to add goes in extra_price. confirm: only after the owner says the money is in their bank account. complete_pickup, no_show: after the pickup time. cancel: needs a reason the customer will read; if the customer already paid, the owner must send the refund by bank transfer. refund_done: only after the owner says the refund was sent.",
         input: {
           order_id: ORDER_ID,
           action: z.enum(ACTIONS),
@@ -192,9 +199,32 @@ export class SellerOrderTools {
             .max(2000)
             .optional()
             .describe("Required for cancel and no_show. The customer sees it."),
+          last_changed_at: z
+            .string()
+            .optional()
+            .describe(
+              "Required for accept: 마지막으로 바뀐 때 from get_order, copied as it is. If the customer changed the reservation after that, it is not accepted and you look again.",
+            ),
+          extra_price: z
+            .number()
+            .int()
+            .min(1)
+            .max(ORDER_EXTRA_PRICE_LIMITS.MAX_PRICE)
+            .optional()
+            .describe(
+              "Only with accept: won added to the price, e.g. for flowers agreed on in chat. Not possible for a reservation made from a quote.",
+            ),
+          extra_price_reason: z
+            .string()
+            .max(ORDER_EXTRA_PRICE_LIMITS.MAX_REASON_LENGTH)
+            .optional()
+            .describe("Required with extra_price. The customer sees it as written, e.g. 꽃 추가."),
         },
         effect: AI_EFFECT.CHANGE_AND_SEND,
-        run: async ({ order_id, action, reason }, user) => {
+        run: async (
+          { order_id, action, reason, last_changed_at, extra_price, extra_price_reason },
+          user,
+        ) => {
           const id = await this.shop.orderId(user, order_id);
           const before = await this.orders.getOrderByIdForSeller(id, user);
           const next = targetStatus(action, before.orderStatus);
@@ -203,8 +233,17 @@ export class SellerOrderTools {
               `지금 상태(${ORDER_STATUS_LABELS_KO[before.orderStatus]})에서는 ${action} 할 수 없어요. 할 수 있는 일: ${possibleActions(before)}`,
             );
           }
+          // 대화에서는 보고 나서 "응"까지 몇 시간이 지나기도 한다. 그사이 손님이 픽업 시각이나 옵션을 바꿀 수 있다
+          if (action === "accept" && !last_changed_at) {
+            throw new BadRequestException(
+              "먼저 get_order로 예약을 보고, 거기 적힌 '마지막으로 바뀐 때'를 last_changed_at에 넣어 주세요.",
+            );
+          }
           const dto = await toDto(UpdateOrderStatusRequestDto, {
             orderStatus: next,
+            expectedUpdatedAt: last_changed_at,
+            extraPrice: extra_price,
+            extraPriceReason: extra_price_reason,
             sellerCancelReason: next === OrderStatus.CANCEL_COMPLETED ? reason : undefined,
             sellerNoShowReason: next === OrderStatus.NO_SHOW ? reason : undefined,
             sellerCancelRefundPendingReason:
@@ -279,6 +318,8 @@ export class SellerOrderTools {
       `- 상품: ${cakeName(order)}`,
       ...order.orderItems.flatMap(orderItemLines),
       `- 합계: ${won(order.totalPrice)}`,
+      order.extraPrice > 0 &&
+        `- 합계에 든 추가 금액: ${won(order.extraPrice)} (${order.extraPriceReason})`,
       order.paymentPendingDeadlineAt && `- 입금 마감: ${timeText(order.paymentPendingDeadlineAt)}`,
       said("손님이 취소한 까닭", order.userCancelReason),
       said("손님이 환불을 바라는 까닭", order.refundRequestReason),
@@ -289,6 +330,8 @@ export class SellerOrderTools {
       "- 예약할 때 보여 준 환불 규정",
       refundPolicyText(order.storeRefundCancellationPolicy),
       `- 지금 할 수 있는 일(update_order_status): ${possibleActions(order)}`,
+      order.orderStatus === OrderStatus.RESERVATION_REQUESTED &&
+        `- 마지막으로 바뀐 때(accept의 last_changed_at): ${order.updatedAt.toISOString()}`,
       `- 예약자 이름·연락처·사진 보는 화면: ${this.orderUrl(order)}`,
     );
   }
