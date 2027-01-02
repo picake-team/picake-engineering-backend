@@ -765,6 +765,7 @@ model Store {
   businessCalendarOverrides Json   @default("[]") @map("business_calendar_overrides")
 
   // 환불·취소 규정 (JSON). { rules: [{ daysBeforePickup, refundDescription }, ...] } (N=0이면 픽업 당일)
+  // 또는 사장님이 직접 적은 글 { rules: [], text }(2027-01-02)
   refundCancellationPolicy Json @default("{\"rules\":[{\"daysBeforePickup\":0,\"refundDescription\":\"\"}]}") @map("refund_cancellation_policy")
 
   // 다른 캘린더로 내보내기(기획 I-42): 아이폰·구글 캘린더가 구독하는 주소의 비밀 값. 처음 열 때 만들고, 새로 만들면 옛 주소는 끊긴다

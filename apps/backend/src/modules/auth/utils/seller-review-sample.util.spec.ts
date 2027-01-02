@@ -47,7 +47,14 @@ describe("buildReviewStoreCreateData / buildReviewProductCreateData", () => {
     expect(data.standardOpenTime).toBe("10:00");
     expect(data.standardCloseTime).toBe("20:00");
     expect(data.bankName).toBeTruthy();
-    expect((data.refundCancellationPolicy as { rules: unknown[] }).rules).toHaveLength(3);
+    // 판매자 웹 REFUND_PRESETS "3일 전까지 전액 환불" 카드와 같은 글(다르면 스토어 수정에서 카드가 안 골라진다)
+    expect(data.refundCancellationPolicy).toEqual({
+      rules: [
+        { daysBeforePickup: 3, refundDescription: "이날까지 취소하면 전액 환불" },
+        { daysBeforePickup: 2, refundDescription: "이날까지 취소하면 50% 환불" },
+        { daysBeforePickup: 1, refundDescription: "이날부터는 제작을 시작해 환불이 어려워요" },
+      ],
+    });
   });
 
   it("예시 상품은 판매 중·보이기이고 다시 찾을 상품번호를 갖는다", () => {
@@ -130,6 +137,10 @@ describe("buildReviewSampleOrders", () => {
     expect(refund.refundRequestReason).toBeTruthy();
     expect(refund.refundBankName).toBeTruthy();
     expect(refund.refundAccountHolderName).toBeTruthy();
+    expect((refund.canceledAt as Date).getTime()).toBeLessThan(now.getTime());
+    expect((refund.canceledAt as Date).getTime()).toBeGreaterThan(
+      (refund.createdAt as Date).getTime(),
+    );
     const canceled = orders.find((order) => order.orderStatus === OrderStatus.CANCEL_COMPLETED)!;
     expect(canceled.userCancelReason).toBeTruthy();
   });

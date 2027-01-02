@@ -170,7 +170,7 @@ export class CreateStoreRequestDto extends StoreAddressDto {
 
   @ApiProperty({
     description:
-      "환불·취소 규정(필수). `rules` 배열(최소 1개): 각 항목에 픽업 N일 전(0=당일) + 조건.",
+      "환불·취소 규정(필수). `rules` 배열(최소 1개, 각 항목에 픽업 N일 전(0=당일) + 조건)이나 직접 적은 글 `text` 중 하나.",
     type: RefundCancellationPolicyDto,
     example: SWAGGER_EXAMPLES.REFUND_CANCELLATION_POLICY,
   })

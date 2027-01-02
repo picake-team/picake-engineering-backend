@@ -81,6 +81,9 @@ export const STORE_DESCRIPTION_MAX_LENGTH = 2000;
 /** 모든 상품에 같은 안내 최대 글자 수(웹 판매자 화면과 같은 기준) */
 export const STORE_PRODUCT_GUIDE_MAX_LENGTH = 1000;
 
+/** 직접 적은 환불·취소 규정 최대 글자 수(웹 판매자 화면과 같은 기준) */
+export const STORE_REFUND_POLICY_TEXT_MAX_LENGTH = 1000;
+
 export const STORE_ERROR_MESSAGES = {
   BUSINESS_REGISTRATION_NUMBER_MISMATCH:
     "1단계(사업자등록번호 진위확인)와 2단계(통신판매사업자 등록상세 조회)의 사업자등록번호가 일치하지 않아요.",

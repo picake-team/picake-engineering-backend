@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
+import { STORE_REFUND_POLICY_TEXT_MAX_LENGTH } from "@apps/backend/modules/store/constants/store.constants";
 import {
   RefundCancellationPolicyDto,
   RefundRuleItemDto,
@@ -34,14 +35,23 @@ function parseRulesArray(arr: unknown): RefundRuleItemDto[] | null {
   return rules;
 }
 
+/** 직접 적은 글. 없거나 빈칸뿐이면 "" */
+function policyText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 /**
  * DB JSON → API 응답용.
- * - 신규: `{ rules: [...] }`
+ * - 줄로 정한 규정: `{ rules: [...] }`
+ * - 직접 적은 글: `{ rules: [], text }` (글로 적은 규정에만 `text`가 있다)
  * - 이전 단일 객체: `{ daysBeforePickup, refundDescription }` → rules 1개로 승격
  */
 export function refundCancellationPolicyFromDb(value: unknown): RefundCancellationPolicyDto {
   const fallback = EMPTY_POLICY;
   if (!isRecord(value)) return fallback();
+
+  const text = policyText(value.text);
+  if (text) return { rules: [], text };
 
   const fromRules = parseRulesArray(value.rules);
   if (fromRules) {
@@ -59,6 +69,15 @@ export function refundCancellationPolicyFromDb(value: unknown): RefundCancellati
 }
 
 export function assertRefundCancellationPolicyOrThrow(dto: RefundCancellationPolicyDto): void {
+  const text = policyText(dto.text);
+  if (text) {
+    if (text.length > STORE_REFUND_POLICY_TEXT_MAX_LENGTH) {
+      throw new BadRequestException(
+        `환불·취소 규정은 ${STORE_REFUND_POLICY_TEXT_MAX_LENGTH.toLocaleString()}자 이하로 입력해 주세요.`,
+      );
+    }
+    return;
+  }
   const { rules } = dto;
   if (!Array.isArray(rules) || rules.length === 0 || rules.length > 30) {
     throw new BadRequestException("환불·취소 규칙은 1개 이상 30개 이하여야 합니다.");
@@ -85,6 +104,8 @@ export function sanitizeRefundCancellationPolicyForDb(
   dto: RefundCancellationPolicyDto,
 ): Prisma.InputJsonValue {
   assertRefundCancellationPolicyOrThrow(dto);
+  const text = policyText(dto.text);
+  if (text) return { rules: [], text } as Prisma.InputJsonValue;
   const rules = dto.rules.map((r) => ({
     daysBeforePickup: r.daysBeforePickup,
     refundDescription: r.refundDescription.trim(),
