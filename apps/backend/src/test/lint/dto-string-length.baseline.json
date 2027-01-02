@@ -137,7 +137,6 @@
   "modules/recent-view/dto/recent-view-list.dto.ts RecentViewedProductResponseDto.pickupZonecode",
   "modules/review/dto/review-create.dto.ts CreateMyReviewRequestDto.orderId",
   "modules/statistics/admin/dto/admin-statistics-daily-trends.dto.ts AdminStatisticsDailyTrendsRequestDto.metrics",
-  "modules/statistics/seller/dto/seller-order-statistics-overview.dto.ts SellerOrderStatisticsOverviewRequestDto.storeId",
   "modules/store/dto/store-common.dto.ts StoreAddressDto.address",
   "modules/store/dto/store-common.dto.ts StoreAddressDto.roadAddress",
   "modules/store/dto/store-common.dto.ts StoreAddressDto.zonecode",

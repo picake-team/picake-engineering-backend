@@ -15,7 +15,7 @@ export type SearchTrendKeywordGroup = {
 };
 
 /** "생일" → 생일 케이크(띄어 쓴 것·붙여 쓴 것) */
-function cake(word: string, ...extraKeywords: string[]): SearchTrendKeywordGroup {
+export function cake(word: string, ...extraKeywords: string[]): SearchTrendKeywordGroup {
   const label = `${word} 케이크`;
   return { label, query: label, keywords: [label, `${word}케이크`, ...extraKeywords] };
 }

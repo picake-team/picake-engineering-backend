@@ -56,6 +56,7 @@ const EXPECTED_ALLOWED = [
   "GET /seller/statistics/orders/insights",
   "GET /seller/statistics/visitors/overview",
   "GET /seller/statistics/visitors/summary",
+  "GET /seller/statistics/trends",
   "GET /seller/stores/:storeId/chats/unread",
   "GET /seller/act-as/me",
   "POST /seller/act-as/end",

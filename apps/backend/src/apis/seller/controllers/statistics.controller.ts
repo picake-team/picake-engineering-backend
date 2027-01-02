@@ -11,12 +11,14 @@ import {
   SellerOrderStatisticsOverviewResponseDto,
 } from "@apps/backend/modules/statistics/seller/dto/seller-order-statistics-overview.dto";
 import { SellerOrderInsightsResponseDto } from "@apps/backend/modules/statistics/seller/dto/seller-order-insights.dto";
+import { SellerTrendsResponseDto } from "@apps/backend/modules/statistics/seller/dto/seller-trend-statistics.dto";
 import {
   SellerVisitorOverviewResponseDto,
   SellerVisitorSummaryResponseDto,
 } from "@apps/backend/modules/statistics/seller/dto/seller-visitor-statistics.dto";
 import { SellerOrderInsightsService } from "@apps/backend/modules/statistics/seller/services/seller-order-insights.service";
 import { SellerOrderStatisticsService } from "@apps/backend/modules/statistics/seller/services/seller-order-statistics.service";
+import { SellerTrendStatisticsService } from "@apps/backend/modules/statistics/seller/services/seller-trend-statistics.service";
 import { SellerVisitorStatisticsService } from "@apps/backend/modules/statistics/seller/services/seller-visitor-statistics.service";
 import { createMessageObject } from "@apps/backend/common/utils/message.util";
 import { ORDER_ERROR_MESSAGES } from "@apps/backend/modules/order/constants/order.constants";
@@ -33,6 +35,7 @@ import { STORE_ERROR_MESSAGES } from "@apps/backend/modules/store/constants/stor
   SellerOrderInsightsResponseDto,
   SellerVisitorOverviewResponseDto,
   SellerVisitorSummaryResponseDto,
+  SellerTrendsResponseDto,
 )
 @Controller(`${AUDIENCE.SELLER}/statistics`)
 @Auth({ isPublic: false, audiences: ["seller"] }) // 판매자 JWT(aud: seller)만 허용
@@ -41,6 +44,7 @@ export class SellerStatisticsController {
     private readonly orderStatisticsService: SellerOrderStatisticsService,
     private readonly orderInsightsService: SellerOrderInsightsService,
     private readonly visitorStatisticsService: SellerVisitorStatisticsService,
+    private readonly trendStatisticsService: SellerTrendStatisticsService,
   ) {}
 
   /**
@@ -122,5 +126,20 @@ export class SellerStatisticsController {
     @Request() req: { user: JwtVerifiedPayload },
   ) {
     return await this.visitorStatisticsService.getSummary(query, req.user);
+  }
+
+  /** 유행 탭·홈 "지금 뜨는 케이크" (기획 I-119) */
+  @AllowActAs()
+  @Get("trends")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "(로그인 필요) 곧 많이 찾을 케이크·지금 뜨는 케이크",
+    description:
+      "네이버 검색으로 만든 두 목록입니다. 곧 많이 찾을 케이크는 작년 이맘때부터의 검색에서 다음 주 ~ 열 주 뒤에 가장 많이 찾은 말이고, 지금 뜨는 케이크는 손님 화면의 요즘 뜨는 검색어와 같은 순위입니다. 아직 받지 못했으면 빈 목록입니다.",
+  })
+  @SwaggerResponse(200, { dataDto: SellerTrendsResponseDto })
+  @SwaggerAuthResponses()
+  getTrends() {
+    return this.trendStatisticsService.getTrends();
   }
 }
