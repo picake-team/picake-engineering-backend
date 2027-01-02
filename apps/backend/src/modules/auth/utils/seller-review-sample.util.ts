@@ -600,8 +600,11 @@ export async function upsertSampleConsumer(tx: Prisma.TransactionClient): Promis
   });
 }
 
-/** 둘러보기만 한 예시 손님 수: 오늘부터 13일 앞까지 날마다(통계가 "이전 7일"과 견줄 수 있게 두 주) */
-const SAMPLE_BROWSERS_BY_DAYS_AGO = [2, 2, 2, 4, 2, 2, 3, 2, 2, 1, 3, 2, 2, 1];
+/**
+ * 둘러보기만 한 예시 손님 수: 오늘부터 14일 앞까지 날마다. 통계가 "이전 7일"과 견주려면 그보다 하루 앞부터 있어야 한다
+ * (세기 시작한 날은 온전하지 않다고 보고 견주지 않는다)
+ */
+const SAMPLE_BROWSERS_BY_DAYS_AGO = [2, 2, 2, 4, 2, 2, 3, 2, 2, 1, 3, 2, 2, 1, 1];
 const SAMPLE_BROWSE_HOURS = [12, 21, 20, 19, 22];
 const SAMPLE_VISIT_SOURCES = [
   StoreVisitSource.LINK,

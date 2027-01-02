@@ -7,6 +7,7 @@ import type {
   StoreVisitSource,
 } from "@apps/backend/infra/database/prisma/generated/client";
 import type { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
+import { resetSampleVisits } from "@apps/backend/modules/auth/utils/seller-review-sample.util";
 import { SellerVisitorStatisticsService } from "@apps/backend/modules/statistics/seller/services/seller-visitor-statistics.service";
 import { storeVisitSlot } from "@apps/backend/modules/store/utils/store-visit.util";
 import { getTestPrisma } from "@apps/backend/test/integration/db";
@@ -297,6 +298,30 @@ describe("SellerVisitorStatisticsService (integration)", () => {
     );
     expect(demoResult.countedFrom).toBe("2027-01-01");
   });
+
+  it.each(["00:05", "09:00", "23:55"])(
+    "예시 스토어를 연 그날(%s)에도 최근 7일을 이전 7일과 견준다",
+    async (time) => {
+      const { prisma, service } = await setup();
+      const seller = await createTestSeller(prisma);
+      const demo = await createTestStore(prisma, seller.id, { businessNo: "DEMO-STORE" });
+      const product = await createTestProduct(prisma, demo.id);
+      const now = kst("18", time);
+      await resetSampleVisits(prisma, {
+        now,
+        storeId: demo.id,
+        products: [{ id: product.id, productNumber: product.productNumber }],
+      });
+      const { totals, previous } = await service.getOverview(
+        { storeId: demo.id, startDate: "2027-01-12", endDate: "2027-01-18" },
+        { sub: seller.id } as JwtVerifiedPayload,
+        now,
+      );
+      expect(totals.visitors).toBeGreaterThan(0);
+      expect(previous.visitors).toBeGreaterThan(0);
+      expect(previous.productViews).toBeGreaterThan(0);
+    },
+  );
 
   it("31일보다 길면 월요일마다 한 주씩 묶고, 세기 시작한 주부터 보인다", async () => {
     const t = await setup();
