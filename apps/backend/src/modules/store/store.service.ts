@@ -5,7 +5,10 @@ import { StoreUpdateService } from "@apps/backend/modules/store/services/store-u
 import { StoreBusinessCalendarService } from "@apps/backend/modules/store/services/store-business-calendar.service";
 import { StoreBusinessCalendarDto } from "@apps/backend/modules/store/dto/store-business-calendar.dto";
 import { CreateStoreRequestDto } from "@apps/backend/modules/store/dto/store-create.dto";
-import { UpdateStoreRequestDto } from "@apps/backend/modules/store/dto/store-update.dto";
+import {
+  UpdateStoreInfoDto,
+  UpdateStoreRequestDto,
+} from "@apps/backend/modules/store/dto/store-update.dto";
 import { UpdateStoreProductGuideRequestDto } from "@apps/backend/modules/store/dto/store-product-guide.dto";
 import {
   GetStoresRequestDto,
@@ -85,6 +88,13 @@ export class StoreService {
     user: JwtVerifiedPayload,
   ) {
     return await this.storeUpdateService.updateStoreForSeller(storeId, updateStoreDto, user);
+  }
+
+  /**
+   * 보낸 칸만 수정 (판매자용, AI로 고치기)
+   */
+  async updateInfoForSeller(storeId: string, dto: UpdateStoreInfoDto, user: JwtVerifiedPayload) {
+    return await this.storeUpdateService.updateInfoForSeller(storeId, dto, user);
   }
 
   /**

@@ -4,7 +4,10 @@ import {
 } from "@apps/backend/modules/store/utils/store-contact-visibility.util";
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
-import { UpdateStoreRequestDto } from "@apps/backend/modules/store/dto/store-update.dto";
+import {
+  UpdateStoreInfoDto,
+  UpdateStoreRequestDto,
+} from "@apps/backend/modules/store/dto/store-update.dto";
 import {
   UpdateStoreProductGuideRequestDto,
   UpdateStoreProductGuideResponseDto,
@@ -182,6 +185,29 @@ export class StoreUpdateService {
       );
       throw error;
     }
+  }
+
+  /** 보낸 칸만 수정(AI로 고치기, 기획 I-110). 정산 계좌·주소는 받지 않는다 */
+  async updateInfoForSeller(
+    storeId: string,
+    dto: UpdateStoreInfoDto,
+    user: JwtVerifiedPayload,
+  ): Promise<void> {
+    await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub);
+    await this.prisma.store.update({
+      where: { id: storeId },
+      data: {
+        name: dto.name,
+        description: dto.description,
+        phoneNumber: dto.phoneNumber,
+        kakaoChannelId: dto.kakaoChannelId,
+        instagramId: dto.instagramId,
+        ...pickContactVisibility(dto),
+        refundCancellationPolicy:
+          dto.refundCancellationPolicy &&
+          sanitizeRefundCancellationPolicyForDb(dto.refundCancellationPolicy),
+      },
+    });
   }
 
   /**

@@ -130,10 +130,8 @@ describe("견적 요청서 photoDetails", () => {
     expect(await invalid({ ...bare, budgetMin: "30000" })).toEqual(["budgetMin"]);
   });
 
-  it("들어온 곳에 디자인 모음(DESIGN)을 받는다", async () => {
-    const errors = await validate(
-      plainToInstance(CreateQuoteRequestDto, { ...base, entry: "DESIGN" }),
-    );
+  it.each(["DESIGN", "AI"])("들어온 곳에 %s를 받는다", async (entry) => {
+    const errors = await validate(plainToInstance(CreateQuoteRequestDto, { ...base, entry }));
     expect(errors.filter((e) => e.property === "entry")).toHaveLength(0);
   });
 });

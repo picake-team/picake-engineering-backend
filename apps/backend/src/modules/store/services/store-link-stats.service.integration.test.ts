@@ -81,6 +81,8 @@ describe("링크 효과 (integration)", () => {
       createdAt: old,
     });
     await createTestOrder(prisma, refs);
+    // AI가 채워 준 주소로 온 예약(I-110)은 사장님 링크로 세지 않는다
+    await createTestOrder(prisma, refs, { entrySource: OrderEntrySource.AI });
 
     const stats = await service.getStatsForSeller(store.id, user, now);
     expect(stats).toEqual({ days: 30, visitorCount: 1, reservationCount: 1 });

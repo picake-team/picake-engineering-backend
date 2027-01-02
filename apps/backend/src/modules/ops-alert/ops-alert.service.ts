@@ -6,6 +6,7 @@ import { isProduction } from "@apps/backend/common/utils/environment.util";
 import {
   buildActAsOtpLockedMessage,
   buildActAsStartedMessage,
+  buildAiRefusedMessage,
   type ActAsOtpLockedAlert,
   type ActAsStartedAlert,
   buildChatReportMessage,
@@ -264,6 +265,11 @@ export class OpsAlertService implements OnModuleDestroy {
   /** 글을 만드는 곳이 다른 모듈에 있는 알림(새 견적 요청)도 같은 방법으로 — 잠깐 막히면 한 번 더 보낸다 */
   notifyWith(kind: string, build: (ctx: OpsAlertContext) => object): Promise<boolean> {
     return this.send(kind, build);
+  }
+
+  /** 모르는 AI 앱의 계정 연결 요청을 막음(기획 I-110). 몇 번 알릴지는 부르는 쪽이 정한다 */
+  notifyAiRefused(host: string): Promise<boolean> {
+    return this.send("ai-refused", (ctx) => buildAiRefusedMessage(host, new Date(), ctx));
   }
 
   notifyQuote(alert: QuoteOpsAlert): Promise<boolean> {

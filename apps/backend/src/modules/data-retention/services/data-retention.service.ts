@@ -4,6 +4,7 @@ import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { ADMIN_PERMISSION_ROUTES } from "@apps/backend/modules/admin-access-log/constants/admin-access-log.constants";
+import { cleanUpAiConnections } from "@apps/backend/modules/ai-connect/utils/ai-connection.util";
 import {
   DATA_RETENTION,
   EMPTIED_STORE_BUSINESS_NO,
@@ -62,6 +63,8 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
         ).count,
       expiredTokens: async () =>
         (await this.prisma.revokedToken.deleteMany({ where: { expiresAt: { lt: now } } })).count,
+      aiConnections: () =>
+        cleanUpAiConnections(this.prisma, now, before(now, { years: DATA_RETENTION.AI_LOG_YEARS })),
       actAsLogs: async () =>
         (
           await this.prisma.adminActAsSession.deleteMany({

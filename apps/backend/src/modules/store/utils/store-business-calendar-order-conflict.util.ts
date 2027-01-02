@@ -16,7 +16,7 @@ export const STORE_BUSINESS_CALENDAR_BLOCKING_ORDER_STATUSES: readonly OrderStat
 
 const BLOCKING_STATUS_SET = new Set<OrderStatus>(STORE_BUSINESS_CALENDAR_BLOCKING_ORDER_STATUSES);
 
-const ORDER_STATUS_LABELS_KO: Record<OrderStatus, string> = {
+export const ORDER_STATUS_LABELS_KO: Record<OrderStatus, string> = {
   [OrderStatus.RESERVATION_REQUESTED]: "예약신청",
   [OrderStatus.PAYMENT_PENDING]: "입금대기",
   [OrderStatus.PAYMENT_COMPLETED]: "입금완료",

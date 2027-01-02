@@ -368,4 +368,31 @@ describe("탈퇴 뒤 보관과 파기 (integration)", () => {
       "2027-07-02T00:00:00.000Z",
     ]);
   });
+
+  it("연결해 둔 AI와 AI가 한 일의 기록은 탈퇴하면 바로 지운다", async () => {
+    const prisma = getTestPrisma();
+    const { withdraw } = setup(prisma);
+    const consumer = await createTestConsumer(prisma);
+    const seller = await createTestSeller(prisma);
+    const connection = (owner: { consumerId: string } | { sellerId: string }) => ({
+      ...owner,
+      app: "claude",
+      clientId: "c",
+      redirectUri: "r",
+      codeChallenge: "x",
+    });
+    for (const owner of [{ consumerId: consumer.id }, { sellerId: seller.id }]) {
+      await prisma.aiConnection.create({
+        data: {
+          ...connection(owner),
+          calls: { create: { tool: "get_shop", isSuccess: true } },
+        },
+      });
+    }
+    await withdraw.withdraw(AUDIENCE.CONSUMER, consumer.id, "x");
+    expect(await prisma.aiConnection.count()).toBe(1);
+    await withdraw.withdraw(AUDIENCE.SELLER, seller.id, "x");
+    expect(await prisma.aiConnection.count()).toBe(0);
+    expect(await prisma.aiToolCall.count()).toBe(0);
+  });
 });
