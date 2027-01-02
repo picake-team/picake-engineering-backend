@@ -7,6 +7,7 @@
  * 주문 흐름과 템플릿 대응:
  *  1. 예약신청(주문 직후)                → RESERVATION_REQUESTED
  *  2. 입금대기(판매자 예약 확인)          → PAYMENT_PENDING
+ *  2-1. 입금대기(예약을 확인하며 금액을 더함) → PAYMENT_PENDING_EXTRA (승인 전이면 2번으로)
  *  3. 예약확정(판매자 확정)               → CONFIRMED
  *  4. 픽업대기 안내(픽업 24시간 전)     → PICKUP_PENDING
  *  5. 픽업완료(판매자 처리)               → PICKUP_COMPLETED
@@ -22,6 +23,12 @@ export const USER_ORDER_ALIMTALK_TEMPLATE_IDS = {
   RESERVATION_REQUESTED: "KA01TP260709143109474iuidaN5phmj",
   /** 템플릿2 입금대기: 계좌 입금 안내 */
   PAYMENT_PENDING: "KA01TP260709143633540gmoQcfz7sLJ",
+  /**
+   * 템플릿2-1 입금대기: 사장님이 예약을 확인하며 추가 금액을 더한 경우(기획 F-26, M-18). 템플릿2에 추가 금액 줄만 더한 글
+   * (scripts/alimtalk-templates/templates.json의 PAYMENT_PENDING_EXTRA). 등록하면 나오는 ID를 카카오 검수가 끝나기 전에 넣어 둔다 —
+   * 보내기 전에 승인됐는지 물어봐서(SolapiService.isAlimtalkTemplateApproved) 승인 전이나 빈 값이면 템플릿2가 나간다(결제금액은 더한 금액)
+   */
+  PAYMENT_PENDING_EXTRA: "" as string,
   /**
    * 템플릿3 예약확정 — 새 판(픽업 안내는 "전날" 간다는 실제대로, 기획 I-37, 2026-11-12 카카오 승인).
    * 옛 판 KA01TP260709145508054YJnDBsfzV72는 "픽업 당일 안내"라고 잘못 적혀 있어 쓰지 않는다

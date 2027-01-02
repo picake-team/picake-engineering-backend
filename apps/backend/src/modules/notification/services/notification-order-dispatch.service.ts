@@ -17,10 +17,12 @@ import {
   buildUserOrderNotificationCopy,
 } from "@apps/backend/modules/notification/utils/user-order-notification-copy.util";
 import {
+  buildPaymentPendingExtraAlimtalkPayload,
   buildPaymentReminderAlimtalkPayload,
   buildPickupReminderAlimtalkPayload,
   buildUserOrderAlimtalkPayload,
   type UserOrderAlimtalkOrderInfo,
+  type UserOrderAlimtalkPayload,
 } from "@apps/backend/modules/notification/utils/user-order-alimtalk.util";
 import { NotificationService } from "@apps/backend/modules/notification/services/notification.service";
 import { NotificationGateway } from "@apps/backend/modules/notification/gateways/notification.gateway";
@@ -40,6 +42,8 @@ const USER_ORDER_NOTIFICATION_SELECT = {
   storeName: true,
   productName: true,
   totalPrice: true,
+  extraPrice: true,
+  extraPriceReason: true,
   pickupDate: true,
   pickupRoadAddress: true,
   pickupAddress: true,
@@ -339,15 +343,14 @@ export class NotificationOrderDispatchService {
     payload: OrderStatusTransitionPayload,
   ): Promise<void> {
     try {
-      const copy = buildUserOrderNotificationCopy(payload);
-
       const order = await this.prisma.order.findUnique({
         where: { id: payload.orderId },
         select: USER_ORDER_NOTIFICATION_SELECT,
       });
       if (!order) return;
 
-      const alimtalk = buildUserOrderAlimtalkPayload(
+      const copy = buildUserOrderNotificationCopy(payload, order);
+      const alimtalk = await this.pickUserOrderAlimtalk(
         payload,
         this.toAlimtalkOrderInfo(order, payload.orderId),
       );
@@ -399,6 +402,21 @@ export class NotificationOrderDispatchService {
     }
   }
 
+  /** 추가 금액을 더한 예약이면 추가 금액 줄이 있는 입금 안내로. 카카오 승인 전이면 지금 입금 안내(결제금액은 더한 금액) */
+  private async pickUserOrderAlimtalk(
+    payload: OrderStatusTransitionPayload,
+    info: UserOrderAlimtalkOrderInfo,
+  ): Promise<UserOrderAlimtalkPayload | null> {
+    const withExtra = buildPaymentPendingExtraAlimtalkPayload(payload, info);
+    if (
+      withExtra &&
+      (await this.consumerOrderAlimtalkService.isTemplateApproved(withExtra.templateId))
+    ) {
+      return withExtra;
+    }
+    return buildUserOrderAlimtalkPayload(payload, info);
+  }
+
   private toAlimtalkOrderInfo(
     order: {
       /** 견적으로 만든 예약은 상품이 없다(null) */
@@ -407,6 +425,8 @@ export class NotificationOrderDispatchService {
       storeName: string | null;
       productName: string | null;
       totalPrice: number;
+      extraPrice: number;
+      extraPriceReason: string | null;
       pickupDate: Date | null;
       pickupRoadAddress: string | null;
       pickupAddress: string | null;
@@ -436,6 +456,8 @@ export class NotificationOrderDispatchService {
       reservationContactName: order.reservationContactName,
       productName: order.productName,
       totalPrice: order.totalPrice,
+      extraPrice: order.extraPrice,
+      extraPriceReason: order.extraPriceReason,
       pickupDate: order.pickupDate,
       pickupRoadAddress: order.pickupRoadAddress,
       pickupAddress: order.pickupAddress,

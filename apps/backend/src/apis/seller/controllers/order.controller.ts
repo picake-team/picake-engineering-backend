@@ -108,11 +108,20 @@ export class SellerOrderController {
   @ApiOperation({
     summary: "(로그인 필요) 주문 상태 변경",
     description:
-      "입금대기(PAYMENT_PENDING)는 예약신청(RESERVATION_REQUESTED)에서만 설정 가능합니다(판매자 예약 확인). 예약확정(CONFIRMED)은 입금대기·입금완료에서 가능합니다. 픽업완료는 예약확정·픽업대기에서만 가능합니다. 취소완료는 예약신청·입금대기에서만 가능하며 sellerCancelReason 필수입니다. 취소환불대기는 입금 이후(입금완료·예약확정·픽업대기)에서 설정 가능하며 sellerCancelRefundPendingReason 필수입니다(사용자 취소·환불 요청 시 저장되는 refundRequestReason과 별도). 취소환불완료는 취소환불대기에서만 가능합니다. 노쇼는 픽업대기에서만 가능하며 sellerNoShowReason 필수입니다. 동일 상태 요청은 불가합니다.",
+      "입금대기(PAYMENT_PENDING)는 예약신청(RESERVATION_REQUESTED)에서만 설정 가능합니다(판매자 예약 확인). 이때 상담하며 정한 추가 금액(extraPrice)과 내용(extraPriceReason)을 함께 보내면 총 금액에 더합니다(견적 예약 제외). expectedUpdatedAt을 보내면 그 뒤 손님이 예약을 바꿨을 때 막습니다. 예약확정(CONFIRMED)은 입금대기·입금완료에서 가능합니다. 픽업완료는 예약확정·픽업대기에서만 가능합니다. 취소완료는 예약신청·입금대기에서만 가능하며 sellerCancelReason 필수입니다. 취소환불대기는 입금 이후(입금완료·예약확정·픽업대기)에서 설정 가능하며 sellerCancelRefundPendingReason 필수입니다(사용자 취소·환불 요청 시 저장되는 refundRequestReason과 별도). 취소환불완료는 취소환불대기에서만 가능합니다. 노쇼는 픽업대기에서만 가능하며 sellerNoShowReason 필수입니다. 동일 상태 요청은 불가합니다.",
   })
   @SwaggerResponse(200, { dataDto: UpdateOrderStatusResponseDto })
   @SwaggerResponse(400, {
     dataExample: createMessageObject(ORDER_ERROR_MESSAGES.INVALID_STATUS_TRANSITION),
+  })
+  @SwaggerResponse(400, {
+    dataExample: createMessageObject(ORDER_ERROR_MESSAGES.RESERVATION_CHANGED),
+  })
+  @SwaggerResponse(400, {
+    dataExample: createMessageObject(ORDER_ERROR_MESSAGES.EXTRA_PRICE_REASON_REQUIRED),
+  })
+  @SwaggerResponse(400, {
+    dataExample: createMessageObject(ORDER_ERROR_MESSAGES.EXTRA_PRICE_NOT_FOR_QUOTE),
   })
   @SwaggerResponse(400, {
     dataExample: createMessageObject(ORDER_ERROR_MESSAGES.SELLER_CANCEL_REASON_REQUIRED),

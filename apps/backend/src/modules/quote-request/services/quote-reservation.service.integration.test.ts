@@ -9,6 +9,9 @@ import type { OpsAlertService } from "@apps/backend/modules/ops-alert/ops-alert.
 import { CHAT_RULES_VERSION } from "@apps/backend/modules/chat/constants/chat.constants";
 import { OrderCreateService } from "@apps/backend/modules/order/services/order-create.service";
 import type { OrderLifecycleHookService } from "@apps/backend/modules/order/services/order-lifecycle-hook.service";
+import type { OrderAutomationService } from "@apps/backend/modules/order/services/order-automation.service";
+import { OrderSellerActionService } from "@apps/backend/modules/order/services/order-seller-action.service";
+import { ORDER_ERROR_MESSAGES } from "@apps/backend/modules/order/constants/order.constants";
 import { OrderMapperUtil } from "@apps/backend/modules/order/utils/order-mapper.util";
 import { ReviewWritableListService } from "@apps/backend/modules/review/services/review-writable-list.service";
 import { QuoteService } from "@apps/backend/modules/quote-request/services/quote.service";
@@ -139,6 +142,37 @@ describe("견적으로 예약하기 (integration)", () => {
     expect(OrderMapperUtil.quoteInfo(order, later)).toMatchObject({
       sizeText: null,
       contentHidden: true,
+    });
+  });
+
+  it("견적으로 만든 예약은 확인할 때 금액을 더할 수 없고, 더하지 않으면 견적 금액 그대로 확인된다(P-88)", async () => {
+    const t = await build();
+    await t.quotes.sellerSubmit(t.seller.id, t.store.id, t.requestId, t.input(25_000));
+    const picked = (await t.quotes.consumerSection(t.consumer.id, t.requestId)).quotes[0];
+    await t.quotes.choose(t.consumer.id, t.requestId, picked.id);
+    const { orderId } = await t.reservation.reserve(t.consumer.id, t.requestId, {
+      pickupDate: t.pickupAt.toISOString(),
+    });
+    const action = new OrderSellerActionService(
+      t.prisma,
+      { syncOrderLifecycleById: vi.fn() } as unknown as OrderAutomationService,
+      t.hooks as unknown as OrderLifecycleHookService,
+    );
+    const confirm = (extra: object = {}) =>
+      action.updateOrderStatusForSeller(
+        orderId,
+        { orderStatus: OrderStatus.PAYMENT_PENDING as never, ...extra },
+        t.seller.id,
+      );
+    await expect(confirm({ extraPrice: 8000, extraPriceReason: "꽃 추가" })).rejects.toThrow(
+      ORDER_ERROR_MESSAGES.EXTRA_PRICE_NOT_FOR_QUOTE,
+    );
+    await confirm();
+    expect(await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).toMatchObject({
+      orderStatus: OrderStatus.PAYMENT_PENDING,
+      totalPrice: 50_000,
+      extraPrice: 0,
+      extraPriceReason: null,
     });
   });
 

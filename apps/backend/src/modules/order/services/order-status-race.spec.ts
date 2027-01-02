@@ -131,6 +131,33 @@ describe("주문 상태 바꾸기: 그사이 상태가 바뀌면 덮어쓰지 �
     expect(prisma.order.update).not.toHaveBeenCalled();
   });
 
+  it("사장님 예약 확인: 읽은 뒤 쓰기 전에 손님이 예약 내용을 바꿨으면 막고 다시 보게 한다(금액이 달라졌을 수 있음)", async () => {
+    const updatedAt = new Date("2027-01-02T03:00:00.000Z");
+    prisma.order.findUnique
+      .mockResolvedValueOnce({
+        orderStatus: OrderStatus.RESERVATION_REQUESTED,
+        pickupDate: new Date(Date.now() + 3 * 86400_000),
+        quoteId: null,
+        updatedAt,
+      })
+      .mockResolvedValueOnce({ orderStatus: OrderStatus.RESERVATION_REQUESTED });
+    prisma.order.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(
+      seller().updateOrderStatusForSeller(
+        "o1",
+        { orderStatus: OrderStatus.PAYMENT_PENDING } as never,
+        "s1",
+      ),
+    ).rejects.toThrow(new BadRequestException(ORDER_ERROR_MESSAGES.RESERVATION_CHANGED));
+    expect(prisma.order.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "o1", orderStatus: OrderStatus.RESERVATION_REQUESTED, updatedAt },
+      }),
+    );
+    expect(hook.afterOrderStatusTransition).not.toHaveBeenCalled();
+  });
+
   it("사장님 예약 확인: 픽업 시간이 지났으면 막는다(입금 안내 뒤 바로 자동 취소가 가지 않게)", async () => {
     prisma.order.findUnique.mockResolvedValueOnce({
       orderStatus: OrderStatus.RESERVATION_REQUESTED,
