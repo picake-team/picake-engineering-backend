@@ -259,7 +259,7 @@ export class StoreResponseDto extends OmitType(StoreAddressDto, ["detailAddress"
 
   @ApiProperty({
     description:
-      "환불·취소 규정. `rules` 배열에 단계별로 픽업 N일 전(N=0이면 당일)과 조건 문구를 둡니다.",
+      "환불·취소 규정. `rules` 배열에 단계별로 픽업 N일 전(N=0이면 당일)과 조건 문구를 둡니다. 직접 적은 글이면 `rules`는 비고 `text`에 있습니다.",
     type: RefundCancellationPolicyDto,
     example: SWAGGER_EXAMPLES.REFUND_CANCELLATION_POLICY,
   })

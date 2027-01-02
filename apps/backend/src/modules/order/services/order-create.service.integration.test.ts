@@ -238,6 +238,33 @@ describe("OrderCreateService (integration)", () => {
     ).toEqual([{ daysBeforePickup: 0, refundDescription: "환불 불가" }]);
   });
 
+  it("글로 적은 환불·취소 규정도 예약에 그대로 남고, 가게가 카드로 바꿔도 그 예약은 글 그대로다(2027-01-02)", async () => {
+    const { prisma, product, consumer } = await setupProduct();
+    const written = { rules: [], text: "픽업 7일 전까지 전액 환불\n그 뒤로는 환불이 어려워요" };
+    await prisma.store.update({
+      where: { id: product.storeId },
+      data: { refundCancellationPolicy: written },
+    });
+
+    const { id } = await buildService(prisma).createOrderForUser(consumer.id, buildDto(product.id));
+    await prisma.store.update({
+      where: { id: product.storeId },
+      data: {
+        refundCancellationPolicy: {
+          rules: [{ daysBeforePickup: 3, refundDescription: "이날까지 취소하면 전액 환불" }],
+        },
+      },
+    });
+
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id },
+      include: OrderMapperUtil.ORDER_ITEMS_INCLUDE,
+    });
+    expect(OrderMapperUtil.mapToOrderResponse(order).storeRefundCancellationPolicy).toEqual(
+      written,
+    );
+  });
+
   it("응답을 놓치고 같은 보내기 번호로 다시 누르면 앞에 만든 예약을 돌려준다(12-23 검토)", async () => {
     const { prisma, product, consumer } = await setupProduct();
     const service = buildService(prisma);
