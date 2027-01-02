@@ -20,6 +20,12 @@ export const REVIEW_STORE_BUSINESS_NO = "REVIEW-STORE";
  */
 export const DEMO_STORE_BUSINESS_NO = "DEMO-STORE";
 
+/**
+ * 확인용 가게 번호(운영자가 만든 가게, 실제 가게 아님). 손님 목록에는 두되 검색엔진에는 알리지 않는다.
+ * 손님 웹 `test-store.constant.ts`와 같은 번호. 확인용 가게를 닫으면 둘 다 지운다
+ */
+export const TEST_STORE_IDS: string[] = ["cmsq2bbes000149x84qc07vom"];
+
 /** 예시 데이터만 있는 가게(심사용 가게·예시 스토어). 손님 목록·운영 알림·사장님 휴대폰 알림에서 뺀다 */
 export const SAMPLE_STORE_BUSINESS_NOS: string[] = [
   REVIEW_STORE_BUSINESS_NO,
