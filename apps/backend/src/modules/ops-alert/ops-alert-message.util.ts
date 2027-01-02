@@ -747,7 +747,7 @@ export class OpsAlertThrottle {
 export function buildAiRefusedMessage(host: string, at: Date, ctx: OpsAlertContext) {
   return embed(ctx, {
     title: "🤖 모르는 AI 앱이 계정 연결을 요청했어요",
-    hint: "막아 두었어요. 쓸 만한 AI면 Claude에게 \"AI 연결에 더해줘\"라고 말해 주세요",
+    hint: '막아 두었어요. 쓸 만한 AI면 Claude에게 "AI 연결에 더해줘"라고 말해 주세요',
     fields: [{ name: "돌아갈 곳", value: plainText(host), inline: false }],
     footer: "AI 연결 · 같은 곳은 하루 한 번만 알려요",
     at,
