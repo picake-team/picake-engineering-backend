@@ -5,7 +5,7 @@ import { isDevelopmentOrStaging } from "@apps/backend/common/utils/environment.u
 /**
  * 로깅 유틸리티 함수
  * 개발(development)과 검증(staging) 환경에서만 로깅을 수행합니다.
- * 운영(production) 환경에서는 로깅을 수행하지 않습니다(서버 오류 한 줄 `error`만 남긴다).
+ * 운영(production) 환경에서는 로깅을 수행하지 않습니다(서버 오류 `error`와 바깥에 보낸 기록 `notice`만 한 줄씩 남긴다).
  */
 export class LoggerUtil {
   private static nodeEnv: string | null = null;
@@ -45,6 +45,14 @@ export class LoggerUtil {
       return;
     }
     this.logger.log(message, ...optionalParams);
+  }
+
+  /**
+   * 상용에서도 서버(PM2 기록)에 한 줄 남긴다. 하루 몇 번뿐이고 나중에 확인할 일(바깥에 보낸 기록)만 쓴다.
+   * 손님 정보가 들어갈 수 있는 글은 넣지 않는다.
+   */
+  static notice(message: string): void {
+    this.logger.log(message);
   }
 
   /**

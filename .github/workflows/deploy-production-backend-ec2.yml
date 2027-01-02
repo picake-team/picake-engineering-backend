@@ -165,6 +165,9 @@ jobs:
           NAVER_API_HUB_KEY_ID=${{ secrets.NAVER_API_HUB_KEY_ID }}
           NAVER_API_HUB_KEY=${{ secrets.NAVER_API_HUB_KEY }}
 
+          # 새 가게·상품 주소를 네이버에 알리기(IndexNow, 기획 I-116). web 레포와 같은 값, 상용에만 둔다. 없으면 꺼진다
+          INDEXNOW_KEY=${{ secrets.INDEXNOW_KEY }}
+
           # 디스코드 【PICAKE】운영 웹후크(견적 요청 새 요청 알림, I-46). 없으면 알림만 꺼진다. staging은 개발 채널로 보낸다
           DISCORD_WEBHOOK_URL_OPS=${{ secrets.DISCORD_WEBHOOK_URL_OPS }}
           ADMIN_ACT_AS_USERNAMES=${{ secrets.ADMIN_ACT_AS_USERNAMES }}

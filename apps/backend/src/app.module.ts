@@ -14,6 +14,7 @@ import { ActAsAuditModule } from "@apps/backend/modules/act-as/act-as-audit.modu
 import { AdminAccessLogModule } from "@apps/backend/modules/admin-access-log/admin-access-log.module";
 import { AdminAuditInterceptor } from "@apps/backend/modules/admin-access-log/interceptors/admin-audit.interceptor";
 import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-retention.module";
+import { SearchNotifyModule } from "@apps/backend/modules/search-notify/search-notify.module";
 
 /**
  * NestJS 애플리케이션의 루트 모듈
@@ -52,6 +53,9 @@ import { DataRetentionModule } from "@apps/backend/modules/data-retention/data-r
 
     // 보관 기간이 지난 기록 지우기(하루 한 번)
     DataRetentionModule,
+
+    // 새 가게·상품 주소를 네이버에 알리기(10분마다, 상용만)
+    SearchNotifyModule,
 
     // Consumer API 모듈
     ConsumerApiModule,
