@@ -82,6 +82,8 @@ describe("StoreDemoService (integration)", () => {
     expect(shops[0]!.threads).toHaveLength(1);
     expect(shops[0]!.threads[0]!.messages).toHaveLength(3);
     expect(shops[0]!.threads[0]!.lastMessageSender).toBe("CONSUMER");
+    // 통계 "손님" 탭이 비지 않게 예시 방문도 만든다. 예약을 보낸 손님 수는 예시 주문 수와 같다(기획 I-119)
+    expect(await prisma.storeVisit.count({ where: { storeId: id, kind: "REQUEST_SENT" } })).toBe(8);
 
     const after = await prisma.seller.findUnique({ where: { id: seller.id } });
     expect(after!.sellerVerificationStatus).toBe(SellerVerificationStatus.REGISTERED);
@@ -212,6 +214,7 @@ describe("StoreDemoService (integration)", () => {
     expect(await prisma.shop.count()).toBe(0);
     expect(await prisma.chatThread.count()).toBe(0);
     expect(await prisma.userNotification.count({ where: { storeId: demoId } })).toBe(0);
+    expect(await prisma.storeVisit.count()).toBe(0);
   });
 
   it("예시 스토어에서 만든 달력 내보내기 주소는 새 스토어로 옮긴다(구독한 휴대폰 달력이 끊기지 않게, 12-22 검토)", async () => {

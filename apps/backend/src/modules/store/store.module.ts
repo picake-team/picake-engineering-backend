@@ -11,6 +11,7 @@ import { LikeModule } from "@apps/backend/modules/like/like.module";
 import { NaverPlaceModule } from "@apps/backend/modules/naver-place/naver-place.module";
 import { StoreNaverPlaceService } from "@apps/backend/modules/store/services/store-naver-place.service";
 import { StoreLinkStatsService } from "@apps/backend/modules/store/services/store-link-stats.service";
+import { StoreVisitService } from "@apps/backend/modules/store/services/store-visit.service";
 import { StoreDemoService } from "@apps/backend/modules/store/services/store-demo.service";
 import { UploadModule } from "@apps/backend/modules/upload/upload.module";
 
@@ -37,6 +38,7 @@ import { NotificationModule } from "@apps/backend/modules/notification/notificat
     StoreBusinessCalendarService,
     StoreNaverPlaceService,
     StoreLinkStatsService,
+    StoreVisitService,
     StoreDemoService,
   ],
   exports: [
@@ -47,6 +49,7 @@ import { NotificationModule } from "@apps/backend/modules/notification/notificat
     StoreBusinessCalendarService,
     StoreNaverPlaceService,
     StoreLinkStatsService,
+    StoreVisitService,
     StoreDemoService,
   ],
 })

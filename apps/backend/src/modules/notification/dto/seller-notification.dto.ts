@@ -78,6 +78,13 @@ export class SellerNotificationPreferenceUpdateDto {
   @IsOptional()
   @IsBoolean()
   chatQuietNight?: boolean;
+
+  @ApiPropertyOptional({
+    description: "주간 통계 알림(매주 월요일 10시, 지난주에 온 손님이 있을 때만). 기본 켬",
+  })
+  @IsOptional()
+  @IsBoolean()
+  weeklySummaryEnabled?: boolean;
 }
 
 export class SellerNotificationItemResponseDto {
@@ -105,15 +112,16 @@ export class SellerNotificationItemResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    description: "주문 알림만. 스토어 안내(STORE)는 null",
+    description: "주문 알림만. 나머지는 null",
   })
   orderId: string | null;
 
   @ApiProperty({
-    enum: ["ORDER", "STORE"],
-    description: "ORDER 주문 알림 / STORE 스토어 안내(정산 계좌가 바뀜 등 — 누르면 스토어 정보)",
+    enum: ["ORDER", "STORE", "STATISTICS"],
+    description:
+      "ORDER 주문 알림 / STORE 스토어 안내(정산 계좌가 바뀜 등 — 누르면 스토어 정보) / STATISTICS 주간 통계(누르면 지난주 통계)",
   })
-  category: "ORDER" | "STORE";
+  category: "ORDER" | "STORE" | "STATISTICS";
 }
 
 export class SellerNotificationListResponseDto {
@@ -149,6 +157,11 @@ export class SellerNotificationPreferenceResponseDto {
 
   @ApiProperty({ description: "밤 9시~아침 8시에는 채팅 알림 끄기. 기본 끔" })
   chatQuietNight: boolean;
+
+  @ApiProperty({
+    description: "주간 통계 알림(매주 월요일 10시, 지난주에 온 손님이 있을 때만). 기본 켬",
+  })
+  weeklySummaryEnabled: boolean;
 
   @ApiProperty({
     description:

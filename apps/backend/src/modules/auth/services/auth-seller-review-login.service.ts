@@ -23,6 +23,7 @@ import {
   buildReviewSampleOrders,
   buildReviewStoreCreateData,
   resetSampleChat,
+  resetSampleVisits,
   upsertSampleConsumer,
 } from "@apps/backend/modules/auth/utils/seller-review-sample.util";
 import { REVIEW_STORE_BUSINESS_NO } from "@apps/backend/modules/store/constants/store.constants";
@@ -78,6 +79,7 @@ export class AuthSellerReviewLoginService {
           products,
         });
         await resetSampleChat(tx, { now, store, consumerId: consumer.id });
+        await resetSampleVisits(tx, { now, storeId: store.id, products });
         await this.recordTermsAgreements(tx, seller.id);
         return seller.id;
       },

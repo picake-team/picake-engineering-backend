@@ -245,6 +245,45 @@ describe("견적 받기 상품 거르기 (integration)", () => {
     }
   });
 
+  it("사장님 목록에는 상품마다 최근 30일 조회 수가 있고, 손님 목록에는 없다 (기획 I-119)", async () => {
+    const prisma = getTestPrisma();
+    const service = await seed();
+    const product = await prisma.product.findFirstOrThrow({
+      where: { name: "예약 당일" },
+      select: { id: true, storeId: true, store: { select: { sellerId: true } } },
+    });
+    const day = 24 * 60 * 60 * 1000;
+    await prisma.storeVisit.createMany({
+      data: [
+        { kind: "PRODUCT_VIEW" as const, daysAgo: 0, slot: 3 },
+        { kind: "PRODUCT_VIEW" as const, daysAgo: 28, slot: 2 },
+        { kind: "PRODUCT_VIEW" as const, daysAgo: 31, slot: 1 },
+        { kind: "REQUEST_START" as const, daysAgo: 0, slot: 3 },
+      ].map(({ daysAgo, ...visit }) => ({
+        ...visit,
+        storeId: product.storeId,
+        productId: product.id,
+        visitorKey: "visitor",
+        createdAt: new Date(Date.now() - daysAgo * day),
+      })),
+    });
+    const user = {
+      sub: product.store.sellerId,
+      aud: "seller",
+      type: "access",
+    } as JwtVerifiedPayload;
+    const mine = await service.getProductsForSeller(
+      plainToInstance(GetSellerProductsRequestDto, { page: 1, limit: 20, sortBy: SortBy.LATEST }),
+      user,
+    );
+    const views = new Map(mine.data.map((p) => [p.name, p.recentViewCount]));
+    expect(views.get("예약 당일")).toBe(2);
+    expect(views.get("견적 당일")).toBe(0);
+
+    const customer = await service.getProductsForUser(query({ sortBy: SortBy.LATEST }));
+    expect(customer.data[0]).not.toHaveProperty("recentViewCount");
+  });
+
   it("응답에 주문 받는 방법과 추가금 여부가 있다", async () => {
     const service = await seed();
     const res = await service.getProductsForUser(query({ search: "견적 레터링" }));
