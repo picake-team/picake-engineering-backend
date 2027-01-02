@@ -12,6 +12,21 @@ import {
 
 export type UserOrderNotificationCopy = { title: string; body: string };
 
+/** 사장님이 예약을 확인하며 더한 추가 금액(기획 F-26) */
+export type UserOrderExtraPrice = {
+  totalPrice: number;
+  extraPrice: number;
+  extraPriceReason: string | null;
+};
+
+/** "추가 금액 8,000원(꽃 추가)을 더해 78,000원이에요. " — 더하지 않았으면 빈 글 */
+function extraPriceSentence(order?: UserOrderExtraPrice): string {
+  if (!order || order.extraPrice <= 0) return "";
+  const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  const reason = order.extraPriceReason ? `(${order.extraPriceReason})` : "";
+  return `추가 금액 ${won(order.extraPrice)}${reason}을 더해 ${won(order.totalPrice)}이에요. `;
+}
+
 /**
  * 구매자(USER) 주문 알림 문구. 손님 화면과 같은 낱말(가게·예약)로 쓴다(2026-12-31). 심사받은 알림톡 문구는 따로다.
  *
@@ -28,6 +43,7 @@ export type UserOrderNotificationCopy = { title: string; body: string };
  */
 export function buildUserOrderNotificationCopy(
   payload: Pick<OrderStatusTransitionPayload, "fromStatus" | "toStatus" | "source">,
+  order?: UserOrderExtraPrice,
 ): UserOrderNotificationCopy | null {
   const { toStatus } = payload;
 
@@ -41,7 +57,7 @@ export function buildUserOrderNotificationCopy(
   if (toStatus === OrderStatus.PAYMENT_PENDING) {
     return {
       title: "이제 입금해 주세요",
-      body: "가게가 예약을 확인했어요. 예약 상세에 있는 계좌로 입금해 주세요. 입금까지 남은 시간도 예약 상세에서 볼 수 있어요. 시간이 지나면 예약이 자동으로 취소될 수 있어요.",
+      body: `가게가 예약을 확인했어요. ${extraPriceSentence(order)}예약 상세에 있는 계좌로 입금해 주세요. 입금까지 남은 시간도 예약 상세에서 볼 수 있어요. 시간이 지나면 예약이 자동으로 취소될 수 있어요.`,
     };
   }
 
