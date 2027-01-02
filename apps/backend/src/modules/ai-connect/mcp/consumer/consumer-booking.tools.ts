@@ -60,13 +60,18 @@ export class ConsumerBookingTools {
         name: "list_my_bookings",
         title: "내 예약",
         description:
-          "The signed-in user's bookings on Picake(픽케이크): upcoming ones with the soonest pickup first, or past ones.",
+          "The signed-in user's bookings on Picake(픽케이크): upcoming ones with the soonest pickup first, or past ones. With booking_id, one booking in full: what was ordered, pickup time and place, price, status, what happens next, and the shop's refund rules.",
         input: {
+          booking_id: BOOKING_ID.optional(),
           past: z.boolean().optional().describe("true: picked up, canceled and past bookings."),
           page: z.number().int().min(1).optional(),
         },
         effect: AI_EFFECT.READ,
-        run: async ({ past, page = 1 }, user) => {
+        run: async ({ booking_id, past, page = 1 }, user) => {
+          if (booking_id) {
+            const order = await this.find(booking_id, user);
+            return { text: this.describe(order), targetId: order.id };
+          }
           const { data, meta } = await this.orders.getUserOrdersForUser(
             {
               page,
@@ -84,23 +89,10 @@ export class ConsumerBookingTools {
       }),
 
       defineAiTool({
-        name: "get_my_booking",
-        title: "내 예약 자세히",
-        description:
-          "One booking: what was ordered, pickup time and place, price, status, what happens next, and the shop's refund rules.",
-        input: { booking_id: BOOKING_ID },
-        effect: AI_EFFECT.READ,
-        run: async ({ booking_id }, user) => {
-          const order = await this.find(booking_id, user);
-          return { text: this.describe(order), targetId: order.id };
-        },
-      }),
-
-      defineAiTool({
         name: "change_my_booking_pickup",
         title: "픽업 시각 바꾸기",
         description:
-          "Move the pickup time of a booking the shop has not confirmed yet (예약신청). Later, ask the shop with send_message_to_shop instead.",
+          "Move the pickup time of a Picake(픽케이크) booking the shop has not confirmed yet (예약신청). Later, ask the shop with send_message_to_shop instead.",
         input: { booking_id: BOOKING_ID, pickup_at: PICKUP_AT },
         effect: AI_EFFECT.CHANGE,
         run: async ({ booking_id, pickup_at }, user) => {

@@ -143,7 +143,7 @@ function showTool(audience: AiAudience, tool: AiTool) {
       title: tool.title,
       description: tool.description,
       inputSchema: { "~standard": { ...tool.input["~standard"], jsonSchema } },
-      annotations: tool.effect,
+      annotations: { title: tool.title, ...tool.effect },
       // 로그인이 필요한 도구라는 표시. ChatGPT가 이것을 보고 연결 창을 띄운다
       _meta: { securitySchemes: [{ type: "oauth2", scopes: [audience] }] },
     },

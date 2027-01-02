@@ -16,7 +16,11 @@ import {
 } from "@apps/backend/modules/ai-connect/constants/ai-connect.constants";
 import type { AiConnectRequestDto } from "@apps/backend/modules/ai-connect/dto/ai-connect.dto";
 import { AiClientService } from "@apps/backend/modules/ai-connect/services/ai-client.service";
-import { aiAppCompany, aiAppName } from "@apps/backend/modules/ai-connect/utils/ai-app.util";
+import {
+  aiAppCompany,
+  aiAppName,
+  aiAppPurpose,
+} from "@apps/backend/modules/ai-connect/utils/ai-app.util";
 import {
   endAiConnections,
   ownerOf,
@@ -67,7 +71,7 @@ export class AiOauthService {
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code", "refresh_token"],
       code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"],
       revocation_endpoint_auth_methods_supported: ["none"],
       scopes_supported: [audience],
       client_id_metadata_document_supported: true,
@@ -93,6 +97,7 @@ export class AiOauthService {
     return {
       appName: aiAppName(app),
       company: aiAppCompany(app),
+      purpose: aiAppPurpose(app),
       host: new URL(request.redirectUri).host,
       isLocal: app === LOCAL_AI_APP,
       cancelUrl: this.redirect(audience, request, { error: "access_denied" }),
@@ -109,7 +114,8 @@ export class AiOauthService {
         app,
         clientId: request.clientId,
         redirectUri: request.redirectUri,
-        codeChallenge: request.codeChallenge,
+        // 비밀값을 미리 정해 둔 AI가 PKCE를 보내지 않았으면 빈 값(그때는 비밀값으로 확인한다)
+        codeChallenge: request.codeChallenge ?? "",
         tokens: {
           create: {
             tokenHash: hashAiToken(code),
@@ -122,12 +128,21 @@ export class AiOauthService {
     return { redirectUrl: this.redirect(audience, request, { code }) };
   }
 
-  /** 코드나 갱신표를 새 출입증으로 바꾼다(RFC 6749 4.1.3·6) */
-  async exchange(audience: AiAudience, form: Record<string, unknown>) {
+  /**
+   * 코드나 갱신표를 새 출입증으로 바꾼다(RFC 6749 4.1.3·6).
+   * 비밀값을 미리 정해 둔 AI는 비밀값(Basic 머리글이나 client_secret)이 맞아야 한다
+   */
+  async exchange(audience: AiAudience, form: Record<string, unknown>, authorization?: string) {
     const field = (name: string) => {
       const value = form[name];
       return typeof value === "string" && value ? value : null;
     };
+    const basic = readBasicAuth(authorization);
+    const clientId = basic?.clientId ?? field("client_id");
+    const isPreset = this.clients.isPreset(clientId);
+    if (isPreset && !this.clients.checkSecret(clientId!, basic?.secret ?? field("client_secret"))) {
+      throw new OAuthFailure("invalid_client", "Client authentication failed", 401);
+    }
     const resource = field("resource");
     if (resource && !this.isOurs(audience, resource)) {
       throw new OAuthFailure("invalid_target", "Unknown resource");
@@ -135,16 +150,16 @@ export class AiOauthService {
     const grant = field("grant_type");
     if (grant === "authorization_code") {
       const [code, verifier] = [field("code"), field("code_verifier")];
-      if (!code || !verifier) {
+      if (!code || (!verifier && !isPreset)) {
         throw new OAuthFailure("invalid_request", "code and code_verifier are required");
       }
-      const row = await this.take(audience, code, AiTokenKind.CODE, field("client_id"));
+      const row = await this.take(audience, code, AiTokenKind.CODE, clientId);
       const { redirectUri, codeChallenge } = row.connection;
       const givenRedirect = field("redirect_uri");
-      if (
-        !matchesChallenge(verifier, codeChallenge) ||
-        (givenRedirect && givenRedirect !== redirectUri)
-      ) {
+      const isProven = codeChallenge
+        ? !!verifier && matchesChallenge(verifier, codeChallenge)
+        : isPreset;
+      if (!isProven || (givenRedirect && givenRedirect !== redirectUri)) {
         throw new OAuthFailure("invalid_grant", "The code does not match this client");
       }
       await this.prisma.aiConnection.update({
@@ -156,7 +171,7 @@ export class AiOauthService {
     if (grant === "refresh_token") {
       const token = field("refresh_token");
       if (!token) throw new OAuthFailure("invalid_request", "refresh_token is required");
-      const row = await this.take(audience, token, AiTokenKind.REFRESH, field("client_id"));
+      const row = await this.take(audience, token, AiTokenKind.REFRESH, clientId);
       return this.issue(audience, row.connectionId);
     }
     throw new OAuthFailure("unsupported_grant_type", "Use authorization_code or refresh_token");
@@ -193,9 +208,12 @@ export class AiOauthService {
   }
 
   private async check(audience: AiAudience, request: AiConnectRequestDto): Promise<string> {
+    const hasPkce = request.codeChallenge
+      ? request.codeChallengeMethod === "S256"
+      : this.clients.isPreset(request.clientId);
     if (
       request.responseType !== "code" ||
-      request.codeChallengeMethod !== "S256" ||
+      !hasPkce ||
       (request.resource && !this.isOurs(audience, request.resource))
     ) {
       throw new BadRequestException(AI_CONNECT_MESSAGES.BAD_REQUEST);
@@ -290,6 +308,23 @@ export class AiOauthService {
     const owner = audience === AUDIENCE.SELLER ? row?.connection.seller : row?.connection.consumer;
     return owner ? row : null;
   }
+}
+
+/** `Authorization: Basic …`의 번호·비밀값(RFC 6749 2.3.1: 각각 폼 방식으로 인코딩한 뒤 base64) */
+function readBasicAuth(header: string | undefined): { clientId: string; secret: string } | null {
+  const match = header?.match(/^Basic\s+([A-Za-z0-9+/=]+)$/i);
+  if (!match) return null;
+  const decoded = Buffer.from(match[1], "base64").toString();
+  const colon = decoded.indexOf(":");
+  if (colon < 1) return null;
+  const decode = (value: string) => {
+    try {
+      return decodeURIComponent(value.replace(/\+/g, " "));
+    } catch {
+      return value;
+    }
+  };
+  return { clientId: decode(decoded.slice(0, colon)), secret: decode(decoded.slice(colon + 1)) };
 }
 
 function isAlive({ expiresAt, connection }: TokenRow): boolean {

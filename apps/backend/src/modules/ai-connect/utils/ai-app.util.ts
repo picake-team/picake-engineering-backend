@@ -25,6 +25,10 @@ export const aiAppName = (key: string): string =>
 export const aiAppCompany = (key: string): string | null =>
   AI_APPS.find((app) => app.key === key)?.company ?? null;
 
+/** 허락 화면의 "목적"을 따로 정한 AI면 그 글 */
+export const aiAppPurpose = (key: string): string | undefined =>
+  AI_APPS.find((app) => app.key === key)?.purpose;
+
 /** AI가 등록한 주소들 가운데 이번에 쓴 주소가 있는지 */
 export const hasRedirect = (registered: readonly string[], redirectUri: string): boolean =>
   registered.some((uri) => withoutLocalPort(uri) === withoutLocalPort(redirectUri));

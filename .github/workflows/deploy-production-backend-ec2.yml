@@ -169,6 +169,9 @@ jobs:
           # 새 가게·상품 주소를 네이버에 알리기(IndexNow, 기획 I-116). web 레포와 같은 값, 상용에만 둔다. 없으면 꺼진다
           INDEXNOW_KEY=${{ secrets.INDEXNOW_KEY }}
 
+          # 카카오 PlayMCP가 AI 연결(기획 I-110) 출입증을 받을 때 내는 비밀값. 같은 값을 PlayMCP 콘솔에 적는다. 없으면 PlayMCP 연결만 막힌다
+          AI_PLAYMCP_CLIENT_SECRET=${{ secrets.AI_PLAYMCP_CLIENT_SECRET }}
+
           # 디스코드 【PICAKE】운영 웹후크(견적 요청 새 요청 알림, I-46). 없으면 알림만 꺼진다. staging은 개발 채널로 보낸다
           DISCORD_WEBHOOK_URL_OPS=${{ secrets.DISCORD_WEBHOOK_URL_OPS }}
           ADMIN_ACT_AS_USERNAMES=${{ secrets.ADMIN_ACT_AS_USERNAMES }}

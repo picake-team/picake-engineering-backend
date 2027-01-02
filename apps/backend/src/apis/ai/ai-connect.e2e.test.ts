@@ -61,7 +61,7 @@ describe("AI 연결 (e2e)", () => {
       authorization_endpoint: "http://localhost:3002/ai/connect",
       token_endpoint: "http://localhost:3000/v1/ai/seller/oauth/token",
       code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
@@ -190,10 +190,91 @@ describe("AI 연결 (e2e)", () => {
       { clientId: "https://evil.example/client.json" },
       { resource: "https://evil.example/mcp" },
       { codeChallengeMethod: "plain" },
+      { codeChallenge: undefined, codeChallengeMethod: undefined },
       { responseType: "token" },
     ]) {
       const res = await approve(changed);
       expect(res.status, JSON.stringify(changed)).toBe(400);
+    }
+  });
+
+  it("카카오 PlayMCP는 미리 정한 번호·비밀값으로 잇고, 비밀값이 틀리면 출입증을 주지 않는다", async () => {
+    const { app, server, consumer } = await setup();
+    const callback = "https://playmcp.kakao.com/api/v1/applied-mcps/123/authorize/oauth:callback";
+    const connectRequest = {
+      clientId: "picake-playmcp",
+      redirectUri: callback,
+      responseType: "code",
+      state: "kakao-1",
+    };
+    const auth = await loginAs(app, "consumer", consumer.id);
+    const approve = (body: object) =>
+      request(server)
+        .post("/v1/consumer/ai-connections/approve")
+        .set("Authorization", auth)
+        .send(body);
+
+    // 서버에 비밀값이 없으면 막는다
+    delete process.env.AI_PLAYMCP_CLIENT_SECRET;
+    expect((await approve(connectRequest)).status).toBe(400);
+
+    process.env.AI_PLAYMCP_CLIENT_SECRET = "test-secret";
+    try {
+      const preview = await request(server)
+        .post("/v1/consumer/ai-connections/preview")
+        .set("Authorization", auth)
+        .send(connectRequest);
+      expect(preview.body.data).toEqual(
+        expect.objectContaining({
+          appName: "카카오 PlayMCP",
+          company: "(주)카카오(한국)",
+          purpose: expect.stringContaining("고객 문의 대응"),
+          host: "playmcp.kakao.com",
+        }),
+      );
+      // 다른 곳으로 돌려보내거나, 번호만 흉내 낸 것은 안 된다
+      expect((await approve({ ...connectRequest, redirectUri: CLAUDE_CALLBACK })).status).toBe(400);
+
+      const code = async () => {
+        const res = await approve(connectRequest);
+        return new URL(res.body.data.redirectUrl as string).searchParams.get("code")!;
+      };
+      const exchange = { grant_type: "authorization_code", redirect_uri: callback };
+      const wrong = await askToken(app, "consumer", {
+        ...exchange,
+        code: await code(),
+        client_id: "picake-playmcp",
+        client_secret: "wrong",
+      });
+      expect(wrong.status).toBe(401);
+      expect(wrong.body.error).toBe("invalid_client");
+
+      // Basic 머리글로 보내도 받는다
+      const basic = Buffer.from("picake-playmcp:test-secret").toString("base64");
+      const ok = await request(server)
+        .post("/v1/ai/consumer/oauth/token")
+        .set("Authorization", `Basic ${basic}`)
+        .type("form")
+        .send({ ...exchange, code: await code() });
+      expect(ok.status).toBe(200);
+      const text = (await callTool(app, "consumer", ok.body.access_token, "list_my_bookings")).text;
+      expect(text).toContain("예약 0건");
+
+      const renewed = await askToken(app, "consumer", {
+        grant_type: "refresh_token",
+        refresh_token: ok.body.refresh_token,
+        client_id: "picake-playmcp",
+        client_secret: "test-secret",
+      });
+      expect(renewed.status).toBe(200);
+      const noSecret = await askToken(app, "consumer", {
+        grant_type: "refresh_token",
+        refresh_token: renewed.body.refresh_token,
+        client_id: "picake-playmcp",
+      });
+      expect(noSecret.body.error).toBe("invalid_client");
+    } finally {
+      delete process.env.AI_PLAYMCP_CLIENT_SECRET;
     }
   });
 
