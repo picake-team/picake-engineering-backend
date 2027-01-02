@@ -3,6 +3,7 @@ import {
   type StoreVisitSource,
 } from "@apps/backend/infra/database/prisma/generated/client";
 import type { PrismaService } from "@apps/backend/infra/database/prisma.service";
+import { getSeoulYmd } from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
 import type { SellerVisitorInquiriesDto } from "@apps/backend/modules/statistics/seller/dto/seller-visitor-statistics.dto";
 
 /** 한 스토어의 한 기간(UTC 경계) */
@@ -61,6 +62,30 @@ export async function countStoreVisits(
     WHERE ${visitsWhere(scope)}
   `);
   return row;
+}
+
+/**
+ * 방문을 세기 시작한 날(한국 날짜), 기록이 없으면 null. 모든 스토어를 같은 날부터 세므로 남아 있는 가장 오래된 기록의
+ * 날이다(180일이 지나 지워지면 그만큼 뒤로 간다). 그날은 중간부터 세었으므로 통째로 센 날은 그다음 날부터다
+ */
+export async function findVisitCountedFrom(
+  prisma: PrismaService,
+  where: Prisma.StoreVisitWhereInput,
+): Promise<string | null> {
+  const first = await prisma.storeVisit.findFirst({
+    where,
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  });
+  return first ? getSeoulYmd(first.createdAt) : null;
+}
+
+/** 그 기간에 들어온 예약 신청 수(나중에 취소된 것도) */
+export function countReservations(
+  prisma: PrismaService,
+  { storeId, start, end }: StoreStatisticsScope,
+): Promise<number> {
+  return prisma.order.count({ where: { storeId, createdAt: { gte: start, lte: end } } });
 }
 
 /** 새 좋아요(스토어 + 상품). 눌렀다 뺀 것은 줄이 없어 세지 않는다 */

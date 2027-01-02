@@ -3,7 +3,7 @@ import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import {
   isSampleStoreBusinessNo,
-  SAMPLE_STORE_BUSINESS_NOS,
+  NOT_SAMPLE_STORE_WHERE,
 } from "@apps/backend/modules/store/constants/store.constants";
 import { StoreOwnershipUtil } from "@apps/backend/modules/store/utils/store-ownership.util";
 import {
@@ -26,10 +26,12 @@ import {
   countNewLikes,
   countProductLikes,
   countProductViews,
+  countReservations,
   countStoreVisits,
   countVisitorsByClock,
   countVisitorsByDate,
   countVisitorsBySource,
+  findVisitCountedFrom,
   summarizeChatInquiries,
   type StoreStatisticsScope,
 } from "@apps/backend/modules/statistics/seller/utils/seller-visitor-statistics-queries.util";
@@ -77,7 +79,12 @@ export class SellerVisitorStatisticsService {
     const previousStart = shiftYmd(startDate, -days);
     const previousScope = toScope(storeId, previousStart, shiftYmd(startDate, -1));
 
-    const countedFrom = await this.getCountedFrom(storeId, isSample, now);
+    // 예시 스토어의 예시 방문은 실제로 센 것이 아니라 따로 본다
+    const countedFrom =
+      (await findVisitCountedFrom(
+        this.prisma,
+        isSample ? { storeId } : { store: NOT_SAMPLE_STORE_WHERE },
+      )) ?? getSeoulYmd(now);
     const chartUnit =
       days <= SELLER_VISITOR_STATISTICS_DAILY_CHART_MAX_DAYS ? ("DAY" as const) : ("WEEK" as const);
 
@@ -99,10 +106,10 @@ export class SellerVisitorStatisticsService {
     ] = await Promise.all([
       countStoreVisits(this.prisma, scope),
       countNewLikes(this.prisma, scope),
-      this.countReservations(scope),
+      countReservations(this.prisma, scope),
       countStoreVisits(this.prisma, previousScope),
       countNewLikes(this.prisma, previousScope),
-      this.countReservations(previousScope),
+      countReservations(this.prisma, previousScope),
       countVisitorsByDate(this.prisma, scope, chartUnit),
       countVisitorsByClock(this.prisma, scope, "WEEKDAY"),
       countVisitorsByClock(this.prisma, scope, "HOUR"),
@@ -186,25 +193,6 @@ export class SellerVisitorStatisticsService {
       businessNo: true,
     });
     return { isSample: isSampleStoreBusinessNo(store.businessNo) };
-  }
-
-  private countReservations({ storeId, start, end }: StoreStatisticsScope): Promise<number> {
-    return this.prisma.order.count({ where: { storeId, createdAt: { gte: start, lte: end } } });
-  }
-
-  /**
-   * 방문을 세기 시작한 날(한국 날짜). 모든 스토어를 같은 날부터 세므로 남아 있는 가장 오래된 기록의 날이다
-   * (180일이 지나 지워지면 그만큼 뒤로 간다). 예시 스토어의 예시 방문은 실제로 센 것이 아니라 따로 본다
-   */
-  private async getCountedFrom(storeId: string, isSample: boolean, now: Date): Promise<string> {
-    const first = await this.prisma.storeVisit.findFirst({
-      where: isSample
-        ? { storeId }
-        : { store: { businessNo: { notIn: SAMPLE_STORE_BUSINESS_NOS } } },
-      orderBy: { createdAt: "asc" },
-      select: { createdAt: true },
-    });
-    return getSeoulYmd(first?.createdAt ?? now);
   }
 }
 

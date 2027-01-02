@@ -9,6 +9,9 @@ import {
 /** 사용자 웹 알림 노출 보존 기간(개월). 이 기간을 초과해 생성된 알림은 목록/미읽음 수에서 제외한다. */
 const USER_NOTIFICATION_RETENTION_MONTHS = 3;
 
+/** 판매자 알림 종류(QUOTE는 손님 알림에만) */
+export type SellerNotificationCategory = Exclude<NotificationCategory, "QUOTE">;
+
 /** 판매자 웹 알림 목록·소켓 응답에 쓰는 DTO */
 export interface SellerNotificationItemDto {
   id: string;
@@ -18,10 +21,10 @@ export interface SellerNotificationItemDto {
   body: string;
   read: boolean;
   storeId: string;
-  /** ORDER 알림만. STORE 알림(정산 계좌가 바뀜 등)은 null */
+  /** ORDER 알림만. 나머지는 null */
   orderId: string | null;
-  /** ORDER: 주문 알림 / STORE: 스토어 안내(누르면 스토어 정보, 2026-11-18) */
-  category: "ORDER" | "STORE";
+  /** ORDER: 주문 알림 / STORE: 스토어 안내(누르면 스토어 정보, 2026-11-18) / STATISTICS: 주간 통계(누르면 통계, 기획 I-119) */
+  category: SellerNotificationCategory;
 }
 
 /** 사용자 웹 알림 목록·소켓 응답에 쓰는 DTO */
@@ -50,6 +53,8 @@ export interface NotificationPreferenceDto {
   chatNotificationsEnabled: boolean;
   /** 밤 9시~아침 8시에는 채팅 알림을 보내지 않음 */
   chatQuietNight: boolean;
+  /** 주간 통계 알림(월요일 10시, 기획 I-119) */
+  weeklySummaryEnabled: boolean;
 }
 
 /** 구매자 웹 알림 설정 API 응답 (계정 단위) */
@@ -79,7 +84,7 @@ export class NotificationService {
 
   /**
    * DB 행을 판매자 알림 응답 DTO로 변환합니다.
-   * 주문 알림은 storeId·orderId가, 스토어 안내(STORE)는 storeId가 있어야 합니다.
+   * 주문 알림은 storeId·orderId가, 스토어 안내(STORE)·주간 통계(STATISTICS)는 storeId가 있어야 합니다.
    */
   private toItemDto(row: {
     id: string;
@@ -91,8 +96,8 @@ export class NotificationService {
     storeId: string | null;
     orderId: string | null;
   }): SellerNotificationItemDto {
-    const isStore = row.category === NotificationCategory.STORE;
-    if (!row.storeId || (!isStore && !row.orderId)) {
+    const isOrder = row.category === NotificationCategory.ORDER;
+    if (!row.storeId || row.category === NotificationCategory.QUOTE || (isOrder && !row.orderId)) {
       throw new Error("판매자 알림에는 storeId(주문 알림은 orderId도)가 필요합니다.");
     }
     return {
@@ -103,17 +108,17 @@ export class NotificationService {
       body: row.body,
       read: row.readAt != null,
       storeId: row.storeId,
-      orderId: isStore ? null : row.orderId,
-      category: isStore ? "STORE" : "ORDER",
+      orderId: isOrder ? row.orderId : null,
+      category: row.category,
     };
   }
 
-  /** 판매자 알림 목록·읽음·안 읽은 수에 들어가는 알림(주문 알림 + 스토어 안내) */
+  /** 판매자 알림 목록·읽음·안 읽은 수에 들어가는 알림(주문 알림 + 스토어 안내 + 주간 통계) */
   private sellerVisibleWhere(): Prisma.UserNotificationWhereInput {
     return {
       OR: [
         { category: NotificationCategory.ORDER, orderId: { not: null } },
-        { category: NotificationCategory.STORE },
+        { category: { in: [NotificationCategory.STORE, NotificationCategory.STATISTICS] } },
       ],
     };
   }
@@ -307,7 +312,7 @@ export class NotificationService {
 
   /**
    * 스토어 단위 알림 설정을 갱신합니다. 먼저 `getOrCreate`로 행을 보장한 뒤 **전달된 칸만** 씁니다.
-   * 읽은 값으로 다섯 칸을 모두 다시 쓰던 때는 두 기기(휴대폰·PC)에서 거의 같이 바꾸면 한쪽이 다른 쪽 설정을
+   * 읽은 값으로 모든 칸을 다시 쓰던 때는 두 기기(휴대폰·PC)에서 거의 같이 바꾸면 한쪽이 다른 쪽 설정을
    * 읽기 전 값으로 되돌렸다(12-23). Prisma는 undefined 칸을 건드리지 않는다
    */
   async updatePreferenceSellerWeb(
@@ -319,6 +324,7 @@ export class NotificationService {
       morningSummaryEnabled?: boolean;
       chatNotificationsEnabled?: boolean;
       chatQuietNight?: boolean;
+      weeklySummaryEnabled?: boolean;
     },
   ): Promise<NotificationPreferenceDto> {
     await this.getOrCreatePreferenceSellerWeb(userId, storeId);
@@ -336,6 +342,7 @@ export class NotificationService {
         morningSummaryEnabled: patch.morningSummaryEnabled,
         chatNotificationsEnabled: patch.chatNotificationsEnabled,
         chatQuietNight: patch.chatQuietNight,
+        weeklySummaryEnabled: patch.weeklySummaryEnabled,
       },
     });
     return this.toPreferenceDto(row);
@@ -366,18 +373,19 @@ export class NotificationService {
     return this.toItemDto(row);
   }
 
-  /** 판매자 스토어 안내(정산 계좌가 바뀜 등) 한 건을 저장합니다. 주문 알림 설정과 관계없이 남깁니다 */
+  /** 스토어 안내(정산 계좌가 바뀜 등)나 주간 통계 한 건을 저장합니다. 주문 알림 설정과 관계없이 남깁니다 */
   async createSellerWebStoreNotification(params: {
     recipientUserId: string;
     title: string;
     body: string;
     storeId: string;
+    category?: Exclude<SellerNotificationCategory, "ORDER">;
   }): Promise<SellerNotificationItemDto> {
     const row = await this.prisma.userNotification.create({
       data: {
         sellerId: params.recipientUserId,
         appSurface: NotificationAppSurface.SELLER_WEB,
-        category: NotificationCategory.STORE,
+        category: params.category ?? NotificationCategory.STORE,
         title: params.title,
         body: params.body,
         storeId: params.storeId,
@@ -579,6 +587,7 @@ export class NotificationService {
     morningSummaryEnabled: boolean;
     chatNotificationsEnabled: boolean;
     chatQuietNight: boolean;
+    weeklySummaryEnabled: boolean;
   }): NotificationPreferenceDto {
     return {
       appSurface: "SELLER_WEB",
@@ -587,6 +596,7 @@ export class NotificationService {
       morningSummaryEnabled: row.morningSummaryEnabled,
       chatNotificationsEnabled: row.chatNotificationsEnabled,
       chatQuietNight: row.chatQuietNight,
+      weeklySummaryEnabled: row.weeklySummaryEnabled,
     };
   }
 

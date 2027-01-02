@@ -1452,6 +1452,10 @@ model UserNotificationPreference {
   chatNotificationsEnabled      Boolean                @default(true) @map("chat_notifications_enabled")
   /// 밤 9시~아침 8시(서울)에는 채팅 휴대폰 알림을 보내지 않음
   chatQuietNight                Boolean                @default(false) @map("chat_quiet_night")
+  /// 주간 통계 알림(월요일 10시, 지난주에 온 손님이 있을 때만, 기획 I-119). 스토어마다 켜고 끔
+  weeklySummaryEnabled          Boolean                @default(true) @map("weekly_summary_enabled")
+  /// 주간 통계를 마지막으로 보낸 월요일(Asia/Seoul YYYY-MM-DD). 한 주에 한 번만 보내려고 둠
+  weeklySummarySentOn           String?                @map("weekly_summary_sent_on")
   updatedAt                     DateTime               @updatedAt @map("updated_at")
 
   seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
@@ -1716,6 +1720,7 @@ enum NotificationCategory {
   ORDER
   QUOTE
   STORE // 판매자 스토어 안내(정산 계좌가 바뀜 등, 2026-11-18). orderId 없음
+  STATISTICS // 판매자 주간 통계(월요일 10시, 기획 I-119). orderId 없음
 }
 
 enum OrderStatus {
