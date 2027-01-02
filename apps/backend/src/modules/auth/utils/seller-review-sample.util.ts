@@ -4,12 +4,15 @@ import {
   Prisma,
   ProductType,
   StoreBankName,
+  StoreVisitKind,
+  StoreVisitSource,
 } from "@apps/backend/infra/database/prisma/generated/client";
 import { computePaymentPendingDeadline } from "@apps/backend/modules/order/utils/order-datetime.util";
 import {
   DEMO_STORE_BUSINESS_NO,
   REVIEW_STORE_BUSINESS_NO,
 } from "@apps/backend/modules/store/constants/store.constants";
+import { storeVisitSlot } from "@apps/backend/modules/store/utils/store-visit.util";
 import { koreaCalendarYmd } from "@apps/backend/modules/order/utils/order-list-query.util";
 import { SELLER_REVIEW_SAMPLE_CONSUMER_PHONE_MARKER } from "@apps/backend/modules/auth/constants/auth.constants";
 import { CHAT_RULES_VERSION } from "@apps/backend/modules/chat/constants/chat.constants";
@@ -595,6 +598,82 @@ export async function upsertSampleConsumer(tx: Prisma.TransactionClient): Promis
     },
     select: { id: true },
   });
+}
+
+/** 둘러보기만 한 예시 손님 수: 오늘부터 13일 앞까지 날마다(통계가 "이전 7일"과 견줄 수 있게 두 주) */
+const SAMPLE_BROWSERS_BY_DAYS_AGO = [2, 2, 2, 4, 2, 2, 3, 2, 2, 1, 3, 2, 2, 1];
+const SAMPLE_BROWSE_HOURS = [12, 21, 20, 19, 22];
+const SAMPLE_VISIT_SOURCES = [
+  StoreVisitSource.LINK,
+  StoreVisitSource.HOME,
+  StoreVisitSource.LINK,
+  StoreVisitSource.SEARCH,
+  StoreVisitSource.MAP,
+  StoreVisitSource.OUTSIDE_SEARCH,
+  StoreVisitSource.LINK,
+  StoreVisitSource.SAVED,
+];
+
+type SampleVisitProduct = { id: string; productNumber: string };
+
+/**
+ * 예시 방문 만들기 값(기획 I-119). 예시 주문은 있는데 통계 "손님" 탭만 비어 보이지 않게 둔다.
+ * 예약을 보낸 손님은 예시 주문마다 한 명이고 주문한 시각이 같다. 나머지는 둘러보기만 한 손님이고, 아직 오지 않은 시각은 뺀다.
+ */
+export function buildSampleVisits(params: {
+  now: Date;
+  storeId: string;
+  products: SampleVisitProduct[];
+}): Prisma.StoreVisitCreateManyInput[] {
+  const { now, storeId, products } = params;
+  const senders = SAMPLE_ORDERS.map((order) => ({
+    at: new Date(now.getTime() - order.createdAgoHours * HOUR_MS),
+    viewed: products.filter((product) => product.productNumber === order.productNumber),
+    extra: [StoreVisitKind.REQUEST_START, StoreVisitKind.REQUEST_SENT],
+  }));
+  const browsers = SAMPLE_BROWSERS_BY_DAYS_AGO.flatMap((count, daysAgo) =>
+    Array.from({ length: count }, () => daysAgo),
+  ).map((daysAgo, i) => ({
+    at: kstAt(now, -daysAgo, SAMPLE_BROWSE_HOURS[i % SAMPLE_BROWSE_HOURS.length], i),
+    // 넷 중 하나는 스토어만 보고, 하나는 상품을 모두, 나머지는 하나만 본다
+    viewed: i % 4 === 3 ? [] : i % 4 === 0 ? products : products.slice(i % 2, (i % 2) + 1),
+    extra: [
+      ...(i % 6 === 1 ? [StoreVisitKind.REQUEST_START] : []),
+      ...(i % 7 === 2 ? [StoreVisitKind.INQUIRY_KAKAO] : []),
+      ...(i % 11 === 4 ? [StoreVisitKind.INQUIRY_PHONE] : []),
+      ...(i % 13 === 5 ? [StoreVisitKind.INQUIRY_INSTAGRAM] : []),
+    ],
+  }));
+
+  return [...senders, ...browsers]
+    .filter(({ at }) => at <= now)
+    .flatMap(({ at, viewed, extra }, i) => {
+      const visit = {
+        storeId,
+        visitorKey: `sample-${i}`,
+        slot: storeVisitSlot(at),
+        createdAt: at,
+      };
+      const source = SAMPLE_VISIT_SOURCES[i % SAMPLE_VISIT_SOURCES.length];
+      return [
+        { ...visit, kind: StoreVisitKind.STORE_VIEW, source },
+        ...viewed.map((product) => ({
+          ...visit,
+          kind: StoreVisitKind.PRODUCT_VIEW,
+          productId: product.id,
+        })),
+        ...extra.map((kind) => ({ ...visit, kind })),
+      ];
+    });
+}
+
+/** 예시 방문을 처음 모양으로 만든다(있던 방문 기록은 지운다) */
+export async function resetSampleVisits(
+  tx: Prisma.TransactionClient,
+  params: { now: Date; storeId: string; products: SampleVisitProduct[] },
+): Promise<void> {
+  await tx.storeVisit.deleteMany({ where: { storeId: params.storeId } });
+  await tx.storeVisit.createMany({ data: buildSampleVisits(params) });
 }
 
 /**

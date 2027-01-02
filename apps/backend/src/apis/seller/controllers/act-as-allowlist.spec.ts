@@ -52,6 +52,10 @@ const EXPECTED_ALLOWED = [
   "GET /seller/notifications/unread-count",
   "GET /seller/notifications/preferences",
   "GET /seller/statistics/orders/overview",
+  // 통계 화면·홈 "이번 주 통계"(기획 I-119). 숫자만 있고 손님 정보는 없다
+  "GET /seller/statistics/orders/insights",
+  "GET /seller/statistics/visitors/overview",
+  "GET /seller/statistics/visitors/summary",
   "GET /seller/stores/:storeId/chats/unread",
   "GET /seller/act-as/me",
   "POST /seller/act-as/end",

@@ -51,6 +51,23 @@ export function getSeoulYmdDaysAgo(date: Date, days: number): string {
   return getSeoulYmd(new Date(date.getTime() - days * DAY_MS));
 }
 
+const ymdToUtcMs = (ymd: string): number => Date.parse(`${ymd}T00:00:00Z`);
+
+/** 달력 날짜(YYYY-MM-DD)에 `days`일을 더한다(빼려면 음수). 시각·시간대와 상관없는 날짜 계산 */
+export function shiftYmd(ymd: string, days: number): string {
+  return new Date(ymdToUtcMs(ymd) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** 두 날짜 사이의 날 수(양 끝 포함, 같은 날이면 1) */
+export function countYmdDays(startYmd: string, endYmd: string): number {
+  return Math.round((ymdToUtcMs(endYmd) - ymdToUtcMs(startYmd)) / DAY_MS) + 1;
+}
+
+/** 그 날이 든 주의 월요일 */
+export function mondayOfYmd(ymd: string): string {
+  return shiftYmd(ymd, -((new Date(ymdToUtcMs(ymd)).getUTCDay() + 6) % 7));
+}
+
 /** `en-US` + `weekday: short` → Sun, Mon, … (로케일 고정으로 파싱 안정화) */
 const WEEKDAY_SHORT_TO_INDEX: Record<string, number> = {
   Sun: 0,
