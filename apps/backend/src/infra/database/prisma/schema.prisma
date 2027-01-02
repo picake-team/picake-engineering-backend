@@ -182,6 +182,7 @@ model Consumer {
   storeEntryRequests      StoreEntryRequest[]
   quoteRequests           QuoteRequest[]
   locationUsageLogs       LocationUsageLog[]
+  aiConnections           AiConnection[]
 
   @@index([phone])
   @@index([googleId])
@@ -519,6 +520,7 @@ model Seller {
   termsAgreements         SellerTermsAgreement[]
   segmentMemberships      SellerSegmentMembership[]
   fcmTokens               SellerFcmToken[]
+  aiConnections           AiConnection[]
 
   @@index([phone])
   @@index([googleId])
@@ -1107,6 +1109,74 @@ model AdminActAsAction {
 
   @@index([sessionId, createdAt])
   @@map("admin_act_as_actions")
+}
+
+/// 손님·사장님이 쓰는 AI 앱(Claude·ChatGPT 등)에 "내 계정으로 일해도 된다"고 허락한 것(기획 I-110). 손님 것이면 consumerId, 사장님 것이면 sellerId만 있다.
+/// 허락을 누르면 생기고, AI가 한 번만 쓰는 코드를 출입증으로 바꾸면 connectedAt을 적는다(목록에는 그때부터 보임). 끊으면 revokedAt
+model AiConnection {
+  id            String    @id @default(cuid())
+  consumerId    String?   @map("consumer_id")
+  sellerId      String?   @map("seller_id")
+  /// 어느 AI인지(`AI_APPS`의 key, 이 컴퓨터의 프로그램이면 "local"). 돌려보낼 주소로 알아낸 값 — AI가 스스로 적은 이름은 믿지 않는다
+  app           String    @db.VarChar(20)
+  /// 아래 셋은 코드를 출입증으로 바꿀 때 맞춰 본다(OAuth 2.1, PKCE)
+  clientId      String    @map("client_id") @db.VarChar(2000)
+  redirectUri   String    @map("redirect_uri") @db.VarChar(1000)
+  codeChallenge String    @map("code_challenge") @db.VarChar(128)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  connectedAt   DateTime? @map("connected_at")
+  lastUsedAt    DateTime? @map("last_used_at")
+  revokedAt     DateTime? @map("revoked_at")
+
+  consumer Consumer?    @relation(fields: [consumerId], references: [id], onDelete: Cascade)
+  seller   Seller?      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  tokens   AiToken[]
+  calls    AiToolCall[]
+
+  @@index([consumerId])
+  @@index([sellerId])
+  @@map("ai_connections")
+}
+
+enum AiTokenKind {
+  /// 허락 직후 AI에 건네는 코드. 한 번만 쓴다
+  CODE
+  /// MCP 요청에 붙이는 출입증
+  ACCESS
+  /// 새 출입증을 받는 표. 한 번만 쓰고 새것을 준다
+  REFRESH
+}
+
+/// AI 연결의 코드·출입증. 원문은 저장하지 않는다(SHA-256)
+model AiToken {
+  tokenHash    String      @id @map("token_hash") @db.VarChar(64)
+  connectionId String      @map("connection_id")
+  kind         AiTokenKind
+  expiresAt    DateTime    @map("expires_at")
+  usedAt       DateTime?   @map("used_at")
+
+  connection AiConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId])
+  @@index([expiresAt])
+  @@map("ai_tokens")
+}
+
+/// AI가 내 계정으로 한 일(무엇을·어느 것에·됐는지). 보낸 값·받은 내용은 적지 않는다. 1년 뒤 지운다
+model AiToolCall {
+  id           String   @id @default(cuid())
+  connectionId String   @map("connection_id")
+  tool         String   @db.VarChar(64)
+  /// 그 일이 다룬 상품·주문·요청·대화 등의 id
+  targetId     String?  @map("target_id") @db.VarChar(64)
+  isSuccess    Boolean  @map("is_success")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  connection AiConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId, createdAt])
+  @@index([createdAt])
+  @@map("ai_tool_calls")
 }
 
 /// 관리자 접속 기록(개인정보의 안전성 확보조치 기준 제8조): 누가·언제·어디서·누구 것을·무엇을. 1년 뒤(관리자 권한을 주고 거둔 줄은 3년 뒤) 지운다.

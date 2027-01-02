@@ -150,6 +150,8 @@ export class AuthWithdrawService {
           await this.deleteLikesAndRecentViews(tx, accountId);
           // 휴대폰 알림 기기도 지운다(사장님 탈퇴와 같게). 남겨 두면 탈퇴 뒤 관리자 환불 되돌리기 등 알림이 그 기기로 간다
           await tx.consumerFcmToken.deleteMany({ where: { consumerId: accountId } });
+          // 연결해 둔 AI와 AI가 한 일의 기록(기획 I-110)
+          await tx.aiConnection.deleteMany({ where: { consumerId: accountId } });
           await tx.userNotification.deleteMany({ where: { consumerId: accountId } });
           await tx.consumerNotificationPreference.deleteMany({ where: { consumerId: accountId } });
           // 지난 주문의 이름·번호·환불 계좌·사유는 나눠 보관하고 스토어 화면에서 안 보이게 한다(처리방침 제4조)
@@ -243,6 +245,7 @@ export class AuthWithdrawService {
           const photoUrls = await closeStoresOfWithdrawnSeller(tx, accountId, now);
           // 탈퇴한 판매자의 휴대폰으로 더 이상 푸시가 가지 않게 판매자 앱 토큰을 지움
           await tx.sellerFcmToken.deleteMany({ where: { sellerId: accountId } });
+          await tx.aiConnection.deleteMany({ where: { sellerId: accountId } });
           await tx.userNotification.deleteMany({ where: { sellerId: accountId } });
           await tx.userNotificationPreference.deleteMany({ where: { sellerId: accountId } });
           await tx.sellerSegmentMembership.deleteMany({ where: { sellerId: accountId } });

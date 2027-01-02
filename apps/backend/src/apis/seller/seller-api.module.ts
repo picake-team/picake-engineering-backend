@@ -37,6 +37,8 @@ import { ManualOrderModule } from "@apps/backend/modules/manual-order/manual-ord
 import { SellerManualOrderController } from "@apps/backend/apis/seller/controllers/manual-order.controller";
 import { SellerCalendarFeedController } from "@apps/backend/apis/seller/controllers/calendar-feed.controller";
 import { ActAsModule } from "@apps/backend/modules/act-as/act-as.module";
+import { AiConnectModule } from "@apps/backend/modules/ai-connect/ai-connect.module";
+import { SellerAiConnectionController } from "@apps/backend/apis/seller/controllers/ai-connection.controller";
 import { SellerActAsController } from "@apps/backend/apis/seller/controllers/act-as.controller";
 
 /**
@@ -65,6 +67,7 @@ import { SellerActAsController } from "@apps/backend/apis/seller/controllers/act
     ChatModule,
     ManualOrderModule,
     ActAsModule,
+    AiConnectModule,
   ],
   controllers: [
     SellerQuoteController,
@@ -87,6 +90,7 @@ import { SellerActAsController } from "@apps/backend/apis/seller/controllers/act
     SellerManualOrderController,
     SellerCalendarFeedController,
     SellerActAsController,
+    SellerAiConnectionController,
   ],
 })
 export class SellerApiModule {}

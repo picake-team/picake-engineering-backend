@@ -742,3 +742,15 @@ export class OpsAlertThrottle {
     return s ? s.lastSentAt + this.windowMs : null;
   }
 }
+
+/** 모르는 AI 앱이 계정 연결을 요청해 막음(기획 I-110) — 진짜 AI면 `AI_APPS`에 더해야 그 AI를 쓰는 사람이 연결할 수 있다 */
+export function buildAiRefusedMessage(host: string, at: Date, ctx: OpsAlertContext) {
+  return embed(ctx, {
+    title: "🤖 모르는 AI 앱이 계정 연결을 요청했어요",
+    hint: "막아 두었어요. 쓸 만한 AI면 Claude에게 \"AI 연결에 더해줘\"라고 말해 주세요",
+    fields: [{ name: "돌아갈 곳", value: plainText(host), inline: false }],
+    footer: "AI 연결 · 같은 곳은 하루 한 번만 알려요",
+    at,
+    color: "done",
+  });
+}

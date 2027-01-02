@@ -1085,17 +1085,7 @@ export class ChatService {
       },
     });
     const now = new Date();
-    // 어느 쪽이든 차단한 방의 견적 요청은 답할 수 없으므로 "견적 요청"에서 뺀다("답할 채팅"과 같은 조건)
-    const blockedConsumerIds = (
-      await this.prisma.chatThread.findMany({
-        where: {
-          shop: { storeId },
-          OR: [{ blockedByShopAt: { not: null } }, { blockedByConsumerAt: { not: null } }],
-        },
-        select: { consumerId: true },
-      })
-    ).map((t) => t.consumerId);
-    const [replyNeeded, replyNeededChats, quoteTargets] = await Promise.all([
+    const [replyNeeded, replyNeededChats, quoteRequestIds] = await Promise.all([
       this.prisma.chatThread.count({
         where: { shop: { storeId }, ...this.replyNeededWhere(now) },
       }),
@@ -1107,47 +1097,66 @@ export class ChatService {
           NOT: { lastMessagePreview: CHAT_QUOTE_PREVIEWS.REQUEST },
         },
       }),
-      // 홈 "견적 요청": 채팅방으로 받은 요청 중 아직 견적·어려워요로 답하지 않았고 받는 중인 것(판매자 카드 "견적 기다림")
-      this.prisma.quoteRequestStore.findMany({
-        where: {
-          storeId,
-          sentToAppAt: { not: null },
-          declinedAt: null,
-          quote: { is: null },
-          quoteRequest: {
-            status: QuoteRequestStatus.OPEN,
-            chosenTargetId: null,
-            deadlineAt: { gt: now },
-            ...(blockedConsumerIds.length > 0 ? { consumerId: { notIn: blockedConsumerIds } } : {}),
-          },
-        },
-        select: {
-          quoteRequestId: true,
-          quoteRequest: { select: { _count: { select: { quotes: true } } } },
-        },
-      }),
+      this.openQuoteRequestIds(storeId, now),
     ]);
-    const openRequestIds = quoteTargets
-      .filter((t) => t.quoteRequest._count.quotes < QUOTE_LIMITS.MAX_QUOTES)
-      .map((t) => t.quoteRequestId);
-    // 차단한 동안 온 요청은 "보냄"으로만 적고 카드는 넣지 않는다(postQuoteRequestCard). 차단을 풀어도 방에 열 것이 없으므로
-    // 카드가 실제로 들어간 요청만 센다 — 아니면 마감까지 열 수 없는 "견적 요청 1"이 남는다(12-23 검토)
-    const cards = openRequestIds.length
-      ? await this.prisma.chatMessage.findMany({
-          where: {
-            kind: "QUOTE_REQUEST",
-            refQuoteRequestId: { in: openRequestIds },
-            thread: { shop: { storeId } },
-          },
-          select: { refQuoteRequestId: true },
-        })
-      : [];
     return {
       unreadThreads: rows.filter((r) => isUnreadFor("SHOP", r)).length,
       replyNeeded,
       replyNeededChats,
-      quoteRequests: new Set(cards.map((c) => c.refQuoteRequestId)).size,
+      quoteRequests: quoteRequestIds.length,
     };
+  }
+
+  /**
+   * 가게가 답할 견적 요청(홈 "견적 요청"): 채팅방으로 받은 요청 중 아직 견적·어려워요로 답하지 않았고 받는 중인 것
+   * (판매자 카드 "견적 기다림"). 마감이 가까운 순
+   */
+  async openQuoteRequestIds(storeId: string, now: Date = new Date()): Promise<string[]> {
+    // 어느 쪽이든 차단한 방의 견적 요청은 답할 수 없으므로 뺀다("답할 채팅"과 같은 조건)
+    const blockedConsumerIds = (
+      await this.prisma.chatThread.findMany({
+        where: {
+          shop: { storeId },
+          OR: [{ blockedByShopAt: { not: null } }, { blockedByConsumerAt: { not: null } }],
+        },
+        select: { consumerId: true },
+      })
+    ).map((t) => t.consumerId);
+    const targets = await this.prisma.quoteRequestStore.findMany({
+      where: {
+        storeId,
+        sentToAppAt: { not: null },
+        declinedAt: null,
+        quote: { is: null },
+        quoteRequest: {
+          status: QuoteRequestStatus.OPEN,
+          chosenTargetId: null,
+          deadlineAt: { gt: now },
+          ...(blockedConsumerIds.length > 0 ? { consumerId: { notIn: blockedConsumerIds } } : {}),
+        },
+      },
+      select: {
+        quoteRequestId: true,
+        quoteRequest: { select: { _count: { select: { quotes: true } } } },
+      },
+      orderBy: { quoteRequest: { deadlineAt: "asc" } },
+    });
+    const ids = targets
+      .filter((t) => t.quoteRequest._count.quotes < QUOTE_LIMITS.MAX_QUOTES)
+      .map((t) => t.quoteRequestId);
+    if (ids.length === 0) return [];
+    // 차단한 동안 온 요청은 "보냄"으로만 적고 카드는 넣지 않는다(postQuoteRequestCard). 차단을 풀어도 방에 열 것이 없으므로
+    // 카드가 실제로 들어간 요청만 센다 — 아니면 마감까지 열 수 없는 "견적 요청 1"이 남는다(12-23 검토)
+    const cards = await this.prisma.chatMessage.findMany({
+      where: {
+        kind: "QUOTE_REQUEST",
+        refQuoteRequestId: { in: ids },
+        thread: { shop: { storeId } },
+      },
+      select: { refQuoteRequestId: true },
+    });
+    const withCard = new Set(cards.map((c) => c.refQuoteRequestId));
+    return ids.filter((id) => withCard.has(id));
   }
 
   async listForStore(
