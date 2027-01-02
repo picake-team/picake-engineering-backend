@@ -337,28 +337,39 @@ model QuoteRequest {
   onlyDesignatedStores Boolean @default(false) @map("only_designated_stores")
 
   /// 디자인 설명(레터링 포함, 500자까지). 참고 사진과 둘 중 하나는 꼭 있다
-  description  String?       @db.VarChar(500)
-  photoUrls    String[]      @default([]) @map("photo_urls")
+  description      String?        @db.VarChar(500)
+  photoUrls        String[]       @default([]) @map("photo_urls")
   /// 참고 사진마다 어디서 왔고 무엇을 따를지(기획 I-112) — photoUrls와 같은 순서·같은 개수.
   /// 한 칸: { designId: 디자인 모음 ID | null(손님 사진), parts: ("ALL"|"SHAPE"|"COLOR"|"DECORATION"|"LETTERING")[] }.
   /// 이 칸이 생기기 전 요청은 [](읽을 때 사진마다 { designId: null, parts: ["ALL"] }로 본다)
-  photoDetails Json          @default("[]") @map("photo_details")
+  photoDetails     Json           @default("[]") @map("photo_details")
   /// 고른 디자인 ID(겹치지 않게, 사진 순서대로). 요청·주문·후기를 디자인과 이을 때 쓴다
-  designIds    String[]      @default([]) @map("design_ids")
+  designIds        String[]       @default([]) @map("design_ids")
   /// 상품 화면에서 연 요청이면 그 상품(견적 받기 상품, 기획 I-01). 상품이 지워져도 요청은 남는다
-  productId    String?       @map("product_id")
-  size         QuoteCakeSize
-  quantity     Int
-  creams       QuoteCream[]  @default([])
+  productId        String?        @map("product_id")
+  /// 보낼 때 손님이 본 그 상품의 이름과 시작 값(판매가, 원). 뒤에 사장님이 상품을 고치거나 지워도 요청서는 그대로 보인다
+  /// (2027-01-02 전 요청은 비어 있다)
+  productName      String?        @map("product_name")
+  productPrice     Int?           @map("product_price")
+  /// 크기는 셋 중 하나만 있다: 정해 둔 여섯 칸(size) · 그 상품에 사장님이 적은 크기(productSizeId) · 직접 적은 크기(sizeText)
+  size             QuoteCakeSize?
+  /// 사장님이 적은 크기의 이름("1호", "2단 (아래 3호 + 위 1호)")과 값(판매가 + 크기 추가금, 원)도 보낼 때 그대로 남긴다
+  productSizeId    String?        @map("product_size_id")
+  productSizeLabel String?        @map("product_size_label")
+  productSizePrice Int?           @map("product_size_price")
+  /// "다른 크기"를 골라 손님이 직접 적은 글. 손님 글이라 설명·요청 사항처럼 끝난 요청에서는 가게에 가리고 디스코드에 보내지 않는다
+  sizeText         String?        @map("size_text") @db.VarChar(50)
+  quantity         Int
+  creams           QuoteCream[]   @default([])
   /// "직접 쓰기"로 적은 그 밖의 맛(예: 초코 시트)
-  flavorNote   String?       @map("flavor_note") @db.VarChar(30)
-  /// 예산(1개 기준, 원). 최대가 없으면 "10만원 이상"
-  budgetMin    Int           @map("budget_min")
-  budgetMax    Int?          @map("budget_max")
+  flavorNote       String?        @map("flavor_note") @db.VarChar(30)
+  /// 예산(1개 기준, 원). 둘 다 없으면 안 정함, 최소만 있으면 "N만원 이상", 최대만 있으면 "N만원까지"
+  budgetMin        Int?           @map("budget_min")
+  budgetMax        Int?           @map("budget_max")
   /// 요청 사항(알레르기·초·토퍼 등, 200자까지)
-  requestNote  String?       @map("request_note") @db.VarChar(200)
+  requestNote      String?        @map("request_note") @db.VarChar(200)
   /// 보낼 때 "받는 가게에 이름·휴대폰 번호가 전달돼요" 안내를 보고 보냈는지(11-13). true일 때만 가게 쪽에 손님 이름·휴대폰을 보여 준다
-  shareContact Boolean       @default(false) @map("share_contact")
+  shareContact     Boolean        @default(false) @map("share_contact")
 
   entry QuoteRequestEntry?
 

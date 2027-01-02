@@ -4,6 +4,8 @@ import {
   formatAreaPlace,
   formatBudget,
   formatCake,
+  formatQuoteOrderName,
+  formatSize,
   formatHour,
   formatHourRange,
   formatKstDateTime,
@@ -48,26 +50,59 @@ describe("견적 요청 문구", () => {
     ).toBe("11월 9일(월) 오후 7시 이후");
   });
 
+  const cake = {
+    productName: null,
+    productSizeLabel: null,
+    quantity: 1,
+    creams: [],
+    flavorNote: null,
+  };
+
   it("케이크 줄", () => {
-    expect(
-      formatCake({ size: "NO1", quantity: 1, creams: ["FRESH_CREAM"], flavorNote: null }),
-    ).toBe("1호 케이크 · 생크림");
-    expect(formatCake({ size: "LUNCHBOX", quantity: 10, creams: [], flavorNote: null })).toBe(
-      "도시락 케이크 10개",
+    expect(formatCake({ ...cake, size: "NO1", creams: ["FRESH_CREAM"] })).toBe(
+      "1호 케이크 · 생크림",
     );
+    expect(formatCake({ ...cake, size: "LUNCHBOX", quantity: 10 })).toBe("도시락 케이크 10개");
+    expect(formatCake({ ...cake, size: "LARGER" })).toBe("더 큰 케이크");
     expect(
       formatCake({
+        ...cake,
         size: "MINI",
-        quantity: 1,
         creams: ["BUTTER_CREAM", "CREAM_CHEESE"],
         flavorNote: "초코 시트",
       }),
     ).toBe("미니 케이크 · 버터크림·크림치즈·초코 시트");
   });
 
+  it("상품 화면에서 연 요청: 상품 이름 · 크기(사장님이 적은 크기·정해 둔 칸·직접 적은 크기)", () => {
+    const product = { ...cake, productName: "달력 레터링 케이크", size: null };
+    const tier = "2단 (아래 3호 + 위 1호)";
+    expect(formatCake({ ...product, productSizeLabel: "1호" })).toBe("달력 레터링 케이크 · 1호");
+    expect(formatCake({ ...product, productSizeLabel: tier })).toBe(`달력 레터링 케이크 · ${tier}`);
+    expect(formatCake({ ...product, size: "LARGER" })).toBe("달력 레터링 케이크 · 더 큰 크기");
+    // 직접 적은 글은 손님 글이라 이름에 넣지 않는다(디스코드·알림톡·채팅 카드에도 쓰는 이름)
+    expect(formatCake(product)).toBe("달력 레터링 케이크 · 다른 크기");
+    expect(formatCake({ ...cake, size: null })).toBe("다른 크기 케이크");
+
+    expect(formatQuoteOrderName({ ...product, productSizeLabel: "1호" })).toBe(
+      "견적 달력 레터링 케이크 · 1호",
+    );
+    expect(formatQuoteOrderName({ ...cake, size: "NO1", creams: ["FRESH_CREAM"] })).toBe(
+      "견적 1호 케이크 · 생크림",
+    );
+    expect(formatSize({ size: "NO2", productSizeLabel: null })).toBe("2호");
+  });
+
   it("예산", () => {
     expect(formatBudget({ budgetMin: 30000, budgetMax: 50000, quantity: 1 })).toBe("3만~5만원");
     expect(formatBudget({ budgetMin: 100000, budgetMax: null, quantity: 1 })).toBe("10만원 이상");
+    expect(formatBudget({ budgetMin: null, budgetMax: 50000, quantity: 1 })).toBe("5만원까지");
+    expect(formatBudget({ budgetMin: 70000, budgetMax: 100000, quantity: 1 })).toBe("7만~10만원");
+    expect(formatBudget({ budgetMin: 10_000_000, budgetMax: null, quantity: 1 })).toBe(
+      "1,000만원 이상",
+    );
+    expect(formatBudget({ budgetMin: null, budgetMax: null, quantity: 1 })).toBe("안 정했어요");
+    expect(formatBudget({ budgetMin: null, budgetMax: null, quantity: 3 })).toBe("안 정했어요");
     expect(formatBudget({ budgetMin: 30000, budgetMax: 30000, quantity: 1 })).toBe("3만원");
     expect(formatBudget({ budgetMin: 20000, budgetMax: 30000, quantity: 10 })).toBe(
       "1개 2만~3만원",

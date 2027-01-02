@@ -25,7 +25,7 @@ export function kakaoMapPinUrl(latitude: number, longitude: number): string {
 
 /**
  * 새 견적 요청 디스코드 알림(【PICAKE】운영). 운영자가 몇 시간 안에 가게에 물어봐야 해서 바로 보낸다.
- * 손님 이름·연락처·사진과 손님이 쓴 글(설명·요청 사항)은 넣지 않는다(기획 I-46 SC-45). 자세한 내용은 관리자 화면 링크로 연다.
+ * 손님 이름·연락처·사진과 손님이 쓴 글(설명·요청 사항·직접 적은 크기)은 넣지 않는다(기획 I-46 SC-45). 자세한 내용은 관리자 화면 링크로 연다.
  */
 export function buildNewQuoteRequestDiscordMessage(
   row: QuoteRequestRow,
@@ -38,6 +38,7 @@ export function buildNewQuoteRequestDiscordMessage(
       // 맛 메모는 손님이 쓴 글이라 넣지 않는다(설명·요청 사항과 같게, SC-45). 11-14부터 요청서가 묻지 않지만
       // 서버는 아직 받아서, 옛 화면·직접 보낸 요청의 글이 "케이크" 칸에 그대로 실렸다(12-22 검토)
       flavorNote: null,
+      productName: row.productName ? plain(row.productName) : null,
       areaName: row.areaName ? plain(row.areaName) : null,
       areaSido: row.areaSido ? plain(row.areaSido) : null,
       areaFullName: row.areaFullName ? plain(row.areaFullName) : null,
