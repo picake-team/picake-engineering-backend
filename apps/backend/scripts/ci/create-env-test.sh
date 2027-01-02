@@ -7,7 +7,7 @@
 #
 # 사용법:
 #   create-env-test.sh                # 통합/E2E 테스트용 (Nest 앱을 listen 없이 compile만 함)
-#   create-env-test.sh --with-server  # start:test(main.ts)로 실제 서버를 띄울 때 (PORT, CORS_ORIGIN 추가)
+#   create-env-test.sh --with-server  # start:test(main.ts)로 실제 서버를 띄울 때 (CORS_ORIGIN 추가)
 #
 # DATABASE_URL은 CI의 services.postgres 컨테이너(picake_backend_test)를 가리킨다.
 # 필요하면 DATABASE_URL 환경변수로 덮어쓸 수 있다.
@@ -41,10 +41,11 @@ DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/pica
 
 {
   echo "NODE_ENV=test"
-  # start:test(=main.ts)는 실제로 포트를 열고 CORS를 검사한다. PORT가 없으면
-  # app.listen(NaN)이 에러도 없이 조용히 멈추므로 서버를 띄울 때만 필수다.
+  # PORT가 없으면 start:test(=main.ts)의 app.listen(NaN)이 에러도 없이 조용히 멈춘다.
+  # AI 연결은 서버를 띄우지 않는 시험에서도 이 값으로 출입증 주소를 만든다.
+  echo "PORT=3000"
+  # 실제로 서버를 띄울 때만 CORS를 검사한다.
   if [ "$WITH_SERVER" = "true" ]; then
-    echo "PORT=3000"
     echo "CORS_ORIGIN=http://localhost:3001"
   fi
   cat <<EOF
