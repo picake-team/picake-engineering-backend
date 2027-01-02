@@ -42,6 +42,9 @@ export interface UserOrderAlimtalkOrderInfo {
   productId?: string | null;
   productName: string | null;
   totalPrice: number;
+  /** 사장님이 예약을 확인하며 더한 추가 금액(totalPrice에 들어 있음)과 내용 */
+  extraPrice: number;
+  extraPriceReason: string | null;
   pickupDate: Date | null;
   pickupRoadAddress: string | null;
   pickupAddress: string | null;
@@ -141,15 +144,40 @@ export function buildPaymentReminderAlimtalkPayload(
   const templateId = USER_ORDER_ALIMTALK_TEMPLATE_IDS.PAYMENT_REMINDER;
   if (!templateId) return null;
 
+  return { templateId, variables: { ...base, ...buildPaymentPendingVariables(order) } };
+}
+
+/** 입금대기 템플릿(2·2-1)이 같이 쓰는 변수: 결제금액·입금 마감·입금 계좌 */
+function buildPaymentPendingVariables(order: UserOrderAlimtalkOrderInfo): Record<string, string> {
+  return {
+    "#{결제금액}": formatPrice(order.totalPrice),
+    "#{입금마감}": formatDateTime(order.paymentPendingDeadlineAt),
+    "#{은행명}": formatBankLabel(order.storeBankName),
+    "#{계좌번호}": order.storeBankAccountNumber ?? "",
+    "#{예금주}": order.storeAccountHolderName ?? "",
+  };
+}
+
+/**
+ * 템플릿2-1 입금대기(추가 금액) 페이로드. 추가 금액을 더하지 않았거나 템플릿이 등록되지 않았으면 null.
+ * 카카오 승인 전일 수 있어, 보내는 쪽이 승인됐는지 확인하고 아니면 템플릿2(`buildUserOrderAlimtalkPayload`)를 쓴다.
+ */
+export function buildPaymentPendingExtraAlimtalkPayload(
+  payload: Pick<OrderStatusTransitionPayload, "toStatus">,
+  order: UserOrderAlimtalkOrderInfo,
+): UserOrderAlimtalkPayload | null {
+  if (payload.toStatus !== OrderStatus.PAYMENT_PENDING) return null;
+  if (order.extraPrice <= 0 || !order.extraPriceReason) return null;
+  const templateId = USER_ORDER_ALIMTALK_TEMPLATE_IDS.PAYMENT_PENDING_EXTRA;
+  const base = buildCommonVariables(order);
+  if (!templateId || !base) return null;
   return {
     templateId,
     variables: {
       ...base,
-      "#{결제금액}": formatPrice(order.totalPrice),
-      "#{입금마감}": formatDateTime(order.paymentPendingDeadlineAt),
-      "#{은행명}": formatBankLabel(order.storeBankName),
-      "#{계좌번호}": order.storeBankAccountNumber ?? "",
-      "#{예금주}": order.storeAccountHolderName ?? "",
+      ...buildPaymentPendingVariables(order),
+      "#{추가금액}": formatPrice(order.extraPrice),
+      "#{추가내용}": order.extraPriceReason,
     },
   };
 }
@@ -194,14 +222,7 @@ export function buildUserOrderAlimtalkPayload(
 
     // 템플릿2 입금대기 (판매자 예약 확인)
     case OrderStatus.PAYMENT_PENDING: {
-      return emit(T.PAYMENT_PENDING, {
-        ...base,
-        "#{결제금액}": 결제금액,
-        "#{입금마감}": formatDateTime(order.paymentPendingDeadlineAt),
-        "#{은행명}": formatBankLabel(order.storeBankName),
-        "#{계좌번호}": order.storeBankAccountNumber ?? "",
-        "#{예금주}": order.storeAccountHolderName ?? "",
-      });
+      return emit(T.PAYMENT_PENDING, { ...base, ...buildPaymentPendingVariables(order) });
     }
 
     // 템플릿3 예약확정 (판매자 확정)

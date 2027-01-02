@@ -212,6 +212,8 @@ export class OrderMapperUtil {
       orderNumber: order.orderNumber,
       totalQuantity: order.totalQuantity,
       totalPrice: order.totalPrice,
+      extraPrice: order.extraPrice,
+      extraPriceReason: order.extraPriceReason ?? null,
       // 픽업 정보
       pickupDate: order.pickupDate ?? new Date(),
       pickupAddress: order.pickupAddress ?? "",
