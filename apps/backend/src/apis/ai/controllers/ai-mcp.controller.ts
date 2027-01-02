@@ -38,7 +38,7 @@ export class AiMcpController {
     @Res() res: ExpressResponse,
   ) {
     const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
-    const caller = token ? await this.oauth.verify(audience, token) : null;
+    const caller = await this.oauth.verify(audience, token);
     if (!caller) return this.askToConnect(audience, Boolean(token), req, res);
 
     const signal = whenGone(res);

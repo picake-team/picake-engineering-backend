@@ -170,8 +170,8 @@ export class AiOauthService {
   }
 
   /** MCP 요청에 붙은 출입증 확인. 쓸 수 없으면 null */
-  async verify(audience: AiAudience, token: string): Promise<AiCaller | null> {
-    const row = await this.find(audience, token);
+  async verify(audience: AiAudience, token: string | undefined): Promise<AiCaller | null> {
+    const row = token ? await this.find(audience, token) : null;
     if (row?.kind !== AiTokenKind.ACCESS || !isAlive(row)) return null;
     const { id, consumer, seller, lastUsedAt } = row.connection;
     const now = Date.now();

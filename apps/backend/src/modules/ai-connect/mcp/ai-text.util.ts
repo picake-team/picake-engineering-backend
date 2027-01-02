@@ -60,11 +60,14 @@ export const withoutMarks = (text: string): string => text.replace(/<\/?(?:손�
 
 const ENTITIES: Record<string, string> = { nbsp: " ", lt: "<", gt: ">", quot: '"', "#39": "'" };
 
-/** 상세 설명·소식(HTML)을 줄바꿈만 남긴 글로 */
+/** 상세 설명·소식(HTML)을 줄바꿈만 남긴 글로(화면에 그리지 않고 AI가 읽는다) */
 export const htmlToText = (html: string): string =>
   html
     .replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6])>/gi, "\n")
-    .replace(/<[^>]*>?/g, "")
+    // 태그 빼기: 여는 꺾쇠로 나눈 조각마다 닫는 꺾쇠까지 버린다
+    .split("<")
+    .map((piece, i) => (i === 0 ? piece : piece.split(">").slice(1).join(">")))
+    .join("")
     .replace(/&(nbsp|lt|gt|quot|#39);/g, (_, name: string) => ENTITIES[name])
     .replace(/&amp;/g, "&")
     .replace(/\n{3,}/g, "\n\n")
