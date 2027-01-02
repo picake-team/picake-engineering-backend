@@ -77,6 +77,24 @@ describe("AI 연결 (e2e)", () => {
     });
   });
 
+  it("손님 도구는 카카오 PlayMCP 등록 기준을 지킨다(웹의 8개와 합쳐 20개까지, 표시 다섯, 서비스 이름)", async () => {
+    const { server } = await setup();
+    const { body } = await request(server).get("/v1/ai/consumer/tools");
+    expect(body.tools.length).toBeLessThanOrEqual(12);
+    for (const tool of body.tools) {
+      expect(tool.name).toMatch(/^[A-Za-z0-9_-]{1,128}$/);
+      expect(tool.description, tool.name).toContain("Picake(픽케이크)");
+      expect(tool.description.length).toBeLessThanOrEqual(1024);
+      expect(Object.keys(tool.annotations).sort(), tool.name).toEqual([
+        "destructiveHint",
+        "idempotentHint",
+        "openWorldHint",
+        "readOnlyHint",
+        "title",
+      ]);
+    }
+  });
+
   it("ChatGPT에는 도구를 불렀을 때 답 속에 로그인 안내를 넣는다", async () => {
     const { app } = await setup();
     const res = await callMcp(app, "consumer", null, "tools/call", {

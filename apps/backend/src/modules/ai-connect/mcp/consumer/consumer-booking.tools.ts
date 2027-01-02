@@ -117,7 +117,7 @@ export class ConsumerBookingTools {
         name: "cancel_my_booking",
         title: "예약 취소하기",
         description:
-          "Cancel a booking the user has not paid for yet. It cannot be undone and the shop is told at once. A paid booking is canceled on the Picake page, because the user enters a refund account there.",
+          "Cancel a Picake(픽케이크) booking the user has not paid for yet. It cannot be undone and the shop is told at once. A paid booking is canceled on the Picake page, because the user enters a refund account there.",
         input: {
           booking_id: BOOKING_ID,
           reason: z.string().min(1).max(2000).describe("The user's reason. The shop reads it."),
