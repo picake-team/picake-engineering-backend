@@ -94,6 +94,10 @@ describe("추가 금액이 있는 입금 안내", () => {
     const body = push.sendOrderPush.mock.calls[0][0].body;
     expect(body).toContain("추가 금액 8,000원(꽃 추가)을 더해 78,000원이에요.");
     expect(notifications.createUserWebOrderNotification.mock.calls[0][0].body).toBe(body);
+    // 승인을 묻는 일이 오래 걸려도 앱 알림은 먼저 간다
+    expect(push.sendOrderPush.mock.invocationCallOrder[0]).toBeLessThan(
+      alimtalk.isTemplateApproved.mock.invocationCallOrder[0],
+    );
   });
 
   it("승인 전이면 지금 입금 안내로 한 번만 보내고 결제금액은 더한 금액이다", async () => {

@@ -350,12 +350,6 @@ export class NotificationOrderDispatchService {
       if (!order) return;
 
       const copy = buildUserOrderNotificationCopy(payload, order);
-      const alimtalk = await this.pickUserOrderAlimtalk(
-        payload,
-        this.toAlimtalkOrderInfo(order, payload.orderId),
-      );
-      if (!copy && !alimtalk) return;
-
       if (copy) {
         const item = await this.notificationService.createUserWebOrderNotification({
           recipientUserId: order.consumerId,
@@ -378,6 +372,11 @@ export class NotificationOrderDispatchService {
         }
       }
 
+      // 앱 알림을 먼저 보낸다 — 새 템플릿이 승인됐는지 솔라피에 묻는 동안 앱 알림까지 늦어지지 않게
+      const alimtalk = await this.pickUserOrderAlimtalk(
+        payload,
+        this.toAlimtalkOrderInfo(order, payload.orderId),
+      );
       if (alimtalk) {
         const recipientPhone = order.reservationPhone ?? order.consumer.phone;
         if (recipientPhone) {
