@@ -252,7 +252,7 @@ export class OrderResponseDto extends PickupAddressDto {
 
   @ApiProperty({
     description:
-      "주문 조회 시점 스토어에 등록된 환불·취소 규정(스토어 `refund_cancellation_policy` JSON과 동일 구조). 주문 생성 시점 스냅샷이 아닙니다.",
+      "예약할 때 남긴 스토어의 환불·취소 규정(스토어 `refund_cancellation_policy` JSON과 동일 구조). 예약 뒤 가게가 규정을 바꿔도 그대로입니다.",
     type: RefundCancellationPolicyDto,
     example: SWAGGER_EXAMPLES.ORDER_DATA.storeRefundCancellationPolicy,
   })

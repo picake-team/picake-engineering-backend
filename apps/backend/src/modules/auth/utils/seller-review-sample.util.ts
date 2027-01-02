@@ -84,11 +84,12 @@ export function buildReviewStoreCreateData(sellerId: string): Prisma.StoreUnchec
     accountHolderName: "픽케이크",
     standardOpenTime: "10:00",
     standardCloseTime: "20:00",
+    // 판매자 화면의 "3일 전까지 전액 환불" 카드와 같은 글: 스토어 수정을 열면 그 카드가 골라져 있게
     refundCancellationPolicy: {
       rules: [
-        { daysBeforePickup: 3, refundDescription: "결제 금액 전액 환불" },
-        { daysBeforePickup: 1, refundDescription: "결제 금액의 50% 환불" },
-        { daysBeforePickup: 0, refundDescription: "환불 불가" },
+        { daysBeforePickup: 3, refundDescription: "이날까지 취소하면 전액 환불" },
+        { daysBeforePickup: 2, refundDescription: "이날까지 취소하면 50% 환불" },
+        { daysBeforePickup: 1, refundDescription: "이날부터는 제작을 시작해 환불이 어려워요" },
       ],
     },
   };
@@ -530,6 +531,8 @@ export function buildReviewSampleOrders(params: {
     };
 
     if (spec.status === OrderStatus.CANCEL_REFUND_PENDING) {
+      // 환불 창의 "픽업 n일 전에 취소했어요"(규정과 견주는 날짜)
+      order.canceledAt = new Date(now.getTime() - 2 * HOUR_MS);
       order.refundRequestReason = "픽업 날짜에 일정이 생겼어요";
       order.refundBankName = StoreBankName.KAKAO_BANK;
       order.refundBankAccountNumber = encryptBankAccountNumber("0000-00-0000000");
