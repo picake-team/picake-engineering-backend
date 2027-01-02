@@ -374,14 +374,17 @@ export class NotificationService {
   }
 
   /** 스토어 안내(정산 계좌가 바뀜 등)나 주간 통계 한 건을 저장합니다. 주문 알림 설정과 관계없이 남깁니다 */
-  async createSellerWebStoreNotification(params: {
-    recipientUserId: string;
-    title: string;
-    body: string;
-    storeId: string;
-    category?: Exclude<SellerNotificationCategory, "ORDER">;
-  }): Promise<SellerNotificationItemDto> {
-    const row = await this.prisma.userNotification.create({
+  async createSellerWebStoreNotification(
+    params: {
+      recipientUserId: string;
+      title: string;
+      body: string;
+      storeId: string;
+      category?: Exclude<SellerNotificationCategory, "ORDER">;
+    },
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<SellerNotificationItemDto> {
+    const row = await db.userNotification.create({
       data: {
         sellerId: params.recipientUserId,
         appSurface: NotificationAppSurface.SELLER_WEB,

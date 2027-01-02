@@ -3,7 +3,10 @@ import { ConfigService } from "@nestjs/config";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
 import { SentryUtil } from "@apps/backend/common/utils/sentry.util";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
-import { StoreVisitKind } from "@apps/backend/infra/database/prisma/generated/client";
+import {
+  StoreVisitKind,
+  StoreVisitSource,
+} from "@apps/backend/infra/database/prisma/generated/client";
 import { PRODUCT_ERROR_MESSAGES } from "@apps/backend/modules/product/constants/product.constants";
 import {
   CUSTOMER_VIEWABLE_STORE_WHERE,
@@ -62,7 +65,7 @@ export class StoreVisitService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** 180일 지난 기록을 지운다. 실패해도 던지지 않는다. @returns 지운 줄 수 */
+  /** 190일 지난 기록을 지운다. 실패해도 던지지 않는다. @returns 지운 줄 수 */
   async deleteExpiredVisits(now: Date = new Date()): Promise<number> {
     try {
       const { count } = await this.prisma.storeVisit.deleteMany({
@@ -116,20 +119,21 @@ export class StoreVisitService implements OnModuleInit, OnModuleDestroy {
       if (!product) throw new NotFoundException(PRODUCT_ERROR_MESSAGES.NOT_FOUND);
     }
 
-    await this.prisma.storeVisit.createMany({
-      data: [
-        {
-          storeId,
-          visitorKey,
-          kind: dto.kind,
-          productId: dto.productId ?? "",
-          source: dto.source ?? null,
-          slot: storeVisitSlot(now),
-          createdAt: now,
-        },
-      ],
+    const visit = {
+      storeId,
+      visitorKey,
+      kind: dto.kind,
+      productId: dto.productId ?? "",
+      slot: storeVisitSlot(now),
+    };
+    const { count } = await this.prisma.storeVisit.createMany({
+      data: [{ ...visit, source: dto.source ?? null, createdAt: now }],
       skipDuplicates: true,
     });
+    // 홈에서 본 지 30분 안에 사장님 링크로 또 왔으면 링크로 온 손님이다
+    if (count === 0 && dto.source === StoreVisitSource.LINK) {
+      await this.prisma.storeVisit.updateMany({ where: visit, data: { source: dto.source } });
+    }
   }
 
   private async isOwnPerson(
@@ -155,7 +159,7 @@ export class StoreVisitService implements OnModuleInit, OnModuleDestroy {
       this.prisma.storeVisit.upsert({
         where: { storeId_visitorKey_kind_productId_slot: mark },
         create: { ...mark, createdAt: now },
-        // 표시는 마지막으로 본 날부터 180일 남는다
+        // 표시는 마지막으로 본 날부터 190일 남는다
         update: { createdAt: now },
       }),
     ]);

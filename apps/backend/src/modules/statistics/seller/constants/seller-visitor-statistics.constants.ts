@@ -16,3 +16,10 @@ export const SELLER_VISITOR_STATISTICS_SOURCES: StoreVisitSource[] = [
   StoreVisitSource.SAVED,
   StoreVisitSource.OTHER,
 ];
+
+/**
+ * 채팅 답장까지 걸린 시간을 재는 기준(시간). QUIET만큼 조용하다가 손님이 보낸 글을 새로 말을 건 것으로 보고,
+ * 그 글부터 MAX 안에 온 첫 답장까지 잰다. 답장을 받고 보낸 "감사합니다"가, 며칠 뒤 사장님이 다른 일로 보낸 글까지
+ * 기다린 것으로 세어지지 않게 한다
+ */
+export const SELLER_VISITOR_STATISTICS_CHAT_REPLY_HOURS = { QUIET: 12, MAX: 24 } as const;

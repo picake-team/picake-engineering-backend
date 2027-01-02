@@ -201,6 +201,21 @@ describe("SellerWeeklySummaryService (integration)", () => {
     expect(await t.prisma.userNotification.count()).toBe(0);
   });
 
+  it("알림을 남기다 실패하면 보낸 것으로 적지 않아 다음 번에 다시 보낸다", async () => {
+    const t = setup();
+    await t.countedFrom();
+    const { store } = await t.sellerWithStore();
+    await t.visit(store.id, "a", kst("13"));
+    vi.spyOn(t.notifications, "createSellerWebStoreNotification").mockRejectedValueOnce(
+      new Error("DB가 잠깐 답하지 않음"),
+    );
+
+    expect(await t.service.runOnce(MONDAY_10)).toEqual({ sentStores: 0 });
+    expect(t.sendToSeller).not.toHaveBeenCalled();
+    expect(await t.service.runOnce(kst("18", "10:10"))).toEqual({ sentStores: 1 });
+    expect(await t.prisma.userNotification.count()).toBe(1);
+  });
+
   it("스토어가 둘이면 휴대폰 알림 제목에만 스토어 이름을 붙이고, 하나가 실패해도 나머지는 보낸다", async () => {
     const t = setup();
     await t.countedFrom();

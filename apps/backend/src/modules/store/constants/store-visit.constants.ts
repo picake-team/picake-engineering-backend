@@ -1,7 +1,10 @@
 import { StoreVisitKind } from "@apps/backend/infra/database/prisma/generated/client";
 
-/** 방문 기록을 두는 기간(일): 통계의 "최근 90일"과 견주는 그 앞 90일. 지나면 지운다(최소 수집) */
-export const STORE_VISIT_RETENTION_DAYS = 180;
+/**
+ * 방문 기록을 두는 기간(일): 통계의 "최근 90일"과 견주는 그 앞 90일에, 통째로 남은 날인지 알아볼 열흘. 지나면 지운다(최소 수집).
+ * 꼭 180일이면 가장 오래된 날이 하루 동안 조금씩 지워져, 저녁에는 앞 90일 숫자가 사라졌다
+ */
+export const STORE_VISIT_RETENTION_DAYS = 190;
 
 /** 같은 기기가 같은 일을 이 시간 칸 안에 다시 하면 한 번으로 센다(새로고침·뒤로 가기) */
 export const STORE_VISIT_SLOT_MS = 30 * 60 * 1000;

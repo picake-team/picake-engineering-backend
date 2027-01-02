@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
 import {
@@ -36,6 +36,7 @@ import {
   type StoreStatisticsScope,
 } from "@apps/backend/modules/statistics/seller/utils/seller-visitor-statistics-queries.util";
 import {
+  assertStatisticsPeriod,
   countYmdDays,
   getSeoulYmd,
   kstYmdRangeToUtcBounds,
@@ -72,7 +73,7 @@ export class SellerVisitorStatisticsService {
     now: Date = new Date(),
   ): Promise<SellerVisitorOverviewResponseDto> {
     const { storeId, startDate, endDate } = query;
-    const { isSample } = await this.verify(query, user);
+    const { isSample } = await this.verify(query, user, now);
 
     const days = countYmdDays(startDate, endDate);
     const scope = toScope(storeId, startDate, endDate);
@@ -185,10 +186,9 @@ export class SellerVisitorStatisticsService {
   private async verify(
     { storeId, startDate, endDate }: SellerOrderStatisticsOverviewRequestDto,
     user: JwtVerifiedPayload,
+    now?: Date,
   ): Promise<{ isSample: boolean }> {
-    if (startDate > endDate) {
-      throw new BadRequestException("startDate는 endDate보다 이전이어야 합니다.");
-    }
+    assertStatisticsPeriod(startDate, endDate, now);
     const store = await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub, {
       businessNo: true,
     });

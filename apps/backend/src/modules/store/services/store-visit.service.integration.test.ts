@@ -53,6 +53,24 @@ describe("StoreVisitService (integration)", () => {
     );
   });
 
+  it("다른 길로 본 지 30분 안에 사장님 링크로 또 오면 링크로 온 것으로 고치고, 거꾸로는 고치지 않는다", async () => {
+    const { store, product, service, rows } = await setup();
+    const view = { visitorKey: randomUUID(), kind: "STORE_VIEW" } as const;
+    await service.recordVisit(store.id, { ...view, source: "HOME" }, {}, at("10:00:00"));
+    await service.recordVisit(
+      store.id,
+      { ...view, kind: "PRODUCT_VIEW", productId: product.id, source: "HOME" },
+      {},
+      at("10:01:00"),
+    );
+    await service.recordVisit(store.id, { ...view, source: "LINK" }, {}, at("10:10:00"));
+    await service.recordVisit(store.id, { ...view, source: "SEARCH" }, {}, at("10:20:00"));
+    expect((await rows()).map((row) => [row.kind, row.source])).toEqual([
+      ["STORE_VIEW", "LINK"],
+      ["PRODUCT_VIEW", "HOME"],
+    ]);
+  });
+
   it("같은 요청이 한꺼번에 와도 한 줄이다", async () => {
     const { store, service, rows } = await setup();
     const dto = { visitorKey: randomUUID(), kind: "STORE_VIEW" } as const;
@@ -137,12 +155,12 @@ describe("StoreVisitService (integration)", () => {
     expect((await rows()).map((row) => row.kind)).toEqual(["OWN_DEVICE"]);
   });
 
-  it("180일 지난 기록은 지운다", async () => {
+  it("190일 지난 기록은 지운다", async () => {
     const { store, service, rows } = await setup();
     const now = new Date();
     const view = () => ({ visitorKey: randomUUID(), kind: "STORE_VIEW" }) as const;
-    await service.recordVisit(store.id, view(), {}, new Date(now.getTime() - 181 * DAY));
-    await service.recordVisit(store.id, view(), {}, new Date(now.getTime() - 179 * DAY));
+    await service.recordVisit(store.id, view(), {}, new Date(now.getTime() - 191 * DAY));
+    await service.recordVisit(store.id, view(), {}, new Date(now.getTime() - 189 * DAY));
     expect(await service.deleteExpiredVisits(now)).toBe(1);
     expect(await rows()).toHaveLength(1);
   });

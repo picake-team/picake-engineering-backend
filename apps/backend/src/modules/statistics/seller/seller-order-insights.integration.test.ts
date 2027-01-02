@@ -166,10 +166,14 @@ describe("SellerOrderInsightsService (integration)", () => {
     expect(cancels).toEqual({ customer: 2, unpaid: 2, seller: 2, unconfirmed: 1 });
   });
 
-  it("견적: 기간에 받은 요청이 어디까지 갔는지", async () => {
+  it("견적: 기간에 받은 요청이 어디까지 갔는지. 사장님께 보이지 않은 요청(차단한 손님)은 세지 않는다", async () => {
     const { prisma, store, product, order, insights } = await setup();
     const consumer = await createTestConsumer(prisma);
-    const ask = async (createdAt: Date, quoted: boolean) => {
+    const shop = await prisma.shop.create({ data: { storeId: store.id, name: store.name } });
+    const thread = await prisma.chatThread.create({
+      data: { consumerId: consumer.id, shopId: shop.id },
+    });
+    const ask = async (createdAt: Date, quoted: boolean, arrived = true) => {
       const request = await prisma.quoteRequest.create({
         data: {
           consumerId: consumer.id,
@@ -183,6 +187,18 @@ describe("SellerOrderInsightsService (integration)", () => {
         },
         include: { stores: true },
       });
+      if (arrived) {
+        await prisma.chatMessage.create({
+          data: {
+            threadId: thread.id,
+            clientId: request.id,
+            sender: "CONSUMER",
+            kind: "QUOTE_REQUEST",
+            refQuoteRequestId: request.id,
+            createdAt,
+          },
+        });
+      }
       if (!quoted) return null;
       return prisma.quote.create({
         data: {
@@ -195,6 +211,7 @@ describe("SellerOrderInsightsService (integration)", () => {
       });
     };
     await ask(kst("2027-01-12"), false);
+    await ask(kst("2027-01-12"), false, false);
     await ask(kst("2027-01-12"), true);
     const quote = await ask(kst("2027-01-13"), true);
     await ask(kst("2027-01-10"), true); // 기간 앞

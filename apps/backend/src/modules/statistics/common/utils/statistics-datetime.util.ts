@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import {
   koreaCalendarDayEndUtc,
   koreaCalendarDayStartUtc,
@@ -66,6 +67,23 @@ export function countYmdDays(startYmd: string, endYmd: string): number {
 /** 그 날이 든 주의 월요일 */
 export function mondayOfYmd(ymd: string): string {
   return shiftYmd(ymd, -((new Date(ymdToUtcMs(ymd)).getUTCDay() + 6) % 7));
+}
+
+/**
+ * 사장님 통계로 볼 수 있는 기간인지. 2000년부터 한 해 뒤까지만 받는다 — 9999년 같은 날짜는 하루 더한 값이
+ * 날짜가 아니게 되어, 날마다 막대를 만드는 반복이 끝나지 않고 서버가 멈춘다(2027-01-02 검토)
+ */
+export function assertStatisticsPeriod(
+  startYmd: string,
+  endYmd: string,
+  now: Date = new Date(),
+): void {
+  if (startYmd > endYmd) {
+    throw new BadRequestException("startDate는 endDate보다 이전이어야 합니다.");
+  }
+  if (startYmd < "2000-01-01" || endYmd > shiftYmd(getSeoulYmd(now), 366)) {
+    throw new BadRequestException("통계를 볼 수 없는 기간입니다.");
+  }
 }
 
 /** `en-US` + `weekday: short` → Sun, Mon, … (로케일 고정으로 파싱 안정화) */

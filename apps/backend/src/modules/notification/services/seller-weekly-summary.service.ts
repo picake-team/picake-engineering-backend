@@ -4,6 +4,7 @@ import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import {
   NotificationAppSurface,
   NotificationCategory,
+  Prisma,
 } from "@apps/backend/infra/database/prisma/generated/client";
 import { kstClock } from "@apps/backend/common/utils/kst-clock.util";
 import { LoggerUtil } from "@apps/backend/common/utils/logger.util";
@@ -110,7 +111,7 @@ export class SellerWeeklySummaryService implements OnModuleInit, OnModuleDestroy
     return { sentStores };
   }
 
-  /** 지난주에 방문 기록이 있는 스토어. 세기 시작한 주는 일부만 세어 적게 보이므로 그다음 주부터 보낸다 */
+  /** 지난주에 방문 기록이 있고 아직 보내지 않은 스토어. 세기 시작한 주는 일부만 세어 적게 보이므로 그다음 주부터 보낸다 */
   private async findStores(monday: string): Promise<WeeklySummaryStore[]> {
     const lastMonday = shiftYmd(monday, -7);
     const countedFrom = await findVisitCountedFrom(this.prisma, { store: NOT_SAMPLE_STORE_WHERE });
@@ -122,6 +123,13 @@ export class SellerWeeklySummaryService implements OnModuleInit, OnModuleDestroy
         // 예시 데이터 가게와 정지·탈퇴한 사장님에게는 보내지 않는다
         ...CUSTOMER_LISTED_STORE_WHERE,
         visits: { some: { createdAt: { gte: start, lte: end } } },
+        // 꺼 두었거나 오늘 이미 보낸 스토어
+        notificationPreferences: {
+          none: {
+            appSurface: NotificationAppSurface.SELLER_WEB,
+            OR: [{ weeklySummaryEnabled: false }, { weeklySummarySentOn: monday }],
+          },
+        },
       },
       select: { id: true, name: true, sellerId: true },
     });
@@ -130,8 +138,6 @@ export class SellerWeeklySummaryService implements OnModuleInit, OnModuleDestroy
   /** 한 스토어가 실패해도 다음 스토어로 넘어간다 */
   private async sendToStore(store: WeeklySummaryStore, monday: string): Promise<boolean> {
     try {
-      if (!(await this.claimWeek(store, monday))) return false;
-
       const startDate = shiftYmd(monday, -7);
       const endDate = shiftYmd(monday, -1);
       const scope = { storeId: store.id, ...kstYmdRangeToUtcBounds(startDate, endDate) };
@@ -147,12 +153,22 @@ export class SellerWeeklySummaryService implements OnModuleInit, OnModuleDestroy
       if (visitors === 0) return false;
 
       const copy = buildWeeklySummaryCopy({ visitors, productViews, newLikes, reservations });
-      const item = await this.notificationService.createSellerWebStoreNotification({
-        recipientUserId: store.sellerId,
-        storeId: store.id,
-        category: NotificationCategory.STATISTICS,
-        ...copy,
-      });
+      await this.notificationService.getOrCreatePreferenceSellerWeb(store.sellerId, store.id);
+      // 보냈다고 적는 것과 알림을 함께 남긴다. 사이에 실패하거나 서버가 꺼지면 둘 다 없던 일이 되어 5분 뒤 다시 보낸다
+      const item = await this.prisma.$transaction(async (tx) =>
+        (await this.claimWeek(tx, store, monday))
+          ? this.notificationService.createSellerWebStoreNotification(
+              {
+                recipientUserId: store.sellerId,
+                storeId: store.id,
+                category: NotificationCategory.STATISTICS,
+                ...copy,
+              },
+              tx,
+            )
+          : null,
+      );
+      if (!item) return false;
       this.gateway.emitSellerNotification(store.sellerId, item);
       await this.sellerPush.sendToSeller({
         sellerId: store.sellerId,
@@ -172,10 +188,13 @@ export class SellerWeeklySummaryService implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  /** 켜 둔 스토어면 보낸 월요일을 먼저 적는다. 이미 적혀 있으면(다시 돌거나 서버가 동시에 돌아도) false */
-  private async claimWeek(store: WeeklySummaryStore, monday: string): Promise<boolean> {
-    await this.notificationService.getOrCreatePreferenceSellerWeb(store.sellerId, store.id);
-    const claimed = await this.prisma.userNotificationPreference.updateMany({
+  /** 켜 둔 스토어면 보낸 월요일을 적는다. 이미 적혀 있으면(서버가 동시에 돌아도) false */
+  private async claimWeek(
+    tx: Prisma.TransactionClient,
+    store: WeeklySummaryStore,
+    monday: string,
+  ): Promise<boolean> {
+    const claimed = await tx.userNotificationPreference.updateMany({
       where: {
         sellerId: store.sellerId,
         storeId: store.id,

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { OrderStatus, Prisma } from "@apps/backend/infra/database/prisma/generated/client";
 import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types";
@@ -16,7 +16,10 @@ import {
   countLeadDays,
   listProductPicks,
 } from "@apps/backend/modules/statistics/seller/utils/seller-order-insights.util";
-import { kstYmdRangeToUtcBounds } from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
+import {
+  assertStatisticsPeriod,
+  kstYmdRangeToUtcBounds,
+} from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
 
 const CANCELED_STATUSES: OrderStatus[] = [
   OrderStatus.CANCEL_COMPLETED,
@@ -38,9 +41,7 @@ export class SellerOrderInsightsService {
     user: JwtVerifiedPayload,
   ): Promise<SellerOrderInsightsResponseDto> {
     const { storeId, startDate, endDate } = query;
-    if (startDate > endDate) {
-      throw new BadRequestException("startDate는 endDate보다 이전이어야 합니다.");
-    }
+    assertStatisticsPeriod(startDate, endDate);
     await StoreOwnershipUtil.verifyStoreOwnership(this.prisma, storeId, user.sub);
 
     const { start, end } = kstYmdRangeToUtcBounds(startDate, endDate);
@@ -100,19 +101,35 @@ export class SellerOrderInsightsService {
     return { customers: consumerIds.length, returningCustomers: returning.length };
   }
 
+  /** 사장님이 받은 요청만: 채팅방에 요청서가 들어왔거나 견적을 보낸 것(서로 차단한 손님의 요청은 사장님께 보이지 않는다) */
   private async countQuotes(
     storeId: string,
     createdAt: Prisma.DateTimeFilter,
   ): Promise<SellerOrderQuoteStatDto> {
-    const received: Prisma.QuoteRequestStoreWhereInput = { storeId, createdAt };
-    const [all, sent, reserved] = await Promise.all([
-      this.prisma.quoteRequestStore.count({ where: received }),
-      this.prisma.quoteRequestStore.count({ where: { ...received, quote: { isNot: null } } }),
-      this.prisma.quoteRequestStore.count({
-        where: { ...received, quote: { is: { orders: { some: {} } } } },
-      }),
-    ]);
-    return { received: all, sent, reserved };
+    const targets = await this.prisma.quoteRequestStore.findMany({
+      where: { storeId, createdAt },
+      select: {
+        quoteRequestId: true,
+        quote: { select: { _count: { select: { orders: true } } } },
+      },
+    });
+    const cards = await this.prisma.chatMessage.findMany({
+      where: {
+        kind: "QUOTE_REQUEST",
+        refQuoteRequestId: { in: targets.map((target) => target.quoteRequestId) },
+        thread: { shop: { storeId } },
+      },
+      select: { refQuoteRequestId: true },
+    });
+    const arrived = new Set(cards.map((card) => card.refQuoteRequestId));
+    const quotes = targets.flatMap(({ quote }) => quote ?? []);
+    return {
+      received:
+        quotes.length +
+        targets.filter(({ quote, quoteRequestId }) => !quote && arrived.has(quoteRequestId)).length,
+      sent: quotes.length,
+      reserved: quotes.filter((quote) => quote._count.orders > 0).length,
+    };
   }
 
   private async countCancels(

@@ -65,6 +65,33 @@ describe("SellerVisitorStatisticsService (integration)", () => {
     return { prisma, seller, store, strawberry, choco, service, user, visit, overview };
   }
 
+  /** 손님마다 채팅방 하나에 글을 넣는다 */
+  async function setupChat({ prisma, store }: Awaited<ReturnType<typeof setup>>) {
+    const shop = await prisma.shop.create({ data: { storeId: store.id, name: store.name } });
+    return async (
+      messages: [
+        sender: Prisma.ChatMessageCreateManyInput["sender"],
+        createdAt: Date,
+        kind?: Prisma.ChatMessageCreateManyInput["kind"],
+      ][],
+    ) => {
+      const consumer = await createTestConsumer(prisma);
+      const thread = await prisma.chatThread.create({
+        data: { consumerId: consumer.id, shopId: shop.id },
+      });
+      await prisma.chatMessage.createMany({
+        data: messages.map(([sender, createdAt, kind = "TEXT"], index) => ({
+          threadId: thread.id,
+          clientId: `m-${index}`,
+          sender,
+          kind,
+          text: "글",
+          createdAt,
+        })),
+      });
+    };
+  }
+
   async function seedWeek(t: Awaited<ReturnType<typeof setup>>) {
     const { visit, strawberry, choco } = t;
     // 세기 시작한 날(앞 기간보다 앞)
@@ -205,42 +232,22 @@ describe("SellerVisitorStatisticsService (integration)", () => {
 
   it("문의한 손님과 채팅 답장까지 걸린 시간(가운데 값)", async () => {
     const t = await setup();
-    const { prisma, store } = t;
     await seedWeek(t);
-    const shop = await prisma.shop.create({ data: { storeId: store.id, name: store.name } });
-    let clientId = 0;
-    const talk = async (
-      messages: [Prisma.ChatMessageCreateManyInput["sender"], string, string?][],
-    ) => {
-      const consumer = await createTestConsumer(prisma);
-      const thread = await prisma.chatThread.create({
-        data: { consumerId: consumer.id, shopId: shop.id },
-      });
-      await prisma.chatMessage.createMany({
-        data: messages.map(([sender, time, kind]) => ({
-          threadId: thread.id,
-          clientId: `m-${++clientId}`,
-          sender,
-          kind: (kind ?? "TEXT") as Prisma.ChatMessageCreateManyInput["kind"],
-          text: "글",
-          createdAt: kst("14", time),
-        })),
-      });
-    };
+    const talk = await setupChat(t);
     // 이어 쓴 두 글은 처음 글부터 12분. 답을 못 받은 마지막 글은 시간에 넣지 않는다
     await talk([
-      ["CONSUMER", "10:00"],
-      ["CONSUMER", "10:01"],
-      ["SHOP", "10:12"],
-      ["CONSUMER", "11:00"],
+      ["CONSUMER", kst("14", "10:00")],
+      ["CONSUMER", kst("14", "10:01")],
+      ["SHOP", kst("14", "10:12")],
+      ["CONSUMER", kst("14", "11:00")],
     ]);
     // 견적 카드도 답이다(30분)
     await talk([
-      ["CONSUMER", "10:00"],
-      ["SHOP", "10:30", "QUOTE"],
+      ["CONSUMER", kst("14", "10:00")],
+      ["SHOP", kst("14", "10:30"), "QUOTE"],
     ]);
     // 카드만 보낸 손님은 물어본 것이 아니다
-    await talk([["CONSUMER", "10:00", "QUOTE_REQUEST"]]);
+    await talk([["CONSUMER", kst("14", "10:00"), "QUOTE_REQUEST"]]);
 
     const { inquiries } = await t.overview();
     expect(inquiries).toEqual({
@@ -250,6 +257,34 @@ describe("SellerVisitorStatisticsService (integration)", () => {
       instagram: 0,
       chatReplyMinutes: 21,
     });
+  });
+
+  it("답장 시간은 새로 말을 건 글부터 하루 안의 답장까지만 잰다(답을 받고 한 인사는 기다린 것이 아니다)", async () => {
+    const t = await setup();
+    const talk = await setupChat(t);
+    // 5분 만에 답을 받고 인사했다. 사장님은 사흘 뒤 다른 일로 글을 보냈고, 그다음 날 새로 물은 것은 15분
+    await talk([
+      ["CONSUMER", kst("12", "10:00")],
+      ["SHOP", kst("12", "10:05")],
+      ["CONSUMER", kst("12", "10:06")],
+      ["SHOP", kst("15", "10:00")],
+      ["CONSUMER", kst("16", "10:00")],
+      ["SHOP", kst("16", "10:15")],
+    ]);
+    // 이틀 뒤에 온 글은 답장으로 보지 않는다
+    await talk([
+      ["CONSUMER", kst("12", "10:00")],
+      ["SHOP", kst("14", "10:00")],
+    ]);
+
+    expect((await t.overview()).inquiries).toMatchObject({ chat: 2, chatReplyMinutes: 10 });
+  });
+
+  it("아주 먼 날짜는 세지 않고 막는다", async () => {
+    const { service, store, user } = await setup();
+    const query = { storeId: store.id, startDate: "2027-01-11", endDate: "9999-12-31" };
+    await expect(service.getOverview(query, user, NOW)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.getSummary(query, user)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it("기록이 하나도 없어도 모두 0으로 준다", async () => {

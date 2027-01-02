@@ -4,6 +4,7 @@ import {
 } from "@apps/backend/infra/database/prisma/generated/client";
 import type { PrismaService } from "@apps/backend/infra/database/prisma.service";
 import { getSeoulYmd } from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
+import { SELLER_VISITOR_STATISTICS_CHAT_REPLY_HOURS } from "@apps/backend/modules/statistics/seller/constants/seller-visitor-statistics.constants";
 import type { SellerVisitorInquiriesDto } from "@apps/backend/modules/statistics/seller/dto/seller-visitor-statistics.dto";
 
 /** 한 스토어의 한 기간(UTC 경계) */
@@ -66,7 +67,7 @@ export async function countStoreVisits(
 
 /**
  * 방문을 세기 시작한 날(한국 날짜), 기록이 없으면 null. 모든 스토어를 같은 날부터 세므로 남아 있는 가장 오래된 기록의
- * 날이다(180일이 지나 지워지면 그만큼 뒤로 간다). 그날은 중간부터 세었으므로 통째로 센 날은 그다음 날부터다
+ * 날이다(190일이 지나 지워지면 그만큼 뒤로 간다). 그날은 중간부터 세었으므로 통째로 센 날은 그다음 날부터다
  */
 export async function findVisitCountedFrom(
   prisma: PrismaService,
@@ -196,12 +197,13 @@ export async function summarizeChatInquiries(
   prisma: PrismaService,
   scope: StoreStatisticsScope,
 ): Promise<Pick<SellerVisitorInquiriesDto, "chat" | "chatReplyMinutes">> {
-  // 손님이 답을 기다리기 시작한 글(스토어가 마지막으로 보낸 뒤 첫 글)에서 그 다음 스토어가 보낸 것까지.
+  // 손님이 새로 말을 건 글에서 그 다음 스토어가 보낸 것까지(기준은 상수).
   // 손님이 보낸 카드(상품·주문·견적 요청)는 물어본 것이 아니라 빼고, 스토어가 보낸 견적 카드는 답으로 본다
+  const { QUIET, MAX } = SELLER_VISITOR_STATISTICS_CHAT_REPLY_HOURS;
   const [row] = await prisma.$queryRaw<{ chat: number; minutes: number | null }[]>(Prisma.sql`
     WITH talk AS (
       SELECT t.consumer_id, m.thread_id, m.sender, m.created_at,
-        LAG(m.sender) OVER (PARTITION BY m.thread_id ORDER BY m.created_at, m.id) AS before_sender,
+        LAG(m.created_at) OVER (PARTITION BY m.thread_id ORDER BY m.created_at, m.id) AS before_at,
         MIN(m.created_at) FILTER (WHERE m.sender = 'SHOP') OVER (
           PARTITION BY m.thread_id ORDER BY m.created_at, m.id ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING
         ) AS replied_at
@@ -214,7 +216,10 @@ export async function summarizeChatInquiries(
     SELECT
       COUNT(DISTINCT talk.consumer_id)::int AS "chat",
       (percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (talk.replied_at - talk.created_at)) / 60)
-        FILTER (WHERE talk.before_sender IS DISTINCT FROM 'CONSUMER' AND talk.replied_at IS NOT NULL))::float8 AS "minutes"
+        FILTER (WHERE
+          (talk.before_at IS NULL OR talk.created_at - talk.before_at > make_interval(hours => ${QUIET}::int))
+          AND talk.replied_at - talk.created_at <= make_interval(hours => ${MAX}::int)
+        ))::float8 AS "minutes"
     FROM talk
     WHERE talk.sender = 'CONSUMER' AND ${inPeriod(Prisma.sql`talk.created_at`, scope)}
   `);
