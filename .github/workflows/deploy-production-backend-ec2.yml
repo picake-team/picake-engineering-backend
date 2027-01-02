@@ -74,6 +74,7 @@ jobs:
       # - 네이버 로그인 키(NAVER_CLIENT_ID·_SECRET)는 손님·사장님·환경 공용. 탈퇴 때 네이버 연결 끊기는 서버가 NODE_ENV=production일 때만.
       # - 가게 대신 입력(기획 I-41)에 들어갈 수 있는 관리자 아이디(쉼표 목록, 비밀값 ADMIN_ACT_AS_USERNAMES). 비우면 아무도 못 들어간다.
       # - 요즘 뜨는 검색어(네이버 API HUB 검색어 트렌드) 키 NAVER_API_HUB_KEY_ID·NAVER_API_HUB_KEY는 환경 공용. 비우면 빈 목록.
+      # - 사장님 통계(기획 I-119)에서 방문으로 세지 않을 운영자의 손님 계정 id(쉼표 목록, 비밀값 PICAKE_TEAM_CONSUMER_IDS). 비우면 아무도 빼지 않는다.
       - name: Write env file
         run: |
           umask 077
@@ -171,6 +172,7 @@ jobs:
           # 디스코드 【PICAKE】운영 웹후크(견적 요청 새 요청 알림, I-46). 없으면 알림만 꺼진다. staging은 개발 채널로 보낸다
           DISCORD_WEBHOOK_URL_OPS=${{ secrets.DISCORD_WEBHOOK_URL_OPS }}
           ADMIN_ACT_AS_USERNAMES=${{ secrets.ADMIN_ACT_AS_USERNAMES }}
+          PICAKE_TEAM_CONSUMER_IDS=${{ secrets.PICAKE_TEAM_CONSUMER_IDS }}
 
           # SERVICE MAINTENANCE MODE (GitHub Secret: PRODUCTION_SERVICE_MAINTENANCE_MODE)
           # true 로 설정하면 모든 API·WebSocket 요청을 차단합니다. 미설정 시 false.
