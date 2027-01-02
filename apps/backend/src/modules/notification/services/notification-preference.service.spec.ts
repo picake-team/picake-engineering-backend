@@ -10,6 +10,7 @@ const row = {
   morningSummaryEnabled: true,
   chatNotificationsEnabled: true,
   chatQuietNight: false,
+  weeklySummaryEnabled: true,
 };
 
 /** 사장님 알림 설정: 바꾼 칸만 쓴다(두 기기에서 거의 같이 바꿔도 서로 되돌리지 않게, 12-23) */

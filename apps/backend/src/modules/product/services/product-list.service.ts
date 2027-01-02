@@ -16,7 +16,9 @@ import {
   SortBy,
   PRODUCT_ERROR_MESSAGES,
 } from "@apps/backend/modules/product/constants/product.constants";
-import { Prisma } from "@apps/backend/infra/database/prisma/generated/client";
+import { Prisma, StoreVisitKind } from "@apps/backend/infra/database/prisma/generated/client";
+import { koreaCalendarDayStartUtc } from "@apps/backend/modules/order/utils/order-list-query.util";
+import { getSeoulYmdDaysAgo } from "@apps/backend/modules/statistics/common/utils/statistics-datetime.util";
 import { applyCustomerSalesStatus } from "@apps/backend/modules/product/utils/customer-sales-status.util";
 import { ProductMapperUtil } from "@apps/backend/modules/product/utils/product-mapper.util";
 import { calculatePaginationMeta } from "@apps/backend/common/utils/pagination.util";
@@ -39,9 +41,32 @@ import {
 import { actAsStoreWhere } from "@apps/backend/modules/act-as/utils/act-as-scope.util";
 import { productHasSizeSql } from "@apps/backend/modules/product/utils/product-size-filter.util";
 
+/** 판매자 상품 목록에 보이는 조회 수 기간(일, 오늘 포함) */
+const RECENT_VIEW_DAYS = 30;
+
 @Injectable()
 export class ProductListService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** 상품마다 최근 30일 조회 수(기획 I-119). 조회가 없는 상품은 줄이 없다 */
+  private async countRecentViews(
+    storeIds: string[],
+    productIds: string[],
+  ): Promise<Map<string, number>> {
+    if (productIds.length === 0) return new Map();
+    const firstDay = getSeoulYmdDaysAgo(new Date(), RECENT_VIEW_DAYS - 1);
+    const groups = await this.prisma.storeVisit.groupBy({
+      by: ["productId"],
+      where: {
+        storeId: { in: storeIds },
+        productId: { in: productIds },
+        kind: StoreVisitKind.PRODUCT_VIEW,
+        createdAt: { gte: koreaCalendarDayStartUtc(firstDay) },
+      },
+      _count: { _all: true },
+    });
+    return new Map(groups.map((group) => [group.productId, group._count._all]));
+  }
 
   /**
    * 여러 상품에 대한 좋아요 여부를 한 번에 조회 (N+1 문제 방지)
@@ -671,7 +696,14 @@ export class ProductListService {
       );
     }
 
-    const data = products;
+    const views = await this.countRecentViews(
+      userStoreIds,
+      products.map((product) => product.id),
+    );
+    const data = products.map((product) => ({
+      ...product,
+      recentViewCount: views.get(product.id) ?? 0,
+    }));
     const meta = calculatePaginationMeta(page, limit, totalItems);
 
     return { data, meta };

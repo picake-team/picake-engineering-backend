@@ -89,6 +89,7 @@ export async function closeStoresOfWithdrawnSeller(
   await tx.storeFeed.deleteMany({ where });
   await tx.storeLike.deleteMany({ where });
   await tx.storeLinkVisit.deleteMany({ where });
+  await tx.storeVisit.deleteMany({ where });
   await tx.quote.updateMany({ where: { target: where }, data: { contacts: [] } });
   await tx.quoteRequestStore.updateMany({ where, data: { phone: null, placeUrl: null } });
   await tx.quoteRequestStore.updateMany({

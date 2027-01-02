@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Post,
   Query,
@@ -35,6 +36,8 @@ import { JwtVerifiedPayload } from "@apps/backend/modules/auth/types/auth.types"
 import { StoreRegionDepthsResponseDto } from "@apps/backend/modules/store/dto/store-region-list.dto";
 import { StoreLinkStatsService } from "@apps/backend/modules/store/services/store-link-stats.service";
 import { RecordStoreLinkVisitRequestDto } from "@apps/backend/modules/store/dto/store-link-stats.dto";
+import { StoreVisitService } from "@apps/backend/modules/store/services/store-visit.service";
+import { RecordStoreVisitRequestDto } from "@apps/backend/modules/store/dto/store-visit.dto";
 
 /**
  * 스토어 관련 컨트롤러
@@ -53,6 +56,7 @@ export class ConsumerStoreController {
   constructor(
     private readonly storeService: StoreService,
     private readonly storeLinkStatsService: StoreLinkStatsService,
+    private readonly storeVisitService: StoreVisitService,
     private readonly locationUsage: LocationUsageService,
   ) {}
 
@@ -133,6 +137,30 @@ export class ConsumerStoreController {
   @SwaggerResponse(404, { dataExample: createMessageObject(STORE_ERROR_MESSAGES.NOT_FOUND) })
   async recordLinkVisit(@Param("id") id: string, @Body() body: RecordStoreLinkVisitRequestDto) {
     await this.storeLinkStatsService.recordVisit(id, body.visitorKey);
+    return { id };
+  }
+
+  /**
+   * 손님이 스토어·상품 화면에서 한 일 남기기 API (기획 I-119 사장님 통계)
+   * 로그인한 손님이면 사장님 본인인지만 견주고(본인이면 세지 않음) 계정은 저장하지 않는다.
+   */
+  @Post(":id/visits")
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @ApiOperation({
+    summary: "스토어 방문·조회 남기기",
+    description:
+      "손님이 스토어·상품 화면을 열거나 예약·견적·문의를 누른 것을 남깁니다. 기기 임의 값(UUID)만 받아 스토어마다 다르게 바꿔 저장하고 계정과 잇지 않습니다. 같은 기기가 30분 안에 같은 일을 또 하면 한 번만 세고, 사장님 본인·검색 로봇은 세지 않습니다(응답은 같음).",
+  })
+  @SwaggerResponse(200, { dataExample: { id: "cmwaqqby400021yrymi335nkb" } })
+  @SwaggerResponse(404, { dataExample: createMessageObject(STORE_ERROR_MESSAGES.NOT_FOUND) })
+  async recordVisit(
+    @Param("id") id: string,
+    @Body() body: RecordStoreVisitRequestDto,
+    @Headers("user-agent") userAgent: string | undefined,
+    @Request() req: { user?: JwtVerifiedPayload },
+  ) {
+    await this.storeVisitService.recordVisit(id, body, { consumerId: req.user?.sub, userAgent });
     return { id };
   }
 }

@@ -8,6 +8,7 @@ import {
   buildDemoStoreCreateData,
   buildReviewSampleOrders,
   resetSampleChat,
+  resetSampleVisits,
   upsertSampleConsumer,
 } from "@apps/backend/modules/auth/utils/seller-review-sample.util";
 import {
@@ -83,6 +84,7 @@ export class StoreDemoService {
           await tx.order.create({ data });
         }
         await resetSampleChat(tx, { now, store, consumerId: consumer.id });
+        await resetSampleVisits(tx, { now, storeId: store.id, products });
         return { id: store.id, created: true };
       },
       { maxWait: 5000, timeout: 20000 },

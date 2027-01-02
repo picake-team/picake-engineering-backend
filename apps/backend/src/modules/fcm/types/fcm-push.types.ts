@@ -6,6 +6,8 @@ export const FCM_PUSH_TYPE = {
   SELLER_TEST: "SELLER_TEST",
   /** 판매자 앱 아침 요약(매일 8시, 그날 픽업이 있을 때만). data에 storeId·path(홈)가 들어간다 */
   SELLER_MORNING_SUMMARY: "SELLER_MORNING_SUMMARY",
+  /** 판매자 주간 통계(월요일 10시, 지난주에 온 손님이 있을 때만, 기획 I-119). data에 storeId·path(그 주의 통계 손님 탭)가 들어간다 */
+  SELLER_WEEKLY_SUMMARY: "SELLER_WEEKLY_SUMMARY",
   /** 판매자 스토어 안내(정산 계좌가 바뀜 등). data에 storeId·path(스토어 정보 수정)가 들어간다 */
   SELLER_STORE_NOTICE: "SELLER_STORE_NOTICE",
   /** 손님 채팅 알림(기획 I-11). data에 threadId·path(/chat/:threadId)가 들어간다 — 새 손님 앱(Capacitor)은 path로 이동, 스토어에 남은 예전 Flutter 앱은 앱만 연다 */
@@ -69,14 +71,26 @@ export interface SendSellerOrderPushParams {
   body: string;
 }
 
-/** 판매자 웹 스토어 홈 경로(아침 요약을 누르면 열림). web-seller `ROUTES.STORE_DETAIL_HOME`과 같아야 합니다. */
 /** 판매자 웹의 스토어 정보 수정 경로(web-seller `ROUTES.STORE_DETAIL_EDIT`와 같아야 함) */
 export function buildSellerStoreEditPath(storeId: string): string {
   return `/stores/${encodeURIComponent(storeId)}/edit`;
 }
 
+/** 판매자 웹 스토어 홈 경로(아침 요약을 누르면 열림). web-seller `ROUTES.STORE_DETAIL_HOME`과 같아야 합니다. */
 export function buildSellerHomePath(storeId: string): string {
   return `/stores/${encodeURIComponent(storeId)}`;
+}
+
+/**
+ * 판매자 웹 통계 "손님" 탭에서 그 기간이 열리는 경로(주간 통계를 누르면 열림, 날짜는 YYYY-MM-DD).
+ * 알림 목록에서 누를 때는 web-seller `sellerNotificationPath`가 같은 경로를 만든다
+ */
+export function buildSellerVisitorStatisticsPath(
+  storeId: string,
+  startDate: string,
+  endDate: string,
+): string {
+  return `/stores/${encodeURIComponent(storeId)}/statistics/orders?tab=visitors&start=${startDate}&end=${endDate}`;
 }
 
 /**
