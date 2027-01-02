@@ -66,7 +66,7 @@ describe("환불·취소 규정 받기", () => {
     for (const body of [
       { rules: [], text: TEXT },
       { text: TEXT },
-      { rules: [], text: `\n  ${TEXT.replace("\n", "\r\n")}  \n` },
+      { rules: [], text: `\n  ${TEXT.replaceAll("\n", "\r\n")}  \n` },
     ]) {
       expect(sanitizeRefundCancellationPolicyForDb(await receive(body))).toEqual(saved);
     }
